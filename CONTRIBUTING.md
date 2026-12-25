@@ -6,7 +6,7 @@ The most useful thing right now is a report from somebody who runs Codex, OpenCo
 
 ## Running it
 
-You need macOS, Rust 1.92 or later, Node.js 20 or later and pnpm 10.
+You need macOS or Windows 11, Rust 1.92 or later, Node.js 20 or later and pnpm 10, and on Windows the Visual Studio Build Tools with C++.
 
 ```bash
 cd app

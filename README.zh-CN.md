@@ -4,7 +4,7 @@
 
 [English](README.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | 简体中文
 
-Purrlord 是一款 macOS 应用，把编程智能体的会话变成屏幕底部的猫咪。哪只猫的气泡变黄，就说明那个会话在等你。
+Purrlord 把编程智能体的会话变成屏幕底部的猫咪。哪只猫的气泡变黄，就说明那个会话在等你。它在 macOS 上运行，也有面向 Windows 11 的早期版本。
 
 ![四只猫和一只小猫在工作，其中一只的气泡是黄色的](docs/demo.gif)
 
@@ -53,17 +53,17 @@ Purrlord 读取的是这些工具本来就会存在磁盘上的记录，所以�
 
 ## 安装
 
-Purrlord 可以在 macOS 13 及更高版本上运行。目前只在搭载 Apple 芯片、运行 macOS 26 的 Mac 上实际使用过。
+在 Mac 上需要 macOS 13 或更高版本。目前只在搭载 Apple 芯片、运行 macOS 26 的 Mac 上实际使用过。从 [Releases 页面](https://github.com/purrlord/purrlord/releases)下载适合你的 Mac 的 zip 文件：M 系列芯片选 `apple-silicon`，更早的 Mac 选 `intel`。解压后，把应用拖进“应用程序”文件夹。它没有用 Apple 开发者证书签名，所以第一次打开时会被 macOS 拦下。先打开一次，再到“系统设置”的“隐私与安全性”里选择“仍要打开”。
 
-从 [Releases 页面](https://github.com/purrlord/purrlord/releases)下载适合你的 Mac 的 zip 文件：M 系列芯片选 `apple-silicon`，更早的 Mac 选 `intel`。解压后，把应用拖进“应用程序”文件夹。它没有用 Apple 开发者证书签名，所以第一次打开时会被 macOS 拦下。先打开一次，再到“系统设置”的“隐私与安全性”里选择“仍要打开”。
+在 Windows 11 上，从同一页面下载 `windows-setup.exe` 并运行。它同样没有签名，可能会被一个蓝色窗口拦下，点“更多信息”，再点“仍要运行”即可。猫咪图标在任务栏最右侧，一开始可能收在 `^` 里。
 
 也可以让你的编程智能体来装。把下面这句话粘贴到 Claude Code、Codex 或你常用的工具里：
 
 ```text
-Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this Mac.
+Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-第一次启动时会有一段简短的新手引导，让你选择要显示哪些工具的会话，并试着和猫咪互动。程序坞里没有图标，设置和帮助都在菜单栏的猫咪图标里。想让它开机启动，就在“系统设置”的“登录项”里添加它。不想用了，就从菜单里退出，再把应用移到废纸篓；它自己的设置保存在 `~/Library/Application Support/io.github.purrlord.purrlord` 和 `~/Library/WebKit/io.github.purrlord.purrlord`。
+第一次启动时会有一段简短的新手引导，让你选择要显示哪些工具的会话，并试着和猫咪互动。在 Mac 上，程序坞里没有图标，设置和帮助都在菜单栏的猫咪图标里。想让它开机启动，就在“系统设置”的“登录项”里添加它。不想用了，就从菜单里退出，再把应用移到废纸篓；它自己的设置保存在 `~/Library/Application Support`、`~/Library/WebKit` 和 `~/Library/Caches` 里的 `io.github.purrlord.purrlord` 文件夹。在 Windows 上，从“已安装的应用”里卸载，同名文件夹在 `%APPDATA%` 和 `%LOCALAPPDATA%` 里。
 
 自行构建需要 [Rust](https://rustup.rs) 1.92 或更高版本、Node.js 20 或更高版本、[pnpm](https://pnpm.io) 10 或更高版本，以及 Apple 的命令行工具（`xcode-select --install`）。克隆下来约 100 MB，大部分是图片。
 
@@ -83,16 +83,16 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 隐私
 
-任何内容都不会离开你的电脑。应用里没有访问网络的代码，它的页面不允许加载任何外部内容，也没有遥测。在 Mac 上进入 `app` 目录运行 `cargo tree | grep -E "reqwest|hyper"`，找不到任何结果。它不安装钩子（hook），也不改动这些工具的设置。
+任何内容都不会离开你的电脑。应用里没有访问网络的代码，它的页面不允许加载任何外部内容，也没有遥测。进入 `app` 目录运行 `cargo tree | grep -E "reqwest|hyper"`，找不到任何结果。Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 Windows 11 自带 WebView2。应用不安装钩子（hook），也不改动这些工具的设置。
 
 它每两秒查看一次下面这些记录，而且只读不写：
 
-- Claude Code：`~/.claude/sessions`、`~/.claude/projects` 里正在进行的对话记录的末尾，以及 `~/Library/Application Support/Claude/claude-code-sessions` 里 Claude 桌面应用的会话列表
+- Claude Code：`~/.claude/sessions`、`~/.claude/projects` 里正在进行的对话记录的末尾，以及 `~/Library/Application Support/Claude/claude-code-sessions`（Windows 上是 `%LOCALAPPDATA%\Claude-Data`）里 Claude 桌面应用的会话列表
 - Codex：`~/.codex/sessions`、`~/.codex/session_index.jsonl`，以及 `~/.codex/thread-writer-locks` 里的锁
 - OpenCode：`~/.local/share/opencode` 里的数据库，仅在 OpenCode 运行时读取
 - Gemini CLI：`~/.gemini/tmp`
 
-它写入的内容只留在自己的设置里：你的选择、每种毛色的猫和你有多亲近、家猫的样子和位置，以及最近 300 个会话的 id，这样每个会话都能一直对应同一只猫。它不保存会话名称，也不保存任何对话内容。点击猫咪时，它会通过 `ps`、`lsof` 查找会话在哪里运行，在 tmux 里还会用到 `tmux`。要把“终端”或 iTerm 的标签页切到最前面时，macOS 会询问一次是否允许。
+它写入的内容只留在自己的设置里：你的选择、每种毛色的猫和你有多亲近、家猫的样子和位置，以及最近 300 个会话的 id，这样每个会话都能一直对应同一只猫。它不保存会话名称，也不保存任何对话内容。在 Mac 上点击猫咪时，它会通过 `ps`、`lsof` 查找会话在哪里运行，在 tmux 里还会用到 `tmux`。要把“终端”或 iTerm 的标签页切到最前面时，macOS 会询问一次是否允许。
 
 ## 占用多少资源
 
@@ -100,7 +100,8 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 还没做到的
 
-- Windows 和 Linux。应用可以在 Windows 11 上构建，测试也能通过，但还没有人在 Windows 的屏幕上实际用过。在 WSL 里运行的会话不会有猫，因为 WSL 把它们的记录存在自己的文件系统里。
+- 还不支持 Linux。
+- Windows 版刚刚做好。应用可以在 Windows 11 上构建，测试也能通过，但还没有人连续用过一天。在 WSL 里运行的会话不会有猫，因为 WSL 把它们的记录存在自己的文件系统里。在 Windows Terminal 里，只有标题不重复的标签页才能直接切换过去。
 - 点击跳转只在 Claude 桌面应用上实际使用过。Codex、OpenCode、Gemini CLI，以及“终端”、iTerm 和 tmux 的标签页，只用虚构的进程列表测试过。
 - 猫咪只出现在主显示器上。
 
@@ -110,6 +111,6 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 许可证
 
-代码采用 [MIT 许可证](LICENSE)，图片采用 [CC BY 4.0](LICENSE-art)。图片由 AI 制作：静态图和大部分动作的帧来自 Gemini 和 ChatGPT，另一些动作取自 Gemini 生成的短视频，之后再由人工和脚本裁剪、修正、拼接而成。
+代码采用 [MIT 许可证](LICENSE)，图片采用 [CC BY 4.0](LICENSE-art)。图片由 AI 制作：静态图和大部分动作的帧来自 Gemini 和 ChatGPT，另一些动作取自 Gemini 生成的短视频，之后再由人工和脚本裁剪、修正、拼接而成。在浏览器里和猫咪玩的页面使用 SUITE 字体，它采用 [SIL Open Font License](site/fonts/OFL.txt)。
 
 Purrlord 与 Anthropic、OpenAI、Google 以及 OpenCode 的开发者均无关联。文中提到这些名称，只是为了说明它能配合哪些工具使用。

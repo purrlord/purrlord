@@ -4,7 +4,7 @@
 
 [English](README.md) | [한국어](README.ko.md) | 日本語 | [简体中文](README.zh-CN.md)
 
-Purrlordは、コーディングエージェントのセッションを、画面の下に猫として表示するmacOSアプリです。猫の吹き出しが黄色になったら、そのセッションがあなたを待っています。
+Purrlordは、コーディングエージェントのセッションを、画面の下に猫として表示するアプリです。猫の吹き出しが黄色になったら、そのセッションがあなたを待っています。macOSで動き、Windows 11向けの初期バージョンもあります。
 
 ![作業中の猫4匹と子猫1匹。1匹の吹き出しが黄色になっている](docs/demo.gif)
 
@@ -53,17 +53,17 @@ Purrlordは、各ツールがもともとディスクに残している記録を
 
 ## インストール
 
-macOS 13以降で動きます。実際に使ったことがあるのは、AppleシリコンのmacOS 26だけです。
+MacではmacOS 13以降で動きます。実際に使ったことがあるのは、AppleシリコンのmacOS 26だけです。[リリースページ](https://github.com/purrlord/purrlord/releases)から、お使いのMacに合うzipをダウンロードしてください。Mチップ搭載のMacは`apple-silicon`、それより古いMacは`intel`です。展開して、アプリを「アプリケーション」フォルダに移します。Appleの開発者証明書で署名していないため、最初はmacOSに止められます。一度開いてから、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を選んでください。
 
-[リリースページ](https://github.com/purrlord/purrlord/releases)から、お使いのMacに合うzipをダウンロードしてください。Mチップ搭載のMacは`apple-silicon`、それより古いMacは`intel`です。展開して、アプリを「アプリケーション」フォルダに移します。Appleの開発者証明書で署名していないため、最初はmacOSに止められます。一度開いてから、「システム設定」の「プライバシーとセキュリティ」で「このまま開く」を選んでください。
+Windows 11では、同じページから`windows-setup.exe`をダウンロードして実行します。こちらも署名していないため、青い画面で止められることがあります。「詳細情報」を押し、「実行」を選ぶと進めます。猫はタスクバーの右端にいて、最初は`^`の中に隠れていることがあります。
 
 コーディングエージェントに任せることもできます。Claude CodeやCodexなど、お使いのツールに次の1行を貼り付けてください。
 
 ```text
-Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this Mac.
+Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-初めて起動すると短い案内が開き、見守るツールを選んだり、猫にさわってみたりできます。Dockにアイコンは出ません。設定とヘルプは、メニューバーの猫にあります。Macの起動と同時に開くには、「システム設定」のログイン項目に追加してください。アンインストールするときは、メニューから終了して、アプリをゴミ箱に入れます。アプリの設定は`~/Library/Application Support/io.github.purrlord.purrlord`と`~/Library/WebKit/io.github.purrlord.purrlord`にあります。
+初めて起動すると短い案内が開き、見守るツールを選んだり、猫にさわってみたりできます。MacではDockにアイコンは出ません。設定とヘルプは、メニューバーの猫にあります。Macの起動と同時に開くには、「システム設定」のログイン項目に追加してください。アンインストールするときは、メニューから終了して、アプリをゴミ箱に入れます。アプリの設定は、`~/Library/Application Support`、`~/Library/WebKit`、`~/Library/Caches`の中の`io.github.purrlord.purrlord`フォルダにあります。Windowsでは「インストールされているアプリ」から削除します。同じ名前のフォルダは`%APPDATA%`と`%LOCALAPPDATA%`にあります。
 
 自分でビルドするには、[Rust](https://rustup.rs) 1.92以降、Node.js 20以降、[pnpm](https://pnpm.io) 10以降と、Appleのコマンドラインツール（`xcode-select --install`）が必要です。クローンは約100MBで、そのほとんどが画像です。
 
@@ -83,16 +83,16 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## プライバシー
 
-パソコンの外には何も出ません。アプリにはネットワークと通信するコードがなく、画面のページは外部のものを読み込めないようにしてあり、テレメトリもありません。Macでは、`app`で`cargo tree | grep -E "reqwest|hyper"`を実行しても何も見つかりません。フックは入れず、ツールの設定も変えません。
+パソコンの外には何も出ません。アプリにはネットワークと通信するコードがなく、画面のページは外部のものを読み込めないようにしてあり、テレメトリもありません。`app`で`cargo tree | grep -E "reqwest|hyper"`を実行しても何も見つかりません。Windowsのインストーラーは、MicrosoftのWebView2がないときだけダウンロードします。Windows 11には最初から入っています。アプリはフックを入れず、ツールの設定も変えません。
 
 次の記録を2秒ごとに見ます。読み取るだけです。
 
-- Claude Code: `~/.claude/sessions`、`~/.claude/projects`にある実行中の会話記録の末尾、`~/Library/Application Support/Claude/claude-code-sessions`にあるClaudeのデスクトップアプリのセッション一覧
+- Claude Code: `~/.claude/sessions`、`~/.claude/projects`にある実行中の会話記録の末尾、`~/Library/Application Support/Claude/claude-code-sessions`（Windowsでは`%LOCALAPPDATA%\Claude-Data`）にあるClaudeのデスクトップアプリのセッション一覧
 - Codex: `~/.codex/sessions`、`~/.codex/session_index.jsonl`、`~/.codex/thread-writer-locks`のロック
 - OpenCode: `~/.local/share/opencode`のデータベース（OpenCodeの起動中だけ）
 - Gemini CLI: `~/.gemini/tmp`
 
-アプリが書き込むのは、アプリ自身の設定だけです。選んだ内容、毛色ごとのなつき具合、留守番の猫の見た目と席、直近300件のセッションのIDを保存します。IDを残すのは、どのセッションもいつも同じ猫になるようにするためです。タイトルや会話の内容は残しません。猫をクリックすると、`ps`と`lsof`、tmuxの中なら`tmux`も使って、セッションが動いている場所を調べます。「ターミナル」やiTermのタブを前面に出してよいかは、macOSが一度だけ確認します。
+アプリが書き込むのは、アプリ自身の設定だけです。選んだ内容、毛色ごとのなつき具合、留守番の猫の見た目と席、直近300件のセッションのIDを保存します。IDを残すのは、どのセッションもいつも同じ猫になるようにするためです。タイトルや会話の内容は残しません。Macで猫をクリックすると、`ps`と`lsof`、tmuxの中なら`tmux`も使って、セッションが動いている場所を調べます。「ターミナル」やiTermのタブを前面に出してよいかは、macOSが一度だけ確認します。
 
 ## 負荷と容量
 
@@ -100,7 +100,8 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## まだできないこと
 
-- WindowsとLinuxにはまだ対応していません。Windows 11でビルドでき、テストも通りますが、Windowsの画面で使った人はまだいません。WSLの中で動くセッションには猫が出ません。WSLが記録を独自のファイルシステムに置くためです。
+- Linuxにはまだ対応していません。
+- Windows版はできたばかりです。Windows 11でビルドでき、テストも通りますが、1日通して使った人はまだいません。WSLの中で動くセッションには猫が出ません。WSLが記録を独自のファイルシステムに置くためです。Windows Terminalでは、同じタイトルのタブがほかにないときだけ、そのタブまで開きます。
 - クリックしたときの動作を実際に使ったのは、Claudeのデスクトップアプリだけです。Codex、OpenCode、Gemini CLIと、「ターミナル」、iTerm、tmuxのタブは、架空のプロセス一覧によるテストしかしていません。
 - 猫が出るのはメインディスプレイだけです。
 
@@ -110,6 +111,6 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## ライセンス
 
-コードは[MITライセンス](LICENSE)、画像は[CC BY 4.0](LICENSE-art)です。画像はAIで作りました。静止画とほとんどの動きのフレームはGeminiとChatGPT、一部の動きはGeminiの動画生成による短い動画がもとになっています。それを手作業とスクリプトで切り抜き、修正し、つなぎ合わせました。
+コードは[MITライセンス](LICENSE)、画像は[CC BY 4.0](LICENSE-art)です。画像はAIで作りました。静止画とほとんどの動きのフレームはGeminiとChatGPT、一部の動きはGeminiの動画生成による短い動画がもとになっています。それを手作業とスクリプトで切り抜き、修正し、つなぎ合わせました。ブラウザで猫と遊ぶページでは、[SIL Open Font License](site/fonts/OFL.txt)のフォントSUITEを使っています。
 
 Purrlordは、Anthropic、OpenAI、Google、OpenCodeの開発元とは関係ありません。これらの名前は、どのツールに対応しているかを示すために使っています。

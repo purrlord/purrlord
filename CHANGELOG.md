@@ -15,5 +15,6 @@ The first version.
 - A cat wheel, a cat tree and two fishbowls
 - House cats while there is no session, none to three of them
 - Settings for the speech bubbles, the house cats, movement, furniture, seats and the tools that are watched
+- For macOS 13 and later, and an early version for Windows 11
 - An introduction the first time the app starts, and a page of help
 - Korean, English, Japanese and Simplified Chinese, by the language of the system or by choice

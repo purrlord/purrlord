@@ -13,12 +13,12 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
-# macOS minutes cost money while a repository is private, so nothing runs until it is public.
+# Minutes are counted while a repository is private, so until it is public this runs only when it is started by hand.
 jobs:
   ui:
     name: Page tests
-    if: ${{ !github.event.repository.private }}
-    runs-on: macos-26
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,8 +33,26 @@ jobs:
 
   rust:
     name: Rust tests
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app
+      - run: cargo test --locked
+
+  windows:
+    name: Rust tests on Windows
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-2025
     timeout-minutes: 45
     defaults:
       run:
