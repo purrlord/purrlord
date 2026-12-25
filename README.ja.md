@@ -1,14 +1,14 @@
 # Purrlord
 
-[English](README.md) | [한국어](README.ko.md) | 日本語 | [简体中文](README.zh-CN.md)
-
 家では飼えないから、パソコンで飼おう。
+
+[English](README.md) | [한국어](README.ko.md) | 日本語 | [简体中文](README.zh-CN.md)
 
 Purrlordは、コーディングエージェントのセッションを、画面の下に猫として表示するmacOSアプリです。猫の吹き出しが黄色になったら、そのセッションがあなたを待っています。
 
 ![作業中の猫4匹と子猫1匹。1匹の吹き出しが黄色になっている](docs/demo.gif)
 
-Claude Code、Codex、OpenCode、Gemini CLIに対応しています。動いているセッションがないときや、どのツールも使っていないパソコンでは、留守番の猫が2匹います。
+Claude Code、Codex、OpenCode、Gemini CLIに対応しています。動いているセッションがないときや、どのツールも使っていないパソコンでは、留守番の猫が2匹います。インストールする前に、[ブラウザで猫と遊ぶ](https://purrlord.github.io/purrlord/?lang=ja)こともできます。
 
 ## 画面でわかること
 
@@ -100,7 +100,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## まだできないこと
 
-- WindowsとLinuxには対応していません。Windows 11でビルドでき、テストも通りますが、Windowsの画面で使った人はまだいません。WSLの中で動くセッションには猫が出ません。WSLが記録を独自のファイルシステムに置くためです。
+- WindowsとLinuxにはまだ対応していません。Windows 11でビルドでき、テストも通りますが、Windowsの画面で使った人はまだいません。WSLの中で動くセッションには猫が出ません。WSLが記録を独自のファイルシステムに置くためです。
 - クリックしたときの動作を実際に使ったのは、Claudeのデスクトップアプリだけです。Codex、OpenCode、Gemini CLIと、「ターミナル」、iTerm、tmuxのタブは、架空のプロセス一覧によるテストしかしていません。
 - 猫が出るのはメインディスプレイだけです。
 
