@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Purrlord</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main data-name="settings.title">
+    <section class="sheet" data-name="name">
+      <label class="row">
+        <span class="name" data-say="choices.show"></span>
+        <input type="checkbox" role="switch" data-pick="toggle" data-is="shown">
+      </label>
+      <label class="row">
+        <span class="name" data-say="choices.tags"></span>
+        <span class="one">
+          <select data-one="tags">
+            <option value="full" data-say="choices.tags-full"></option>
+            <option value="brief" data-say="choices.tags-brief"></option>
+            <option value="mine" data-say="choices.tags-mine"></option>
+            <option value="none" data-say="choices.tags-none"></option>
+          </select>
+        </span>
+      </label>
+      <label class="row">
+        <span class="name"><span data-say="choices.calm"></span><small data-say="settings.calm-why"></small></span>
+        <input type="checkbox" role="switch" data-pick="motion" data-is="calm">
+      </label>
+      <label class="row">
+        <span class="name" data-say="settings.language"></span>
+        <span class="one">
+          <select data-one="language">
+            <option value="system" data-say="settings.system"></option>
+          </select>
+        </span>
+      </label>
+    </section>
+
+    <section aria-labelledby="things">
+      <h2 id="things" data-say="choices.things"></h2>
+      <div class="sheet">
+        <label class="row">
+          <span class="name" data-say="choices.wheel"></span>
+          <input type="checkbox" role="switch" data-pick="wheel" data-is="wheel">
+        </label>
+        <div class="row">
+          <label class="name" for="tower" data-say="choices.tower"></label>
+          <span class="one">
+            <select data-one="tower" data-name="choices.tower">
+              <option value="new" data-say="menu.tower-new"></option>
+              <option value="old" data-say="menu.tower-old"></option>
+            </select>
+          </span>
+          <input type="checkbox" role="switch" id="tower" data-pick="tower" data-is="tower">
+        </div>
+        <label class="row">
+          <span class="name" data-say="choices.bowl"></span>
+          <input type="checkbox" role="switch" data-pick="bowl" data-is="bowl">
+        </label>
+      </div>
+    </section>
+
+    <section aria-labelledby="seats">
+      <h2 id="seats" data-say="settings.seats"></h2>
+      <div class="sheet">
+        <div class="row sides" role="radiogroup" aria-labelledby="seats">
+          <label><input type="radio" name="spread" data-one="spread" value="left"><span data-say="settings.left"></span></label>
+          <label><input type="radio" name="spread" data-one="spread" value="center"><span data-say="settings.center"></span></label>
+          <label><input type="radio" name="spread" data-one="spread" value="right"><span data-say="settings.right"></span></label>
+          <label><input type="radio" name="spread" data-one="spread" value="wide"><span data-say="settings.wide"></span></label>
+        </div>
+        <div class="row">
+          <span class="name" id="moved" data-say="settings.moved"></span>
+          <button type="button" data-pick="seats" aria-describedby="moved" data-say="settings.put-back"></button>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="tools">
+      <h2 id="tools" data-say="settings.tools"></h2>
+      <div class="sheet tools">
+        <label class="row">
+          <span class="name">Claude Code<small data-unless="claude" data-say="settings.no-records"></small></span>
+          <input type="checkbox" role="switch" data-pick="tool-claude" data-is="claude">
+        </label>
+        <label class="row">
+          <span class="name">Codex<small data-unless="codex" data-say="settings.no-records"></small></span>
+          <input type="checkbox" role="switch" data-pick="tool-codex" data-is="codex">
+        </label>
+        <label class="row">
+          <span class="name">OpenCode<small data-unless="opencode" data-say="settings.no-records"></small></span>
+          <input type="checkbox" role="switch" data-pick="tool-opencode" data-is="opencode">
+        </label>
+        <label class="row">
+          <span class="name">Gemini CLI<small data-unless="gemini" data-say="settings.no-records"></small></span>
+          <input type="checkbox" role="switch" data-pick="tool-gemini" data-is="gemini">
+        </label>
+      </div>
+    </section>
+
+    <footer>
+      <button type="button" data-pick="help" data-say="tray.help"></button>
+      <span><span data-say="settings.version"></span> <span data-version></span></span>
+    </footer>
+  </main>
+  <script src="pages.js"></script>
+</body>
+</html>

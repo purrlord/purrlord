@@ -1,0 +1,85 @@
+/* The settings: rows on sheets, one sheet for what belongs together. */
+main {
+  display: grid;
+  gap: 24px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+h2 {
+  margin: 0 16px 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* On which side the cats sit: one of four, side by side. */
+.sides {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+}
+
+.sides label {
+  display: grid;
+}
+
+.sides label > * {
+  grid-area: 1 / 1;
+}
+
+.sides input {
+  appearance: none;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.sides input:checked {
+  background: var(--accent);
+}
+
+.sides span {
+  z-index: 1;
+  padding: 4px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.sides input:checked + span {
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* WebKit takes an arrow key among them for a click on the next one, and that is not :focus-visible. */
+.sides input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Which agents: two and two. */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tools .row + .row {
+  border-top: 0;
+}
+
+.tools .row:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.tools .row:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--text-2);
+}

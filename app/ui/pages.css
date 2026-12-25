@@ -1,0 +1,319 @@
+/* What the app's own windows look like: the settings, the help and the introduction. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+  --page: hsl(40 24% 97%);
+  --sheet: hsl(40 30% 100%);
+  --floor: hsl(38 30% 91%); /* what the cats stand on */
+  --text: hsl(24 14% 14%);
+  --text-2: hsl(24 8% 38%);
+  --line: hsl(34 16% 88%);
+  --off: hsl(30 8% 56%);
+  --accent: hsl(22 74% 42%);
+  --on-accent: hsl(0 0% 100%);
+  --knob: hsl(0 0% 100%);
+  --press: hsl(34 20% 92%);
+  --raise: 0 1px 2px hsl(24 20% 10% / 0.12);
+  --pick: hsl(28 80% 84%); /* text that is marked */
+  /* the tags, as on the strip (cats.css) */
+  --ink: hsl(222 24% 14%);
+  --ink-text: hsl(220 20% 96%);
+  --ink-dim: hsl(220 14% 72%);
+  --idle: hsl(222 16% 24%);
+  --call: hsl(44 96% 60%);
+  --call-text: hsl(30 60% 10%);
+  --call-dim: hsl(32 45% 24%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: hsl(24 8% 12%);
+    --sheet: hsl(24 7% 16%);
+    --floor: hsl(24 7% 18%);
+    --text: hsl(36 18% 92%);
+    --text-2: hsl(32 8% 68%);
+    --line: hsl(24 6% 24%);
+    --off: hsl(28 5% 48%);
+    --accent: hsl(26 78% 54%);
+    --on-accent: hsl(24 60% 8%);
+    --press: hsl(24 6% 22%);
+    --raise: 0 1px 2px hsl(24 20% 2% / 0.4);
+    --pick: hsl(24 50% 32%);
+    --ink: hsl(222 20% 28%);
+    --idle: hsl(222 8% 34%);
+    --ink-dim: hsl(220 14% 80%);
+  }
+}
+
+/* Chinese signs are drawn differently in each of the languages that use them. */
+:root:lang(ja) {
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+}
+
+:root:lang(zh) {
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  overflow-x: clip;
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 14px/1.5 var(--font);
+  overflow-wrap: break-word;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:lang(ko) body {
+  word-break: keep-all;
+}
+
+::selection {
+  background: var(--pick);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* One of a few, and on or off. */
+button,
+.one {
+  border: 1px solid var(--off);
+  border-radius: 8px;
+  background: var(--sheet);
+  color: var(--text);
+  font: 14px/20px var(--font);
+}
+
+button {
+  padding: 4px 12px;
+}
+
+button:active {
+  background: var(--press);
+}
+
+button.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.one {
+  display: inline-grid;
+  max-width: 100%;
+}
+
+.one > * {
+  grid-area: 1 / 1;
+}
+
+.one select {
+  appearance: none;
+  min-width: 0;
+  padding: 4px 32px 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.one option {
+  background: var(--sheet);
+  color: var(--text);
+}
+
+.one::after { /* the arrow that says there are others */
+  content: "";
+  grid-area: 1 / 1;
+  align-self: center;
+  justify-self: end;
+  width: 8px;
+  height: 8px;
+  margin: -4px 12px 0 0;
+  border: solid var(--text-2);
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+/* A switch: the knob moves by transform. */
+input[role="switch"] {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--off);
+  transition: background-color 150ms ease-out;
+}
+
+input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--knob);
+  transition: transform 150ms ease-out;
+}
+
+input[role="switch"]:checked {
+  background: var(--accent);
+}
+
+input[role="switch"]:checked::after {
+  transform: translateX(16px);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Rows on a sheet: what it is on the left, how it is on the right. */
+.sheet {
+  border-radius: 8px;
+  background: var(--sheet);
+  box-shadow: var(--raise);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 16px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.name small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+}
+
+/* A cat out of one of the films. Script says how large it is and which frame of it shows. */
+.film {
+  display: block;
+  flex: none;
+  background-repeat: no-repeat;
+}
+
+/* The tag over a cat. */
+.tag {
+  position: relative;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--ink-text);
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  rotate: 45deg;
+  border-radius: 2px;
+  background: inherit;
+}
+
+.tag b,
+.tag i {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+}
+
+.tag b {
+  font-weight: 600;
+}
+
+.tag i {
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+.tag.wait {
+  background: var(--call);
+  color: var(--call-text);
+}
+
+.tag.wait i {
+  color: var(--call-dim);
+}
+
+.tag.rest {
+  background: var(--idle);
+  color: var(--ink-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input[role="switch"],
+  input[role="switch"]::after {
+    transition: none;
+  }
+}

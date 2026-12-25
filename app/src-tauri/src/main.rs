@@ -1,0 +1,673 @@
+//! Purrlord: your coding-agent sessions as cats on a strip at the bottom of the screen.
+//!
+//! This side owns the window and the watching. The window is one transparent strip along the bottom of the main
+//! screen; it stays above other windows and clicks go through it, except on a cat, which you can pick up and put
+//! down somewhere else, or ask with the right button to be petted or played with. A thread looks at the sessions
+//! every two seconds and tells the page only when something changed, so a quiet machine costs a few small file
+//! reads.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod go;
+mod settings;
+mod tray;
+mod words;
+
+use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
+use serde::Serialize;
+use settings::{Spread, Tags, Tools};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use words::{Language, Tongue};
+
+/// How tall the strip is, in screen points: a cat hanging from the hand at its full length, with room over it to
+/// be lifted, shaken and thrown up.
+const STRIP: f64 = 480.0;
+/// How often the sessions are looked at.
+const EVERY: Duration = Duration::from_secs(2);
+/// How often the pointer is looked at: while a cat is in hand or a toy is out, while it is where it could reach a
+/// cat, and otherwise.
+const POINTER: [Duration; 3] = [Duration::from_millis(40), Duration::from_millis(80), Duration::from_millis(250)];
+/// A cat on the ground, its tag and all, is no taller than this, in screen points. Over that the strip is only
+/// room for a cat in the hand or in the air, and the pointer is not followed there unless it holds one or dangles
+/// a toy: most of the time it is somewhere over the lower part of the screen, and the page would be woken for
+/// nothing.
+const REACH: f64 = 200.0;
+/// A cat that has been carried this long was dropped without the page hearing of it.
+const CARRY_MOST: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+struct Shared {
+    cats: Mutex<Vec<Cat>>,
+    /// The user chose "hide" in the menu.
+    hidden: AtomicBool,
+    /// Which language everything is said in, kept between runs like the choices below.
+    tongue: Mutex<Tongue>,
+    /// How much the tags say, as chosen in the menu and kept between runs.
+    tags: Mutex<Tags>,
+    /// Where the cats have their seats, kept between runs in the same way.
+    spread: Mutex<Spread>,
+    /// Which coding agents' sessions get cats, kept between runs in the same way.
+    tools: Mutex<Tools>,
+    /// The strip is on screen.
+    up: AtomicBool,
+    /// The pointer is on a cat: the strip takes clicks instead of letting them through.
+    held: AtomicBool,
+    /// A cat is being carried.
+    carrying: AtomicBool,
+    /// A cat is being played with: a toy hangs from the pointer, and the page hears where the pointer is all over
+    /// the strip.
+    playing: AtomicBool,
+    /// Where the strip is: its left, top, width and height, and how many of those units make a point of the page.
+    laid: Mutex<Option<[f64; 5]>>,
+    /// What the menu was last set to for movement, kept between runs: `true` for less of it. Not set: the page
+    /// goes by what the system asks of every app.
+    calm: Mutex<Option<bool>>,
+    /// Whether the cats hold still right now, as the page last said.
+    calmed: AtomicBool,
+    /// The computer runs on its battery: the page shows half as many frames a second.
+    lean: AtomicBool,
+    /// How many reports nobody has opened.
+    unread: AtomicUsize,
+    /// Which furniture is up: the wheel, the tower and the bowl. The page keeps that between runs.
+    standing: [AtomicBool; 3],
+    /// The first tower was chosen in the settings, not the big one. The page keeps that between runs.
+    old_tower: AtomicBool,
+    /// How high the furniture that is up reaches with a cat on it, in screen points: the pointer is followed there too.
+    reach: AtomicU32,
+}
+
+impl Shared {
+    /// The words everything is said in now.
+    fn language(&self) -> &'static Language {
+        self.tongue.lock().unwrap().speaks()
+    }
+
+    /// Which furniture is up: the wheel, the tower and the bowl.
+    fn things(&self) -> [bool; 3] {
+        [0, 1, 2].map(|i| self.standing[i].load(Ordering::Relaxed))
+    }
+}
+
+/// A spot on the strip, in points from its top left corner.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+struct Spot {
+    x: i32,
+    y: i32,
+}
+
+#[derive(Serialize)]
+struct Hello {
+    /// Whether the page should report what it draws (PURRLORD_LOG is set).
+    log: bool,
+    /// What the menu was last set to for movement, if it ever was.
+    calm: Option<bool>,
+    /// Whether the computer runs on its battery.
+    lean: bool,
+    /// How much the tags say.
+    tags: &'static str,
+    /// Where the seats are.
+    spread: &'static str,
+    /// The words for all it says, and which language that is.
+    #[serde(flatten)]
+    language: &'static Language,
+}
+
+#[tauri::command]
+fn hello(shared: State<Arc<Shared>>) -> Hello {
+    shared.playing.store(false, Ordering::Relaxed); // a page that has just loaded has no toy out
+    Hello {
+        log: logging(),
+        calm: *shared.calm.lock().unwrap(),
+        lean: shared.lean.load(Ordering::Relaxed),
+        tags: shared.tags.lock().unwrap().name(),
+        spread: shared.spread.lock().unwrap().name(),
+        language: shared.language(),
+    }
+}
+
+/// The page says whether its cats hold still: the menu's choice, or else what the system asks for.
+#[tauri::command]
+fn moving(app: AppHandle, shared: State<Arc<Shared>>, calm: bool) {
+    shared.calmed.store(calm, Ordering::Relaxed);
+    tray::follow(&app, &shared);
+    settings::tell(&app, &shared);
+}
+
+/// The page says which furniture is up and how high it reaches. It keeps that between runs itself; this side only
+/// ticks the menu items and follows the pointer as high as that.
+#[tauri::command]
+fn things(app: AppHandle, shared: State<Arc<Shared>>, wheel: bool, tower: bool, bowl: bool, old: bool, reach: f64) {
+    shared.old_tower.store(old, Ordering::Relaxed);
+    shared.reach.store(reach.clamp(0.0, STRIP) as u32, Ordering::Relaxed);
+    for (standing, up) in shared.standing.iter().zip([wheel, tower, bowl]) {
+        standing.store(up, Ordering::Relaxed);
+    }
+    tray::follow(&app, &shared);
+    settings::tell(&app, &shared);
+}
+
+/// The cats right now, for a page that has just loaded.
+#[tauri::command]
+fn cats(shared: State<Arc<Shared>>) -> Vec<Cat> {
+    shared.cats.lock().unwrap().clone()
+}
+
+/// The page says the last cat has left (off), or that it has cats to show (on).
+#[tauri::command]
+fn curtain(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool) {
+    show(&window, &shared, on && !shared.hidden.load(Ordering::Relaxed));
+}
+
+/// The page says the pointer is on a cat (on) or has left it (off), and whether the cat is being carried.
+#[tauri::command]
+fn grab(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool, carrying: bool) {
+    let put_down = shared.carrying.swap(carrying, Ordering::Relaxed) && !carrying;
+    if put_down && on && shared.held.load(Ordering::Relaxed) {
+        keyboard(&window, Keyboard::GiveBack); // now, not when the pointer leaves the cat
+    }
+    hold(&window, &shared, on);
+}
+
+/// The page says a cat's menu was put away: the click that asked for it is done with. The keyboard goes back now,
+/// as it does when a cat is put down, and not only when the pointer leaves the cat.
+#[tauri::command]
+fn back(window: WebviewWindow, shared: State<Arc<Shared>>) {
+    if shared.held.load(Ordering::Relaxed) {
+        keyboard(&window, Keyboard::GiveBack);
+    }
+}
+
+/// The page says a toy was hung out for a cat to go after (on), or put away (off). While it is out the page takes
+/// clicks wherever on the strip the pointer is, as it says with `grab`, and lets them through when the pointer
+/// leaves the strip.
+#[tauri::command]
+fn toy(shared: State<Arc<Shared>>, on: bool) {
+    shared.playing.store(on, Ordering::Relaxed);
+}
+
+/// The page says a cat was clicked: the window its session runs in comes to the front. Returns whether it did. Who
+/// was in front before the click no longer matters then, so the keyboard is not given back to them; whoever is in
+/// front a moment later is noted instead, for as long as the pointer stays on the cat.
+#[tauri::command]
+async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<bool, ()> {
+    let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id).map(|cat| (cat.pid, cat.host.clone()));
+    let Some((pid, host)) = found else { return Ok(false) };
+    keyboard(&window, Keyboard::Forget);
+    let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
+    if logging() {
+        println!("{{\"go\":{done:?}}}");
+    }
+    let shared = shared.inner().clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(800));
+        if shared.held.load(Ordering::Relaxed) {
+            keyboard(&window, Keyboard::Note);
+        }
+    });
+    Ok(done.is_ok())
+}
+
+#[tauri::command]
+fn note(text: String) {
+    if logging() {
+        println!("{text}");
+    }
+}
+
+fn logging() -> bool {
+    std::env::var_os("PURRLORD_LOG").is_some()
+}
+
+/// Shows or hides the strip, and tells the page so that it stops its timers while hidden.
+fn show(window: &WebviewWindow, shared: &Shared, on: bool) {
+    shared.up.store(on, Ordering::Relaxed);
+    if window.is_visible().unwrap_or(false) != on {
+        let _ = if on { window.show() } else { window.hide() };
+        let _ = window.emit("curtain", on);
+    }
+}
+
+/// Makes the strip take clicks (on) or let them through to whatever is under it (off).
+fn hold(window: &WebviewWindow, shared: &Shared, on: bool) {
+    if shared.held.swap(on, Ordering::Relaxed) != on {
+        let _ = window.set_ignore_cursor_events(!on);
+        keyboard(window, if on { Keyboard::Note } else { Keyboard::Leave });
+    }
+}
+
+/// A click on the strip makes this app the active one, and the app the user was typing in stops hearing the
+/// keyboard. So that app is noted before any click can land, and it is put back in front when a cat is put down.
+#[derive(Clone, Copy, Debug)]
+enum Keyboard {
+    /// The pointer came to a cat: note who is in front.
+    Note,
+    /// A cat was put down, or its menu was put away: put that app back in front.
+    GiveBack,
+    /// The pointer left: the same, and forget who it was.
+    Leave,
+    /// Another window was asked for: only forget who it was.
+    Forget,
+}
+
+fn keyboard(window: &WebviewWindow, turn: Keyboard) {
+    let asked = window.run_on_main_thread(move || {
+        let done = match turn {
+            Keyboard::Note => front::remember(),
+            Keyboard::GiveBack => front::give_back(),
+            Keyboard::Leave => front::give_back() | front::forget(),
+            Keyboard::Forget => front::forget(),
+        };
+        if logging() {
+            println!("{{\"keyboard\":\"{turn:?}\",\"done\":{done}}}");
+        }
+    });
+    if let (Err(error), true) = (asked, logging()) {
+        println!("{{\"keyboard\":\"{turn:?}\",\"error\":\"{error}\"}}");
+    }
+}
+
+/// Which app the user was in before touching a cat.
+#[cfg(target_os = "macos")]
+mod front {
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// Asked and answered on the main thread only.
+        static BEFORE: RefCell<Option<Retained<NSRunningApplication>>> = const { RefCell::new(None) };
+    }
+
+    /// Notes the app in front, unless it is this one. Returns whether there was one.
+    pub fn remember() -> bool {
+        let me = NSRunningApplication::currentApplication();
+        let front = NSWorkspace::sharedWorkspace().frontmostApplication().filter(|app| **app != *me);
+        let found = front.is_some();
+        BEFORE.with(|before| *before.borrow_mut() = front);
+        found
+    }
+
+    /// Puts the noted app back in front if this app took its place. Returns whether it did.
+    pub fn give_back() -> bool {
+        BEFORE.with(|before| match before.borrow().as_ref() {
+            Some(app) if NSRunningApplication::currentApplication().isActive() => app.activateWithOptions(NSApplicationActivationOptions::empty()),
+            _ => false,
+        })
+    }
+
+    pub fn forget() -> bool {
+        BEFORE.with(|before| before.borrow_mut().take().is_some())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod front {
+    pub fn remember() -> bool {
+        false
+    }
+
+    pub fn give_back() -> bool {
+        false
+    }
+
+    pub fn forget() -> bool {
+        false
+    }
+}
+
+/// Whether the computer runs on its battery. PURRLORD_BATTERY says it does, to see what the cats do then.
+fn unplugged() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        #[link(name = "IOKit", kind = "framework")]
+        unsafe extern "C" {
+            /// Seconds, or -1 while that is being worked out, or -2 when it is plugged in.
+            safe fn IOPSGetTimeRemainingEstimate() -> f64;
+        }
+        if IOPSGetTimeRemainingEstimate() != -2.0 {
+            return true;
+        }
+    }
+    std::env::var_os("PURRLORD_BATTERY").is_some()
+}
+
+/// Lays the strip along the bottom of the main screen, above the Dock or taskbar. Returns what it was laid on.
+fn place(window: &WebviewWindow, shared: &Shared, last: Option<(i32, i32, u32, u32)>) -> Option<(i32, i32, u32, u32)> {
+    let monitor = window.primary_monitor().ok().flatten()?;
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let now = (area.position.x, area.position.y, area.size.width, area.size.height);
+    if cfg!(target_os = "macos") {
+        // In points. A size in pixels is read by the scale of the screen the window stands on at that moment, and a
+        // new window stands on the screen that has the keyboard: started while a screen of another scale had it,
+        // the strip came out twice as wide and twice as tall as the main screen, and every cat sat off it.
+        let (left, top, wide) = (now.0 as f64 / scale, (now.1 as f64 + now.3 as f64) / scale - STRIP, now.2 as f64 / scale);
+        let own = window.scale_factor().unwrap_or(scale);
+        let near = |is: f64, wanted: f64| (is / own - wanted).abs() < 1.0;
+        let as_laid = window.outer_size().is_ok_and(|size| near(size.width as f64, wide) && near(size.height as f64, STRIP))
+            && window.outer_position().is_ok_and(|at| near(at.x as f64, left) && near(at.y as f64, top));
+        if last != Some(now) || !as_laid {
+            let _ = window.set_size(LogicalSize::new(wide, STRIP));
+            let _ = window.set_position(LogicalPosition::new(left, top));
+        }
+        *shared.laid.lock().unwrap() = Some([left, top, wide, STRIP, 1.0]);
+    } else {
+        let tall = (STRIP * scale).round() as u32;
+        let top = now.1 + now.3 as i32 - tall as i32;
+        if last != Some(now) {
+            let _ = window.set_size(PhysicalSize::new(now.2, tall));
+            let _ = window.set_position(PhysicalPosition::new(now.0, top));
+        }
+        *shared.laid.lock().unwrap() = Some([now.0 as f64, top as f64, now.2 as f64, tall as f64, scale]);
+    }
+    Some(now)
+}
+
+/// Where the pointer is on the screens, in the units the strip was laid in. On a Mac that is points from the top
+/// left of the main screen, asked of the system itself: the window's own answer comes in pixels of whichever
+/// screen has the keyboard, which is the wrong scale whenever the screens differ.
+#[cfg(target_os = "macos")]
+fn cursor(_window: &WebviewWindow) -> Option<(f64, f64)> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct Point {
+        x: f64,
+        y: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *const c_void) -> *const c_void;
+        fn CGEventGetLocation(event: *const c_void) -> Point;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(object: *const c_void);
+    }
+    // An event made from nothing carries where the pointer is now. It needs no permission.
+    unsafe {
+        let event = CGEventCreate(std::ptr::null());
+        if event.is_null() {
+            return None;
+        }
+        let at = CGEventGetLocation(event);
+        CFRelease(event);
+        Some((at.x, at.y))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn cursor(window: &WebviewWindow) -> Option<(f64, f64)> {
+    let at = window.cursor_position().ok()?;
+    Some((at.x, at.y))
+}
+
+/// Where the pointer is on the strip. `None` when it is somewhere else.
+fn pointer(window: &WebviewWindow, shared: &Shared) -> Option<Spot> {
+    let [left, top, wide, tall, scale] = (*shared.laid.lock().unwrap())?;
+    let at = cursor(window)?;
+    let (x, y) = (at.0 - left, at.1 - top);
+    (x >= 0.0 && y >= 0.0 && x < wide && y < tall).then(|| Spot { x: (x / scale).round() as i32, y: (y / scale).round() as i32 })
+}
+
+/// Watches the pointer while the strip is up and tells the page where on the strip it is. The page knows where
+/// its cats are and answers with `grab` when the pointer reaches one or leaves it.
+fn follow(window: WebviewWindow, shared: Arc<Shared>) {
+    // PURRLORD_POINT=x,y stands the pointer at one spot on the strip, to try picking a cat up without a hand.
+    let fixed = std::env::var("PURRLORD_POINT").ok().and_then(|at| {
+        let (x, y) = at.split_once(',')?;
+        Some(Spot { x: x.trim().parse().ok()?, y: y.trim().parse().ok()? })
+    });
+    thread::spawn(move || {
+        let mut told: Option<Spot> = None;
+        let mut carried: Option<Instant> = None;
+        loop {
+            let held = shared.held.load(Ordering::Relaxed);
+            let carrying = shared.carrying.load(Ordering::Relaxed);
+            let playing = shared.playing.load(Ordering::Relaxed);
+            let at = if shared.up.load(Ordering::Relaxed) { fixed.or_else(|| pointer(&window, &shared)) } else { None };
+            let at = at.filter(|spot| held || playing || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
+            carried = if carrying { carried.or_else(|| Some(Instant::now())) } else { None };
+            // The page was never heard from again: let clicks through anyway.
+            let lost = held && if carrying { carried.is_some_and(|since| since.elapsed() > CARRY_MOST) } else { at.is_none() && told.is_none() };
+            if lost {
+                shared.carrying.store(false, Ordering::Relaxed);
+                hold(&window, &shared, false);
+            }
+            // While the pointer is on a cat the page hears every time: the cat may walk out from under it.
+            if at != told || (held && at.is_some()) || lost {
+                let _ = window.emit("point", if lost { None } else { at });
+                told = at;
+            }
+            thread::sleep(POINTER[if held || playing { 0 } else if at.is_some() { 1 } else { 2 }]);
+        }
+    });
+}
+
+/// WebKit holds on to pictures the page has let go of for up to a minute, tens of megabytes of them, in case they are
+/// shown again. The page itself decides which it holds, so WebKit is told to keep as little as it can. There is no
+/// public call for this: where it is not found everything goes on as before, with more memory.
+#[cfg(target_os = "macos")]
+fn thrift(window: &WebviewWindow) {
+    use objc2::{msg_send, runtime::AnyObject};
+    use std::ffi::{c_char, c_void};
+    const DEFAULT: *mut c_void = -2isize as *mut c_void; // RTLD_DEFAULT: look in everything that is loaded
+    const VIEWER: u32 = 0; // kWKCacheModelDocumentViewer, the smallest there is
+    unsafe extern "C" {
+        fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
+    let _ = window.with_webview(|view| unsafe {
+        let found = dlsym(DEFAULT, c"WKContextSetCacheModel".as_ptr());
+        if found.is_null() {
+            return;
+        }
+        let set: unsafe extern "C" fn(*mut AnyObject, u32) = std::mem::transmute(found);
+        let config: *mut AnyObject = msg_send![view.inner() as *mut AnyObject, configuration];
+        let pool: *mut AnyObject = msg_send![config, processPool];
+        if !pool.is_null() {
+            set(pool, VIEWER);
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn thrift(_window: &WebviewWindow) {}
+
+fn main() {
+    let shared = Arc::new(Shared::default());
+    let builder = tauri::Builder::default();
+    // Starting up must not take the keyboard away from whatever the user is typing in.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
+    builder
+        .manage(shared.clone())
+        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, settings::settings, settings::words, settings::choose, settings::shut])
+        .setup(move |app| {
+            // No Dock icon and no menu of its own: it lives in the menu bar.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
+            // seats are, which coding agents were turned on or off, and the language.
+            const KEPT: [&str; 5] = ["motion", "tags", "spread", "tools", "language"];
+            let dir = app.path().app_config_dir().ok();
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
+                "calm" => Some(true),
+                "lively" => Some(false),
+                _ => None,
+            });
+            *shared.tags.lock().unwrap() = kept_tags.as_deref().map(Tags::kept).unwrap_or_default();
+            *shared.spread.lock().unwrap() = kept_spread.as_deref().map(Spread::kept).unwrap_or_default();
+            *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
+            *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
+
+            // Before the page: it says at once how much its cats move and which furniture is up.
+            app.manage(tray::Items::new(app.handle())?);
+
+            let window = WebviewWindowBuilder::new(app, "strip", WebviewUrl::App("index.html".into()))
+                .title("Purrlord")
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .always_on_top(true)
+                .visible_on_all_workspaces(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .focusable(false)
+                .accept_first_mouse(true)
+                .visible(false)
+                .build()?;
+            thrift(&window);
+            window.set_ignore_cursor_events(true)?;
+            shared.lean.store(unplugged(), Ordering::Relaxed);
+            let mut laid = place(&window, &shared, None);
+            follow(window.clone(), shared.clone());
+
+            let (strip, state) = (window.clone(), shared.clone());
+            // What each item does. The windows have the same choices, and more, and ask for them by such names too.
+            let chosen = move |app: &AppHandle, item: &str| {
+                match item {
+                    "toggle" => {
+                        let hide = !state.hidden.load(Ordering::Relaxed);
+                        state.hidden.store(hide, Ordering::Relaxed);
+                        show(&strip, &state, !hide && !state.cats.lock().unwrap().is_empty());
+                    }
+                    "tags-full" | "tags-brief" | "tags-mine" | "tags-none" => {
+                        let Some(now) = Tags::asked(item) else { return };
+                        *state.tags.lock().unwrap() = now;
+                        if let Some(file) = &kept_tags {
+                            now.keep(file);
+                        }
+                        let _ = strip.emit("tags", now.name());
+                    }
+                    "motion" => {
+                        let calm = !state.calmed.load(Ordering::Relaxed);
+                        state.calmed.store(calm, Ordering::Relaxed);
+                        *state.calm.lock().unwrap() = Some(calm);
+                        if let Some(file) = &kept {
+                            let _ = file.parent().map(std::fs::create_dir_all);
+                            let _ = std::fs::write(file, if calm { "calm" } else { "lively" });
+                        }
+                        let _ = strip.emit("calm", calm);
+                    }
+                    // Also when it is the one they have: then all go back to their seats there.
+                    "spread-left" | "spread-center" | "spread-right" | "spread-wide" => {
+                        let Some(now) = Spread::asked(item) else { return };
+                        *state.spread.lock().unwrap() = now;
+                        if let Some(file) = &kept_spread {
+                            now.keep(file);
+                        }
+                        let _ = strip.emit("spread", now.name());
+                    }
+                    // The cats of one that was turned off leave when the sessions are looked at next.
+                    "tool-claude" | "tool-codex" | "tool-opencode" | "tool-gemini" => {
+                        let Some(tool) = Tools::asked(item) else { return };
+                        let now = {
+                            let mut tools = state.tools.lock().unwrap();
+                            tools.turn(tool);
+                            *tools
+                        };
+                        if let Some(file) = &kept_tools {
+                            now.keep(file);
+                        }
+                    }
+                    "seats" => {
+                        let _ = strip.emit("seats", ());
+                    }
+                    // The page puts it up or takes it away, and says what is up then.
+                    kind @ ("wheel" | "tower" | "bowl" | "tower-new" | "tower-old") => {
+                        let _ = strip.emit("thing", kind);
+                    }
+                    "settings" | "help" | "first" => settings::open(app, item),
+                    "quit" => app.exit(0),
+                    _ => {
+                        let Some(now) = Tongue::asked(item) else { return };
+                        *state.tongue.lock().unwrap() = now;
+                        if let Some(file) = &kept_tongue {
+                            now.keep(file);
+                        }
+                        settings::speak(app, now.speaks());
+                    }
+                }
+                tray::follow(app, &state);
+                settings::tell(app, &state);
+            };
+            app.manage(settings::Chosen(Box::new(chosen)));
+            tray::follow(app.handle(), &shared);
+            // The menu bar takes the cat's outline and colours it itself; a taskbar gets the app icon.
+            #[cfg(target_os = "macos")]
+            let tray = TrayIconBuilder::with_id("purrlord").icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?);
+            #[cfg(not(target_os = "macos"))]
+            let tray = TrayIconBuilder::with_id("purrlord").icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?);
+            tray.tooltip("Purrlord")
+                .menu(&app.state::<tray::Items>().menu)
+                .on_menu_event(|app, event| (app.state::<settings::Chosen>().0)(app, event.id.as_ref()))
+                .build(app)?;
+
+            // PURRLORD_DEMO shows four made-up sessions going through every state instead of the real ones.
+            let pretend = std::env::var_os("PURRLORD_DEMO").is_some();
+            if !pretend && dir.is_some_and(|dir| settings::first_time(&dir, &KEPT)) {
+                settings::open(app.handle(), "first");
+            }
+            let state = shared.clone();
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                let mut watcher = Watcher::new();
+                let started = Instant::now();
+                let mut last: Option<Scan> = None;
+                let mut watched = [true; 4];
+                for round in 0u64.. {
+                    // Chosen in the settings, or a coding agent has just left its first records.
+                    let on = state.tools.lock().unwrap().on();
+                    if on != watched {
+                        watched = on;
+                        for (tool, on) in Tool::ALL.into_iter().zip(on) {
+                            watcher.watch(tool, on);
+                        }
+                        settings::tell(&handle, &state);
+                    }
+                    let now = if pretend {
+                        let cats = demo(started.elapsed().as_secs());
+                        Scan { asking: asking(&cats), cats, unread: 0 }
+                    } else {
+                        watcher.scan()
+                    };
+                    if last.as_ref() != Some(&now) {
+                        if last.as_ref().map(|last| &last.cats) != Some(&now.cats) {
+                            *state.cats.lock().unwrap() = now.cats.clone();
+                            if !now.cats.is_empty() {
+                                show(&window, &state, !state.hidden.load(Ordering::Relaxed));
+                            }
+                            let _ = window.emit("cats", &now.cats);
+                        }
+                        // Next to the menu bar icon: how many sessions cannot go on until you answer. Sessions
+                        // that have no seat count too. A report does not; old ones nobody opened are in the menu.
+                        if let Some(tray) = handle.tray_by_id("purrlord") {
+                            let _ = tray.set_title((now.asking > 0).then(|| now.asking.to_string()));
+                        }
+                        if state.unread.swap(now.unread, Ordering::Relaxed) != now.unread {
+                            tray::follow(&handle, &state);
+                        }
+                        last = Some(now);
+                    }
+                    if round % 5 == 4 {
+                        laid = place(&window, &state, laid); // a screen was plugged in or the Dock moved
+                        let lean = unplugged();
+                        if state.lean.swap(lean, Ordering::Relaxed) != lean {
+                            let _ = window.emit("lean", lean);
+                        }
+                    }
+                    thread::sleep(if pretend { Duration::from_millis(500) } else { EVERY });
+                }
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("Purrlord could not start");
+}

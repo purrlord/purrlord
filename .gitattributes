@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.icns binary
+*.ico binary
+*.png binary
+*.webp binary
+
+# Written by tools
+app/Cargo.lock linguist-generated
+app/pnpm-lock.yaml linguist-generated
+app/ui/sprites/moves.js linguist-generated
+app/ui/test.drawn.json linguist-generated

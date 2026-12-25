@@ -1,0 +1,952 @@
+/* The strip is see-through; only the cats and the shade under them are drawn. */
+:root {
+  --shade: hsl(220 30% 8% / 0.3);
+  --ground: 8px; /* from the bottom of the strip up to the paws */
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+  /* a tag while the session works */
+  --ink: hsl(222 24% 14%);
+  --ink-text: hsl(220 20% 96%);
+  --ink-dim: hsl(220 14% 72%);
+  --idle: hsl(222 16% 24%); /* a tag while it rests */
+  /* a tag when it is your turn */
+  --call: hsl(44 96% 60%);
+  --call-text: hsl(30 60% 10%);
+  --call-dim: hsl(32 45% 24%);
+  --lift: 0 1px 2px hsl(220 30% 8% / 0.35);
+  --rim: hsl(220 20% 96% / 0.14); /* around a dark tag, or its edge is lost on a dark screen */
+  /* a cat's menu */
+  --float: 0 1px 2px hsl(220 30% 8% / 0.35), 0 4px 8px hsl(220 30% 8% / 0.3);
+  --paper: hsl(38 52% 95%);
+  --paper-text: hsl(24 30% 20%);
+  --pick: hsl(36 58% 86%); /* the choice the pointer is on */
+  --hair: hsl(34 32% 82%); /* between what does not belong together */
+  --turns: hsl(26 34% 48%); /* the arrow from one age to the other */
+  /* the toy a cat is played with, until one is drawn */
+  --string: hsl(220 14% 46%);
+  --feather: hsl(12 78% 58%);
+  --quill: hsl(30 60% 24%);
+  --glow: hsl(46 100% 78% / 0.7); /* where a cat in hand would sit down */
+  /* how fond a cat is of you */
+  --ring: hsl(28 45% 50%); /* round the cat it is, among the four in its menu */
+  --heart: hsl(352 84% 67%);
+  --heart-edge: hsl(350 50% 32%);
+  --heart-shine: hsl(350 100% 90%);
+  --heart-none: hsl(28 24% 80%);
+}
+
+/* Chinese signs are drawn differently in each of the languages that use them. */
+:root:lang(ja) {
+  --font: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
+}
+
+:root:lang(zh) {
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  -webkit-user-select: none; /* the web view on a Mac knows only this name */
+  user-select: none;
+}
+
+#stage img {
+  -webkit-user-drag: none;
+}
+
+/* A point on the ground. Script moves it with transform, so walking never repaints the picture. */
+.cat {
+  position: absolute;
+  left: 0;
+  bottom: var(--ground);
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.body {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  transition: opacity 400ms ease-out;
+}
+
+.body.out {
+  opacity: 0;
+}
+
+/* One frame of a strip of eight shows through; the strip faces right and .flip turns the cat around. */
+.pic {
+  position: absolute;
+  bottom: 0;
+  background-repeat: no-repeat;
+  transform-origin: 50% 100%;
+}
+
+.pic.flip {
+  transform: scaleX(-1);
+}
+
+/* A film: the whole strip is a layer behind the window, and script moves it. */
+.pic.reel {
+  overflow: hidden;
+}
+
+.pic.reel img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* What turns when a cat hangs from the hand: script puts the turning point at its scruff. */
+.grip {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+/* A cat in hand is drawn as bands across its body: each is a window on the whole picture, with the scruff at the
+   middle of its top edge. Script moves, shears and draws out each band from there. */
+.spine {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.band {
+  position: absolute;
+  left: -160px;
+  width: 320px;
+  height: 11px; /* one more than a band is tall: they overlap, so no line shows between them */
+  overflow: hidden;
+  transform-origin: 160px 0;
+}
+
+/* In hand or falling: in front of the other cats and without its tag. Its shade stays on the ground. */
+.aloft {
+  z-index: 1;
+}
+
+.aloft .tag {
+  opacity: 0;
+}
+
+/* After a toy: in front of the cats it runs past. Several cats in one place would cover each other's tags, so the
+   tag of one that works or rests goes until it is back. The yellow one stays, smaller, and goes along with the
+   cat: that it is your turn is to be seen at any time. With less movement there is only one cat, and its tag stays. */
+.playing {
+  z-index: 1;
+}
+
+.lively .playing .tag {
+  opacity: 0;
+  transition: opacity 300ms ease-out, scale 300ms ease-out;
+}
+
+.lively .playing .tag.wait {
+  opacity: 1;
+  scale: 0.75;
+}
+
+/* Furniture. From the back: the tower, the inside of the wheel, a cat in the wheel, the wheel, the cats on the tower, and then all the others. */
+.thing {
+  position: absolute;
+  left: 0;
+  bottom: var(--ground);
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.thing.tower,
+.thing.back {
+  z-index: -10;
+}
+
+.inside {
+  z-index: -9;
+}
+
+.thing.wheel {
+  z-index: -8;
+}
+
+/* The bowl, behind the cats on the tower. While a cat is in it, it is in the picture of the cat, which then has no
+   shade of its own. */
+.thing.bowl,
+.thing.basin {
+  z-index: -7;
+}
+
+.full .part {
+  visibility: hidden;
+}
+
+.dipped .shade {
+  visibility: hidden;
+}
+
+/* On the tower, with what of it is in front of the cat (.veil). */
+.onto {
+  z-index: calc(-1 - var(--floor, 0));
+}
+
+/* The mug that a cat shoves, and what was in it. Script moves it. */
+.mug {
+  position: absolute;
+  left: 0;
+  bottom: var(--ground);
+  width: 0;
+  height: 0;
+  transition: opacity 400ms ease-out;
+  will-change: transform;
+}
+
+.mug.fresh {
+  opacity: 0;
+}
+
+.mug i {
+  position: absolute;
+  bottom: 0;
+  background-repeat: no-repeat;
+}
+
+.mug b {
+  position: absolute;
+  background: url(sprites/prop-coffee.webp) 0 0 / 100% 100%;
+  transform-origin: 0 50%;
+}
+
+/* The pointer is on it: all of its tag is to be read. A cat in the wheel stays behind the ring. */
+.open:not(.inside) {
+  z-index: 1;
+}
+
+.veil {
+  position: absolute;
+  background-repeat: no-repeat;
+}
+
+.part {
+  position: absolute;
+  background-size: 100% 100%;
+}
+
+.ring {
+  will-change: transform;
+}
+
+/* The place on it that a cat in hand would get. It is no layer of its own: it moves seldom. */
+.glow {
+  position: absolute;
+  height: 64px;
+  background: radial-gradient(closest-side, var(--glow), transparent);
+}
+
+/* On the tower the tag may be beside the cat: its point is on the side the cat is, as high as the cat's head. Script
+   says where along the edge. */
+.tag.left::after,
+.tag.right::after {
+  left: auto;
+  right: -4px;
+  bottom: var(--tail, 50%);
+  margin: 0 0 -4px;
+  box-shadow: 1px -1px 0 var(--rim);
+}
+
+.tag.right::after {
+  left: -4px;
+  right: auto;
+  box-shadow: -1px 1px 0 var(--rim);
+}
+
+/* Where there is no room beside the cat nor over it, the tag is on the foot of the tower under it, and points up. */
+.tag.under::after {
+  bottom: auto;
+  top: -4px;
+  box-shadow: -1px -1px 0 var(--rim);
+}
+
+/* Script puts the tag of a cat that jumps where it belongs in every frame. */
+.leaping .tag {
+  transition: opacity 120ms ease-out;
+}
+
+.reach {
+  cursor: grab;
+}
+
+.hauls {
+  cursor: grabbing;
+}
+
+/* While a cat is carried the pointer is not shown: the cat hangs from where the hand is. */
+.carry {
+  cursor: none;
+}
+
+.shade {
+  position: absolute;
+  bottom: -6px;
+  height: 12px;
+  background: radial-gradient(closest-side, var(--shade), transparent);
+}
+
+/* The tag over a cat: what the session is doing, and under it which session it is. */
+.tag {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  translate: -50% 0; /* script raises it to just over the cat's head */
+  transform-origin: 50% 100%;
+  transition: translate 180ms ease-out, opacity 120ms ease-out, scale 300ms ease-out;
+  box-sizing: border-box;
+  max-width: var(--tag-most, 216px); /* script narrows it on a screen where the seats are close together */
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--ink-text);
+  box-shadow: 0 0 0 1px var(--rim), var(--lift);
+  font-family: var(--font);
+  white-space: nowrap;
+}
+
+.tag::after { /* the point that says whose tag it is */
+  content: "";
+  position: absolute;
+  left: var(--tail, 50%);
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  rotate: 45deg;
+  border-radius: 2px;
+  background: inherit;
+  box-shadow: 1px 1px 0 var(--rim); /* on the two sides that stick out */
+}
+
+.what,
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.what {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.who {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-dim);
+}
+
+/* On the tower, where there is no room for all of it: what it does, but not which session it is. */
+.tag.terse .who {
+  display: none;
+}
+
+.tag.wait {
+  --rim: transparent;
+  background: var(--call);
+  color: var(--call-text);
+}
+
+/* A kitten sits close to others, and its tag is no wider than there is room for between them. On its way out from behind
+   its parent, and back there, it has none: that would cover the parent's face. */
+.kit.moves .tag {
+  opacity: 0;
+}
+
+.tag.wait .who {
+  color: var(--call-dim);
+}
+
+.tag.rest {
+  background: var(--idle);
+  color: var(--ink-dim);
+}
+
+/* Which session it is, and not what it does: for one that can do without you for now. Script says which, see amount(). */
+.tag.name {
+  max-width: min(132px, var(--tag-most, 216px));
+}
+
+.tag.small,
+.tag.slim {
+  max-width: 92px;
+}
+
+.tag.name .what {
+  display: none;
+}
+
+.tag.name .who {
+  color: inherit;
+}
+
+/* Nothing of it, until the pointer is on the cat. */
+.tag.none {
+  opacity: 0;
+}
+
+.tag.hop {
+  animation: hop 480ms ease-out;
+}
+
+@keyframes hop {
+  30% { transform: translateY(-8px); }
+  60% { transform: translateY(0); }
+  80% { transform: translateY(-3px); }
+}
+
+.bare .tag {
+  display: none;
+}
+
+/* A cat's menu: what to do with it, in pictures. It is in front of everything on the strip. What belongs together stands
+   together, and a hairline is between that and the rest: petting, playing, its session's window, and who it is. Script
+   marks the choice the pointer is on, because the strip is never the window in front and is told where the pointer is by
+   the other side. */
+.menu {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto auto;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--paper-text);
+  box-shadow: var(--float);
+  cursor: default;
+  transform-origin: 50% 100%;
+  animation: menu 160ms ease-out;
+}
+
+@keyframes menu {
+  from {
+    transform: translateY(6px) scale(0.94);
+  }
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+}
+
+.pets,
+.opens {
+  justify-content: center;
+  border-right: 1px solid var(--hair);
+}
+
+.pets,
+.games {
+  border-bottom: 1px solid var(--hair);
+}
+
+.games {
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.choice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+}
+
+.choice.on {
+  background: var(--pick);
+}
+
+/* All of them are in one picture, side by side. */
+.icon {
+  --size: 48px;
+  width: var(--size);
+  height: var(--size);
+  background: url(menu.webp) calc(var(--nth) * -1 * var(--size)) 0 / calc(11 * var(--size)) var(--size);
+  transition: transform 160ms ease-out;
+}
+
+.as-pet {
+  flex-direction: column;
+  gap: 8px;
+  width: 96px;
+  height: 112px;
+}
+
+.as-pet .icon {
+  --nth: 0;
+  --size: 80px;
+}
+
+.as-rod .icon {
+  --nth: 1;
+}
+
+.as-laser .icon {
+  --nth: 2;
+}
+
+.as-ball .icon {
+  --nth: 3;
+}
+
+.as-spray .icon {
+  --nth: 4;
+}
+
+.as-nip .icon {
+  --nth: 5;
+}
+
+.as-go .icon {
+  --nth: 6;
+}
+
+.icon.tabby {
+  --nth: 7;
+}
+
+.icon.calico {
+  --nth: 8;
+}
+
+.icon.cheese {
+  --nth: 9;
+}
+
+.icon.tuxedo {
+  --nth: 10;
+}
+
+.as-away .icon {
+  --nth: 11;
+}
+
+/* The faces of the kittens and the box are in another picture; tools/menu_kits.py makes that. */
+.icon.baby,
+.as-away .icon {
+  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(5 * var(--size)) var(--size);
+}
+
+/* The four coats, and the one it is. */
+.being .choice {
+  width: 48px;
+  height: 48px;
+}
+
+.being .icon {
+  --size: 40px;
+}
+
+.choice.now {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+/* From one age to the other: as it is, and as it will be, both with their chins on one line. */
+.being .as-age {
+  position: relative;
+  gap: 4px;
+  width: 88px;
+  margin-left: 20px;
+}
+
+.as-age::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--hair);
+}
+
+.as-age .icon.baby {
+  --size: 24px;
+  margin-top: 12px;
+}
+
+.turns {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  background: var(--turns);
+  clip-path: path("M0 4.5h5.5V1L12 6l-6.5 5V7.5H0z");
+}
+
+/* The menu of a piece of furniture: what it can look like, side by side, and beside them putting it away. */
+.looks .group + .group {
+  border-left: 1px solid var(--hair);
+}
+
+.as-look {
+  width: 112px;
+  height: 108px;
+}
+
+.sight {
+  background-repeat: no-repeat;
+  transition: transform 160ms ease-out;
+}
+
+.choice.on .sight {
+  transform: translateY(-2px);
+}
+
+.choice.on .icon {
+  transform: translateY(-2px) scale(1.12) rotate(-6deg);
+}
+
+.as-age.on .icon:first-child {
+  transform: none;
+}
+
+/* How fond it is of you: small hearts under the petting. */
+.fond {
+  display: flex;
+  gap: 4px;
+}
+
+.fond i {
+  width: 11px;
+  height: 10px;
+  background: var(--heart-none);
+  clip-path: path("M5.5 9.8C2 7.1.5 5.3.5 3.3.5 1.6 1.8.5 3.2.5 4.2.5 5 1 5.5 1.9 6 1 6.8.5 7.8.5c1.4 0 2.7 1.1 2.7 2.8 0 2-1.5 3.8-5 6.5z");
+}
+
+.fond i.full {
+  background: var(--heart);
+}
+
+/* A heart pops up beside its head, floats up, and is gone like steam. It is drawn twice: its edge, and itself in that. */
+.heart {
+  position: absolute;
+  z-index: 1;
+  width: 22px;
+  height: 20px;
+  margin-left: -11px;
+  pointer-events: none;
+  animation: heart 1700ms both;
+}
+
+.heart::before,
+.heart::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--heart-edge);
+  clip-path: path("M11 19.6C4 14.2 1 10.6 1 6.6 1 3.2 3.6 1 6.4 1 8.4 1 10 2 11 3.8 12 2 13.6 1 15.6 1 18.4 1 21 3.2 21 6.6c0 4-3 7.6-10 13z");
+}
+
+.heart::after {
+  background: var(--heart);
+  transform: scale(0.8);
+}
+
+.heart i {
+  position: absolute;
+  z-index: 1;
+  left: 5px;
+  top: 4px;
+  width: 5px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--heart-shine);
+  rotate: -35deg;
+}
+
+.kit .heart {
+  scale: 0.75;
+}
+
+.aloft .heart {
+  visibility: hidden;
+}
+
+@keyframes heart {
+  0% { opacity: 0; transform: translate(0, 8px) scale(0.2); }
+  8% { opacity: 1; transform: translate(0, -4px) scale(1.3); }
+  15% { transform: translate(0, -4px) scale(0.88); }
+  22% { transform: translate(0, -5px) scale(1); animation-timing-function: ease-in-out; }
+  55% { opacity: 1; filter: blur(0); transform: translate(var(--sway), -24px) scale(1) rotate(6deg); animation-timing-function: ease-in; }
+  100% { opacity: 0; filter: blur(5px); transform: translate(var(--ends), -60px) scale(1.5) rotate(-4deg); }
+}
+
+/* With less movement it only shows and fades. */
+@keyframes heart-still {
+  0%, 100% { opacity: 0; }
+  20%, 60% { opacity: 1; }
+}
+
+/* The toy a cat is played with: a string from the pointer and a feather on the end of it, in front of the cats.
+   Script moves both with transform. The string is drawn a hundred points long and script draws it out. */
+.line,
+.toy {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.line {
+  width: 100px;
+  height: 1px;
+  background: var(--string);
+  transform-origin: 0 50%;
+}
+
+.toy {
+  transform-origin: 50% 0;
+  background-repeat: no-repeat;
+}
+
+/* Until a toy is drawn: a feather hanging by its quill. */
+/* The stick, held by the pointer: the string is tied to its upper right end. */
+.wand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 58px;
+  height: 60px;
+  margin: -3px 0 0 -55px;
+  background: url(sprites/prop-wand.webp) 0 0 / 100% 100%;
+  transform-origin: 55px 3px;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* The light of the laser, a paw print, over everything. */
+.laser {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background: url(sprites/prop-dot.webp) 0 0 / 100% 100%;
+  will-change: transform;
+}
+
+.ball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  background: url(sprites/prop-ball.webp) 0 0 / 100% 100%;
+  will-change: transform;
+}
+
+.spot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 26px;
+  height: 6px;
+  margin: -3px 0 0 -13px;
+  border-radius: 50%;
+  background: hsla(30, 10%, 10%, 0.22);
+  will-change: transform;
+}
+
+/* Catnip: heaps of dry leaf on the ground, and the leaves that fall from the hand, cut out of the same picture. */
+.nip {
+  position: absolute;
+  background: url(sprites/prop-catnip.webp) 0 0 / 100% 100%;
+  transform-origin: 50% 100%;
+  transition: opacity 400ms ease-out 450ms;
+}
+
+/* The pouch the leaf came out of. */
+.pouch {
+  position: absolute;
+  z-index: -1;
+  width: 62px;
+  height: 47px;
+  background: url(sprites/prop-pouch.webp) 0 0 / 100% 100%;
+  transition: opacity 400ms ease-out;
+  pointer-events: none;
+}
+
+.pouch.fresh,
+.pouch.gone {
+  opacity: 0;
+}
+
+.nip.fresh {
+  opacity: 0;
+}
+
+.nip.gone {
+  opacity: 0;
+  transition: opacity 800ms ease-in;
+}
+
+.leaf {
+  position: absolute;
+  z-index: 1;
+  width: 9px;
+  height: 6px;
+  margin: -3px 0 0 -4px;
+  border-radius: 50%;
+  background: url(sprites/prop-catnip.webp) 0 0 / 112px 12px;
+  animation: strew 620ms cubic-bezier(0.3, 0, 0.8, 0.7) both;
+  pointer-events: none;
+}
+
+.leaf.gone {
+  opacity: 0;
+}
+
+/* Where a cat rolls over they hop up. */
+.leaf.hops {
+  animation: hop-up 560ms both;
+}
+
+@keyframes hop-up {
+  0% { opacity: 0; transform: translate(0, 0); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  8% { opacity: 1; }
+  45% { transform: translate(calc(var(--dx) * 0.5), var(--dy)) rotate(150deg); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
+  85% { opacity: 1; transform: translate(var(--dx), 0) rotate(280deg); }
+  100% { opacity: 0; transform: translate(var(--dx), 0) rotate(280deg); }
+}
+
+@keyframes strew {
+  0% { opacity: 0; transform: translate(0, 0); }
+  12% { opacity: 1; }
+  50% { transform: translate(calc(var(--dx) * 0.6), calc(var(--dy) * var(--mid))) rotate(140deg); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(300deg); }
+}
+
+/* Water. The pointer is not shown while the bottle is out: it is where the pointer is. */
+.sprays {
+  cursor: none;
+}
+
+.spray,
+.wet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  background-repeat: no-repeat;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.wet {
+  z-index: 2;
+}
+
+.wet.spent {
+  visibility: hidden;
+}
+
+/* A puddle is flat on the ground, behind the cats' paws: the ground is a little under its middle. */
+.pool {
+  position: absolute;
+  bottom: calc(var(--ground) - 7px);
+  background-repeat: no-repeat;
+  transform-origin: 50% 70%;
+  pointer-events: none;
+}
+
+.pool.tread {
+  bottom: calc(var(--ground) - 5px);
+}
+
+.ball.gone,
+.spot.gone {
+  opacity: 0 !important;
+  transition: opacity 350ms ease-out;
+}
+
+.toy.plain {
+  width: 12px;
+  height: 32px;
+  margin-left: -6px;
+  border-radius: 50% 50% 50% 50% / 24% 24% 76% 76%;
+  background: linear-gradient(90deg, transparent 5px, var(--quill) 5px, var(--quill) 7px, transparent 7px), var(--feather);
+}
+
+/* Less movement, chosen in the menu. */
+.calm .body,
+.calm .tag {
+  transition: none;
+}
+
+.calm .tag.hop {
+  animation: none;
+}
+
+.calm .heart {
+  animation-name: heart-still;
+}
+
+.calm .menu {
+  animation: none;
+}
+
+.calm .icon {
+  transition: none;
+}
+
+.calm .choice.on .icon {
+  transform: none;
+}
+
+/* Until the page has heard what the menu says it goes by what the system asks of every app. */
+@media (prefers-reduced-motion: reduce) {
+  #stage:not(.lively) .body,
+  #stage:not(.lively) .tag {
+    transition: none;
+  }
+
+  #stage:not(.lively) .tag.hop {
+    animation: none;
+  }
+
+  #stage:not(.lively) .heart {
+    animation-name: heart-still;
+  }
+
+  #stage:not(.lively) .menu {
+    animation: none;
+  }
+
+  #stage:not(.lively) .icon {
+    transition: none;
+  }
+
+  #stage:not(.lively) .choice.on .icon {
+    transform: none;
+  }
+}

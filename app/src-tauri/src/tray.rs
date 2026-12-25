@@ -1,0 +1,83 @@
+//! The menu under the cat in the menu bar. It has what is wanted now and then; everything else is in the settings.
+
+use crate::settings::Tags;
+use crate::Shared;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Manager, Wry};
+
+pub struct Items {
+    pub menu: Menu<Wry>,
+    /// How many reports nobody has opened. It is there while there are some.
+    unread: MenuItem<Wry>,
+    counted: AtomicBool,
+    toggle: MenuItem<Wry>,
+    amounts: Submenu<Wry>,
+    tags: Vec<CheckMenuItem<Wry>>,
+    motion: CheckMenuItem<Wry>,
+    furniture: Submenu<Wry>,
+    /// The wheel, the tower and the bowl.
+    things: Vec<CheckMenuItem<Wry>>,
+    settings: MenuItem<Wry>,
+    help: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+/// The names of the furniture, in the order it is everywhere.
+const THINGS: [&str; 3] = ["wheel", "tower", "bowl"];
+
+impl Items {
+    /// The menu, without a word in it yet.
+    pub fn new(app: &AppHandle) -> tauri::Result<Items> {
+        let item = |id| MenuItem::with_id(app, id, "", id != "unread", None::<&str>);
+        let ticked = |id| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
+        let under = |items: &[CheckMenuItem<Wry>]| Submenu::with_items(app, "", true, &items.iter().map(|each| each as &dyn IsMenuItem<Wry>).collect::<Vec<_>>());
+        let tags = Tags::ALL.into_iter().map(|each| ticked(each.item())).collect::<tauri::Result<Vec<_>>>()?;
+        let things = THINGS.into_iter().map(ticked).collect::<tauri::Result<Vec<_>>>()?;
+        let (toggle, amounts, motion, furniture) = (item("toggle")?, under(&tags)?, ticked("motion")?, under(&things)?);
+        let (settings, help, quit) = (item("settings")?, item("help")?, item("quit")?);
+        let menu = Menu::with_items(app, &[&toggle, &amounts, &motion, &furniture, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
+        Ok(Items { menu, unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, settings, help, quit })
+    }
+
+    /// Makes the menu say what is so, in the language of now. A click has already turned the tick of what it was on, so
+    /// all of them are set every time.
+    pub fn follow(&self, shared: &Shared) -> tauri::Result<()> {
+        // Everything is read first: the menu is changed on the main thread, and that may be waiting for one of these.
+        let words = shared.language();
+        let (tags, things) = (*shared.tags.lock().unwrap(), shared.things());
+        let unread = shared.unread.load(Ordering::Relaxed);
+        self.toggle.set_text(words.say(if shared.hidden.load(Ordering::Relaxed) { "choices.show" } else { "choices.hide" }))?;
+        self.amounts.set_text(words.say("choices.tags"))?;
+        for (item, each) in self.tags.iter().zip(Tags::ALL) {
+            item.set_text(words.say(&format!("choices.{}", each.item())))?;
+            item.set_checked(each == tags)?;
+        }
+        self.motion.set_text(words.say("choices.calm"))?;
+        self.motion.set_checked(shared.calmed.load(Ordering::Relaxed))?;
+        self.furniture.set_text(words.say("choices.things"))?;
+        for ((item, name), up) in self.things.iter().zip(THINGS).zip(things) {
+            item.set_text(words.say(&format!("choices.{name}")))?;
+            item.set_checked(up)?;
+        }
+        self.settings.set_text(words.say("tray.settings"))?;
+        self.help.set_text(words.say("tray.help"))?;
+        self.quit.set_text(words.say("tray.quit"))?;
+        self.unread.set_text(words.count("tray.unread", unread))?;
+        if self.counted.swap(unread > 0, Ordering::Relaxed) != (unread > 0) {
+            if unread > 0 {
+                self.menu.insert(&self.unread, 0)?;
+            } else {
+                self.menu.remove(&self.unread)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Something changed that the menu shows.
+pub fn follow(app: &AppHandle, shared: &Shared) {
+    if let Some(items) = app.try_state::<Items>() {
+        let _ = items.follow(shared);
+    }
+}

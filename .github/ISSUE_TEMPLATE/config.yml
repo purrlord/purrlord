@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/purrlord/purrlord/security/advisories/new
+    about: Please report these in private. Only the maintainer sees the report.

@@ -1,0 +1,4 @@
+/* The strip of the introduction: two cats that stand apart on a short strip, so their tags may be as wide as they like. */
+.tag {
+  max-width: 224px;
+}

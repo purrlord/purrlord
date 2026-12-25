@@ -1,0 +1,16 @@
+name: An idea
+description: Another tool, a language, a coat, something a cat could do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the app or a cat do?
+      description: English and Korean are both fine. 한국어로 쓰셔도 됩니다.
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: When would you notice it?
+      description: For another coding tool, say where on the disk it keeps its records, if you know.

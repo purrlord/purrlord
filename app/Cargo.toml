@@ -1,0 +1,11 @@
+[workspace]
+members = ["src-tauri", "watch"]
+resolver = "2"
+
+# The app sits in the corner all day, so it is built small.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

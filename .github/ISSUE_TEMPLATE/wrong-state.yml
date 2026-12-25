@@ -1,0 +1,54 @@
+name: A cat shows the wrong state
+description: A session works, waits or is over, and its cat says something else, or there is no cat at all.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        States are read from the records each tool keeps, and those change from version to version. English and Korean are both fine. 한국어로 쓰셔도 됩니다.
+
+        Please do not attach the records themselves. They contain your conversations.
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - Claude Code in a terminal
+        - Claude Code in the Claude desktop app
+        - Codex CLI
+        - Codex app
+        - OpenCode
+        - Gemini CLI
+    validations:
+      required: true
+  - type: input
+    id: tool-version
+    attributes:
+      label: Version of the tool
+      description: What it prints for --version.
+    validations:
+      required: true
+  - type: textarea
+    id: real
+    attributes:
+      label: What was the session really doing?
+      placeholder: It was waiting for me to allow a command.
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What did the cat and its bubble show, and for how long?
+    validations:
+      required: true
+  - type: textarea
+    id: scan
+    attributes:
+      label: What the scan sees
+      description: If you have the source, run "cargo run -p purrlord-watch --example now" in the app folder while it is wrong. It prints the names of your sessions, so replace those you want to keep to yourself.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version of Purrlord
+      placeholder: 0.1.0

@@ -1,0 +1,129 @@
+/* The introduction: the strip with two cats on top, a few words under it, and the way on at the bottom. */
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+/* The real strip, on a page of its own: see try.html. */
+#strip {
+  display: block;
+  width: 100%;
+  height: 288px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--sheet) 268px, var(--floor) 268px);
+}
+
+main {
+  overflow-y: auto;
+  padding: 24px 32px 0;
+}
+
+h1:focus-visible {
+  outline: 0; /* script goes there so that it is read out */
+}
+
+section > * + * {
+  margin-top: 8px;
+}
+
+.asks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 12px 32px;
+  margin-top: 16px;
+}
+
+.tools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* What there is to try, and a paw print on each that was. */
+ul {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+li b {
+  font-weight: 600;
+}
+
+li span {
+  color: var(--text-2);
+}
+
+svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--line);
+  transition: fill 200ms ease-out;
+}
+
+li.done svg,
+.steps svg.gone {
+  fill: var(--accent);
+}
+
+footer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 32px 24px;
+}
+
+/* A button that is not for this step keeps its place, so that the paw prints stay where they are. */
+footer button:disabled {
+  visibility: hidden;
+}
+
+#next {
+  min-width: 88px;
+}
+
+#skip {
+  margin-left: -12px;
+}
+
+/* How far it is: tracks of a cat, left and right by turns. */
+.steps {
+  display: flex;
+  gap: 8px;
+  justify-self: center;
+}
+
+.steps svg {
+  rotate: 90deg;
+  translate: 0 -4px;
+}
+
+.steps svg:nth-child(even) {
+  translate: 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  svg {
+    transition: none;
+  }
+}

@@ -1,0 +1,478 @@
+/* Kittens. A session that another one started is shown as a kitten: of the same coat as the cat of the one that started
+   it, and close beside that. It does what the grown ones do, in pictures of its own, <coat>kit-<move>, all of which are
+   films. It toddles wherever it goes, on the way to its seat and after a toy: a kitten never runs. */
+
+const young = (coat) => coat.endsWith('kit');
+const grown = (coat) => (young(coat) ? coat.slice(0, -3) : coat);
+/* A session of yours can be made a kitten in its menu. It only looks like one: its seat and its tag stay as they are. A
+   `little` one is both, a kitten and somebody's: it sits at their side, and its tag is small. */
+const little = (cat) => Boolean(cat.child) && young(cat.coat);
+const TODDLED = 110; // points: so far from its seat it shows up, and so far it goes before it is gone
+
+/* What a kitten of each coat works at, besides the things all of them do. `sits`: that is done sitting, and so on the
+   tower too. `hauls`: that is carried to a spot beside its seat and back. `calls`: the frame of its calling in which it
+   only sits and looks up at you. `slips`: what goes wrong at its work now and then. */
+const LITTER = {
+  tabby: { sits: ['code', 'knead'], calls: 77, slips: 'code-doze' },
+  tuxedo: { sits: ['watch-2', 'plan'], calls: 0, slips: 'watch-doze' },
+  cheese: { sits: ['type'], hauls: 'carry', calls: 0, slips: 'type-catch' },
+  calico: { sits: ['file'], hauls: 'report', calls: 0, slips: 'spill' },
+};
+
+/* What coat each session's cat has, the one that came last at the end. A session keeps its cat when the app starts again. */
+const HAD = 300; // so many sessions are remembered
+const [coats, ages] = ['coats', 'ages'].map((name) => { // session -> coat; and those that were made a kitten (true) or grown up (false) by hand
+  try {
+    return JSON.parse(localStorage.getItem(name)) || {};
+  } catch {
+    return {};
+  }
+});
+function wears(id, coat) {
+  delete coats[id];
+  coats[id] = grown(coat);
+  for (const old of Object.keys(coats).slice(0, -HAD)) delete coats[old];
+  for (const old of Object.keys(ages)) if (!coats[old]) delete ages[old];
+  try {
+    localStorage.setItem('coats', JSON.stringify(coats));
+    localStorage.setItem('ages', JSON.stringify(ages));
+  } catch {
+    // nowhere to keep it: it lasts until the app closes
+  }
+}
+
+/* The coat of a cat that comes: what its session's cat had before, or else the coat there is least of, and of those the
+   one that has not come for the longest time. A litter is as mixed as they are: only its first kitten looks like the cat
+   whose session started it, and no two are alike while there are coats left. A cat whose kittens are there already looks
+   like the first of them. A session that another one started has a kitten, unless its menu said otherwise. */
+function fur(cat, first) {
+  const list = first === 'work' ? AT_WORK : AT_REST;
+  const mates = kin(cat);
+  const litter = mates.filter((each) => each.child);
+  const came = Object.values(coats);
+  const rarest = (...counts) => {
+    const less = (a, b) => counts.map((count) => count(a) - count(b)).find(Boolean) < 0;
+    return list.reduce((a, b) => (less(b, a) ? b : a));
+  };
+  const all = (coat) => wearing(coat) + wearing(`${coat}kit`);
+  const last = (coat) => came.lastIndexOf(coat);
+  const had = coats[cat.id];
+  const aged = (coat, baby) => (baby && SCRIPTS[`${coat}kit`] ? `${coat}kit` : coat);
+  if (!cat.child) return aged(had || (litter.length ? grown(litter[0].coat) : rarest(wearing, all, last)), ages[cat.id]);
+  const like = mates.find((each) => !each.child);
+  const inLitter = (coat) => litter.filter((each) => grown(each.coat) === coat).length;
+  const coat = had || (like && !inLitter(grown(like.coat)) ? grown(like.coat) : rarest(inLitter, all, last));
+  return SCRIPTS[`${coat}kit`] ? aged(coat, ages[cat.id] ?? true) : rarest(wearing, all, last); // there are no pictures of kittens
+}
+
+/* Another coat or another age for a cat that is here, chosen in its menu: it is gone in a wink, and there sits the other one
+   and goes on with what its session does. */
+function swap(cat, coat, now, baby = young(cat.coat)) {
+  const to = baby ? `${coat}kit` : coat;
+  if (to === cat.coat || !SCRIPTS[to]) return;
+  const grows = baby !== young(cat.coat); // or the other way round
+  if (cat.sport) retire(cat, now);
+  if (cat.prop) cat.prop.remove();
+  cat.aside(0);
+  if (cat.place) vacate(cat);
+  [cat.coat, cat.busy, cat.prop, cat.did, cat.curl, cat.leans, cat.was] = [to, null, null, null, null, 0, null];
+  if (grows) {
+    ages[cat.id] = baby;
+    cat.el.classList.toggle('kit', baby);
+    cat.el.classList.remove('moves');
+    if (cat.child) resettles(cat);
+    cat.trim(now);
+    cat.lean();
+  }
+  wears(cat.id, to);
+  cat.body.classList.add('out');
+  void cat.body.offsetWidth; // so that the other fades in from clear
+  cat.body.classList.remove('out');
+  again(cat, now);
+  crowded = true;
+  say({ cat: cat.id, coat: cat.coat, swapped: true });
+}
+
+/* The seat of a kitten is at the side of its parent, and that of a grown one is in the row: at another age it gets one of the
+   other kind. Where it was put by hand it stays. */
+function resettles(cat) {
+  const [{ slot, home, byHand }, put] = [cat, moved[cat.slot]];
+  seats.delete(slot);
+  if (byHand) delete moved[slot];
+  cat.slot = null;
+  seat(cat);
+  seats.add(cat.slot);
+  if (byHand) [moved[cat.slot], cat.home] = [put, home];
+}
+
+/* A little one takes up less room: a way that has one at one end counts as so many times as long when seats are given, and
+   it fits in between two grown cats. They lie closer to each other still. */
+const CLOSE = 90; // points: and nobody walks nearer to a kitten than this, nor a kitten to anybody
+const small = (a, b) => 1 + little(a) + little(b);
+
+/* A kitten sits by the cat of the session that started its own, or by the others of its litter, wherever cats have been
+   put by hand: only where it was put itself it stays. While that one is on the furniture they sit beside that. Its seat has
+   a number of its own, from NURSERY on, so that it never gets a seat that was moved for somebody else. */
+const NURSERY = 100;
+const SNUG = [[71, 107, 100], [56, 88, 80]]; // points, at least, to others of the litter, to the parent and to anybody else; and where that is too much to be near
+
+const parent = (cat) => kin(cat).find((each) => !each.child && each.home != null);
+function anchor(cat) {
+  const by = parent(cat) || kin(cat).find((each) => each.home != null);
+  return !by ? cat.home : by.place ? by.place.thing.x : by.home;
+}
+
+function nestles(cat) {
+  if (cat.slot == null) {
+    for (cat.slot = NURSERY; seats.has(cat.slot); cat.slot++);
+    delete moved[cat.slot]; // that was somebody else
+  }
+  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = seatX(cat.slot));
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  const mates = new Set(kin(cat));
+  const out = taken();
+  const [low, high] = [NEAR, width() - FIRST];
+  const spots = [];
+  for (let x = high; x >= low; x -= 3) if (!blocks(out, x)) spots.push(x);
+  const off = (x) => Math.min(Infinity, ...there.map((each) => Math.abs(each.home - x) * small(cat, each)));
+  const roomy = () => spots.reduce((a, b) => (off(b) > off(a) ? b : a), high);
+  const to = anchor(cat);
+  if (to == null) return void (cat.home = planned().at.find((x) => off(x) >= gap() - 1) ?? roomy()); // it is alone
+  const tight = Math.min(1, gap() / GAP); // on a narrow screen everybody is nearer to each other
+  let best = null;
+  for (const [mate, own, other] of SNUG) {
+    const apt = (x) => there.every((each) => Math.abs(each.home - x) >= tight * (mates.has(each) ? (young(each.coat) ? mate : own) : other) - 0.5);
+    const near = [...there.flatMap((each) => [mate, own, other].flatMap((by) => [each.home - tight * by, each.home + tight * by])).filter((x) => x >= low && x <= high && !blocks(out, x)), ...spots]
+      .filter(apt).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0];
+    if (near != null && (best == null || Math.abs(near - to) < Math.abs(best - to) - 60)) best = near;
+    if (best != null && Math.abs(best - to) <= LEASH) break;
+  }
+  cat.home = best ?? roomy();
+}
+
+/* Where a kitten shows up, and where it goes when its session is over: a few steps from its seat, on the side its parent
+   sits on. From the edge of the strip it would be on its way for a minute. */
+function cradle(cat) {
+  const by = Math.sign(anchor(cat) - cat.home) * TODDLED || TODDLED;
+  const x = cat.home + by;
+  return within(x) === x ? x : cat.home - by;
+}
+
+/* Where a grown one that has kittens goes while it works: to a place with nobody at it on this side of them if there is
+   one, or else past them, and never on top of one. */
+function astride(cat) {
+  const near = nook(cat);
+  if (near != null) return near;
+  const homes = [...cats.values()].filter((each) => each !== cat && each.home != null && !each.place && each.state !== 'gone');
+  const out = taken();
+  const most = moved[cat.slot] == null ? 480 : 240;
+  const spots = [];
+  for (let far = 60; far <= most; far += 10) for (const x of [cat.home - far, cat.home + far]) {
+    if (x === within(x) && !blocks(out, x) && homes.every((each) => Math.abs(each.home - x) >= (young(each.coat) ? CLOSE : BODY))) spots.push(x);
+  }
+  return spots.length ? any(spots.slice(0, 6)) : within(cat.home - 30);
+}
+
+/* A film for about so long, in whole rounds, from this frame on. */
+function rounds(move, secs, first = 0) {
+  const { seq, ...r } = reel(take(move));
+  const at = Math.max(0, seq.indexOf(first));
+  const round = seq.length * r.per;
+  return { ...r, seq: [...seq.slice(at), ...seq.slice(0, at)], ms: Math.max(1, calm ? 1 : Math.round((secs * 1000) / round)) * round, loop: true, flip: false };
+}
+const poses = (move, frame, secs) => ({ ...reel(TAKES[move][0]), seq: [frame], ms: secs * 1000, flip: false });
+
+function* seatward(cat) {
+  while (!cat.on && cat.x !== cat.home) yield* goes(cat, cat.home); // it takes long, and its seat may be moved meanwhile; on the tower it is where it is to be
+  cat.el.classList.remove('moves');
+}
+
+function* dozes(cat) {
+  for (let left = rand(120, 300); left > 0 && !calm; ) {
+    const film = take(`${cat.coat}-sleep`);
+    const s = rolls(film, { ...calmly(film), flip: false });
+    yield s;
+    left -= s.ms / 1000;
+  }
+}
+
+/* It carries what it has to a spot beside its seat, stands there a moment, and carries it back, a few times. Where there
+   is no such spot it does what it does sitting. */
+function* hauls(cat, move, instead) {
+  for (let more = Math.round(rand(2, 4)); more; more--) {
+    const to = nook(cat);
+    if (to == null) return yield cycle(instead, { flip: false });
+    for (const x of [to, cat.home]) {
+      yield stroll(move, x);
+      const { flip, ...stands } = poses(move, 0, rand(0.8, 2));
+      yield stands;
+    }
+  }
+}
+
+/* Everything that goes by the coat of a cat gets an entry for its kitten. Called when all of that is there. */
+function rears() {
+  for (const [coat, { sits, hauls: load, calls: up }] of Object.entries(LITTER)) {
+    const kit = `${coat}kit`;
+    if (!TAKES[`${kit}-walk`]) continue;
+    const named = (move) => `${kit}-${move}`;
+    WORKS[kit] = sits.map(named).map(once);
+    if (load) WORKS[kit].push([named(load), (cat) => hauls(cat, named(load), named(sits[0]))]);
+    WAITS[kit] = [
+      [named('call'), () => [rounds(named('call'), rand(6, 14), up)]],
+      [named('bell'), () => [rounds(named('bell'), rand(6, 12))]],
+    ];
+    RESTS[kit] = [
+      [named('loaf'), (cat) => loafs(cat.curl || named('loaf'), 12)],
+      [named('sleep'), dozes],
+      [named('groom'), () => [rounds(named('groom'), rand(8, 16))]],
+      [named('walk'), ambles],
+    ];
+    SCRIPTS[kit] = {
+      *work(cat) {
+        for (;;) {
+          yield* seatward(cat);
+          yield* one(cat, WORKS[kit]);
+        }
+      },
+      *wait(cat) { // it sits and looks up at you, and calls
+        yield* seatward(cat);
+        for (;;) {
+          yield* sulks(cat);
+          yield poses(named('call'), up, rand(4, 8));
+          yield* one(cat, WAITS[kit]);
+        }
+      },
+      *rest(cat) {
+        yield* seatward(cat);
+        cat.flip = false;
+        yield* rests(cat);
+      },
+    };
+    for (const move of sits) SEATED.add(named(move));
+    ROAMS.add(kit); // it goes back to its seat by itself, at its own pace
+    HIGHS[kit] = GIDDY;
+    WAYS[kit] = { ...WAYS[coat], crouch: [0.4, 0.8], rests: [0.8, 2], most: 112, fleet: toddle(kit).speed / FLEET, sets: true, aloof: false };
+    UNTIL[kit] = {
+      look: [named('bat-flow'), [[1, 1]]],
+      stalk: [named('stalk-flow'), [[1, 1]]],
+      grab: [named('grab-flow'), [[1, 3], [4, 3], [7, 3], [10, 3]]],
+      bat: [named('bat-flow'), [[1, 6], [12, 2], [13, 2], [14, 2], [15, 2]]],
+    };
+  }
+}
+
+/* The way it goes: its legs go round with the way it has gone, as in the run of a grown one, only slowly. */
+function toddle(coat) {
+  const r = reel(take(`${coat}-walk`));
+  const { by } = MOVES[r.move];
+  return { ...r, by, marks: r.seq.map((_, i) => (i + 1) * by), stride: r.seq.length * by, made: false, hop: 0, air: [], speed: (by / REEL) * 1000, loop: true };
+}
+
+/* Whatever sends a kitten somewhere, it walks: a step made for a grown one, that runs there, is one of its walk. */
+function afoot(cat, s) {
+  if (!young(cat.coat) || s.to == null || s.arc || s.ms != null || (s.speed <= HASTE && !/-(chase|zoom|trot)\b/.test(s.move))) return s;
+  const { flip, along, ahead } = s;
+  return { ...stroll(`${cat.coat}-walk`, s.to), ...(flip != null && { flip }), ...(along && { along }), ...(ahead && { ahead }) };
+}
+const HASTE = 45; // points a second: with a load it goes 38
+const REACHED = 5; // s: what it cannot walk to in so long it only follows with its eyes
+const strides = (coat) => REACHED * toddle(coat).speed;
+
+/* Powder too far off for it: it looks there for a while, and sniffs. */
+function gazes(cat, mine, now) {
+  if (cat.sport) retire(cat, now);
+  cat.rouse(now, 'nip');
+  cat.script = (function* () {
+    const flip = faces(cat, mine.x);
+    for (let n = 2; n && nip === mine && cat.state !== 'gone'; n--) {
+      yield { ...acts(cat.coat, 'look'), loop: true, ms: rand(1.5, 3) * 1000, flip };
+      yield { ...rounds(`${cat.coat}-peek`, 3), flip };
+    }
+    yield* rested(cat);
+  })();
+  cat.next(now);
+}
+
+/* What a kitten gets up to: it jumps at nothing and lands on its belly (flub), falls over for no reason (topple), goes
+   after its own tail (tail), forgets what it was about (blank), sniffs at something (peek), or pokes it and gets a fright
+   (poke). At its work something goes wrong as often as not. Every now and then, one kitten at a time, and never one that
+   waits for you. */
+const ANTICS = ['flub', 'topple', 'tail', 'blank', 'peek', 'poke'];
+const EVERY = [20, 60]; // s from the beginning of one to that of the next: the longest takes half of the first
+const HOPPED = 36; // points: a hop takes it no further than this
+let frolics = 0; // when the next one is due
+let rogue = null; // and who was the last
+
+function* prank(cat, move) {
+  const { slips } = LITTER[grown(cat.coat)];
+  const flip = move === slips ? false : roomier(cat) !== (move === 'poke'); // it hops back from what it pokes
+  yield* tricks(cat, move, flip, [5, 9]);
+  cat.flip = false;
+  yield* does(cat);
+}
+
+/* One of the antics, wherever it is: those that only go on and on for so many seconds. */
+function* tricks(cat, move, flip, secs = [2, 4]) {
+  const name = `${cat.coat}-${move}`;
+  if (!TAKES[name]) return;
+  if (move === 'blank' || move === 'peek') yield { ...rounds(name, rand(...secs)), flip };
+  else if (MOVES[TAKES[name][0]].stay != null) yield* through(name, rand(1, 4), [], { flip });
+  else yield* acting(cat, name, flip);
+}
+
+/* How far off the next cat or its seat is on that side. */
+function leeway(cat, side) {
+  const now = performance.now();
+  const others = [...cats.values()].filter((each) => each !== cat && each.state !== 'gone' && !each.on);
+  return Math.min(400, ...others.flatMap((each) => [each.where(now), each.home]).map((x) => (x - cat.x) * side).filter((off) => off > 0));
+}
+/* The side on which there is more of it: true is the left. */
+const roomier = (cat) => (leeway(cat, -1) === leeway(cat, 1) ? Math.random() < 0.5 : leeway(cat, -1) > leeway(cat, 1));
+
+/* A film once through, in which it goes on or back in some of the phases, as fast as is written with them. */
+function* acting(cat, move, flip) {
+  const film = take(move);
+  const { phases = {}, paces = {} } = MOVES[film];
+  const { seq, per } = reel(film);
+  const pace = (frame) => paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0;
+  for (let i = 0; i < seq.length; ) {
+    let n = i;
+    while (n < seq.length && pace(seq[n]) === pace(seq[i])) n++;
+    const ms = (n - i) * per;
+    const by = ((pace(seq[i]) * ms) / 1000) * (flip ? -1 : 1);
+    yield { move: film, seq: seq.slice(i, n), per, ms, flip, ...(by && { to: within(cat.x + by) }) };
+    i = n;
+  }
+}
+
+/* One of them is up to something, if it is time. Returns when to look again. */
+function frolic(now) {
+  const kits = [...cats.values()].filter((cat) => young(cat.coat));
+  if (!kits.length) return (frolics = 0) || Infinity;
+  const next = gathers(now);
+  if (calm) return (frolics = 0) || next;
+  if (!frolics) frolics = now + rand(...EVERY) * 1000;
+  if (now < frolics) return Math.min(next, frolics);
+  const idle = (cat) => (cat.state === 'work' || cat.state === 'rest') && !(cat.held || cat.hung || cat.busy || cat.arc || cat.sport || cat.up || cat.place || cat.queued || cat.comes || cat.body.classList.contains('out'))
+    && cat.step?.seq && cat.step.to == null && !cat.move.includes('-sleep') && Math.abs(cat.x - cat.home) <= 3;
+  const able = kits.filter(idle);
+  const cat = any(able.length > 1 ? able.filter((each) => each !== rogue) : able);
+  if (!cat) return Math.min(next, (frolics = now + 5000));
+  frolics = now + rand(...EVERY) * 1000;
+  rogue = cat;
+  const { slips } = LITTER[grown(cat.coat)];
+  const tight = Math.max(leeway(cat, -1), leeway(cat, 1)) < CLOSE + HOPPED;
+  const move = cat.state === 'work' && Math.random() < 0.5 ? slips : other(tight ? ANTICS.filter((each) => !/flub|poke/.test(each)) : ANTICS, cat.antic);
+  cat.antic = move;
+  cat.step = null;
+  cat.script = prank(cat, move);
+  cat.next(now);
+  say({ cat: cat.id, antic: move });
+  return Math.min(next, frolics);
+}
+
+/* Petted, it leans into the hand, and then throws itself on its back. */
+function* cuddled(cat) {
+  const { flip } = cat;
+  yield { ...rounds(`${cat.coat}-pet`, rand(7, 12)), flip };
+  if (!calm && !cat.up) yield { ...rounds(`${cat.coat}-roll`, rand(4, 10)), flip };
+}
+
+/* Its parent was put somewhere else by hand: those that were not put anywhere themselves go after it. */
+function followed(cat, now) {
+  if (!cat.child) for (const each of kin(cat)) if (Math.abs(each.home - cat.home) > NESTLE) flits(each, now);
+}
+
+/* Now and then every kitten that sits far from the cat of its session looks whether there is room nearer to it, and goes
+   there: that one may have come later, or have gone up the tower, or somebody has left. */
+const LEASH = 330; // points: as far as this it stays where it is
+const LOOKS = 3000; // ms from one time to the next
+const RESEATS = 20000; // and one that has just moved does not move again for so long
+let gathered = 0; // when they looked last
+
+function gathers(now) {
+  if (now < gathered + LOOKS && now >= gathered) return gathered + LOOKS;
+  gathered = now;
+  for (const cat of cats.values()) {
+    if (little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
+  }
+  return now + LOOKS;
+}
+
+/* It gets another seat, if that is nearer to its parent by so much, and goes there. */
+function flits(cat, now, least = 0) {
+  if (!little(cat) || cat.byHand || cat.place || cat.held || cat.hung || cat.state === 'gone') return;
+  const was = cat.home;
+  const to = anchor(cat);
+  nestles(cat);
+  if (Math.abs(was - to) - Math.abs(cat.home - to) < Math.max(1, least)) return void (cat.home = was);
+  cat.flitted = now;
+  again(cat, now);
+}
+
+/* A kitten and a toy. It goes after it as fast as it can, which is not fast. What is over its head it bats at, or jumps
+   for, not high; what lies near it on the ground it pounces on; and what is gone again before it gets there it only
+   watches, or it falls over its own feet. The rest is as for the grown ones, see act(). */
+const TINY = [26, 32]; // its paws in a jump: so far from its middle, and so much over it
+const HOPS = 34; // points: and a jump takes that at least so much up
+const OVERHEAD = 112; // a toy no higher than this it can bat at from where it sits
+
+const flops = (coat) => ['topple', 'tail'].map((move) => reel(TAKES[`${coat}-${move}`][0]));
+const toys = (coat) => ['bat', 'walk', 'stalk', 'grab', 'leap', 'topple', 'tail'].map((move) => TAKES[`${coat}-${move}`][0]);
+
+/* Head over heels, more often after a quick one. */
+function topples(b, r) {
+  if (Math.random() >= (r.speed < 260 ? 0.04 : 0.12)) return false;
+  b.flop = any(b.flops);
+  r.did.flop = (r.did.flop || 0) + 1;
+  turn(b, 'flop', (b.flop.seq.length * b.flop.per) / 1000);
+  return true;
+}
+
+/* It would set off, but what it sees is too far: it goes on looking, without getting up for a moment in between. */
+function bides(cat, r, far) {
+  const b = cat.sport;
+  if (Math.abs(b.vx) < 8 && far > strides(cat.coat) && !topples(b, r)) turn(b, 'sit', rand(0.4, 1));
+}
+
+function after(cat, r, far, side, up) {
+  const b = cat.sport;
+  if (r.idle) {
+    halt(b);
+    if (Math.abs(b.vx) < 1) turn(b, 'sit');
+    return;
+  }
+  if (b.rest <= 0 && !r.held && r.free <= 0) {
+    b.rest = rand(0.5, 1.2); // it makes up its mind so often
+    const slow = r.speed < 260;
+    if (up && far < 46 && r.bh < OVERHEAD && slow) {
+      r.did.bat++;
+      return turn(b, 'bat');
+    }
+    if ((up && far < 70 && r.bh < 190 && Math.random() < b.ways.keen) || (!up && far > 34 && far < 110)) {
+      [b.quick, b.low] = [false, !up];
+      return turn(b, 'crouch', rand(...b.ways.crouch));
+    }
+    if (far > 130 && topples(b, r)) return;
+    if (!slow && Math.random() < 0.4) return turn(b, 'sit', rand(0.6, 1.6)); // too fast: it only looks
+  }
+  if (far > strides(cat.coat) * (Math.abs(b.vx) > 8 ? 1.3 : 1)) return turn(b, 'sit', rand(0.4, 1)); // and at one that is far off
+  const most = b.ways.fleet * FLEET;
+  head(b, within(r.bx + b.lane * 0.3), most, false, 26);
+  b.vx = clamp(b.vx, -most, most);
+  if (Math.abs(b.vx) > 4) b.face = Math.sign(b.vx);
+  else if (far > 16) b.face = side;
+}
+
+/* Where its paws are, as in paws(). */
+function grasps(cat) {
+  const b = cat.sport;
+  const a = b.air;
+  if (a && a.down == null) {
+    const [dx, dh] = rod && rod.held === cat ? [12, 22] : TINY;
+    return [a.cx + b.face * dx, a.ch + dh];
+  }
+  const x = a ? a.cx : b.x;
+  return b.mode === 'bat' ? [x + b.face * 12, 76] : b.mode === 'grab' ? [x + b.face * 10, 16] : [x + b.face * 28, 8];
+}

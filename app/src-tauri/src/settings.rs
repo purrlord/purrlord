@@ -1,0 +1,412 @@
+//! The app's own windows: the settings, the help, and the introduction that opens by itself the first time. They have no
+//! say of their own: a switch in them does what the menu item does, or would do, and they are told what is so whenever
+//! that changes.
+
+use crate::words::{self, Language, Tongue};
+use crate::Shared;
+use purrlord_watch::Tool;
+use serde::Serialize;
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
+/// the 32 points of its title bar. Its page is the file of the same name.
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 832.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 604.0])];
+/// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
+const CHOICES: [&str; 23] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "bowl", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini"];
+
+/// How much the tags over the cats say. What each leaves of a tag is worked out by the page: `amount` in cats.js.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tags {
+    Full,
+    #[default]
+    Brief,
+    Mine,
+    None,
+}
+
+impl Tags {
+    pub const ALL: [Tags; 4] = [Tags::Full, Tags::Brief, Tags::Mine, Tags::None];
+
+    /// What the page and the file call it.
+    pub fn name(self) -> &'static str {
+        self.item().trim_start_matches("tags-")
+    }
+
+    /// The name of its menu item.
+    pub fn item(self) -> &'static str {
+        match self {
+            Tags::Full => "tags-full",
+            Tags::Brief => "tags-brief",
+            Tags::Mine => "tags-mine",
+            Tags::None => "tags-none",
+        }
+    }
+
+    /// The one that a menu item of this name stands for.
+    pub fn asked(item: &str) -> Option<Tags> {
+        Tags::ALL.into_iter().find(|each| each.item() == item)
+    }
+
+    /// The one that was kept in this file, or the one that is there at first.
+    pub fn kept(file: &Path) -> Tags {
+        let said = std::fs::read_to_string(file).unwrap_or_default();
+        Tags::ALL.into_iter().find(|each| each.name() == said.trim()).unwrap_or_default()
+    }
+
+    pub fn keep(self, file: &Path) {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, self.name());
+    }
+}
+
+/// Where on the strip the cats have their seats. The page works out what that means: `planned` in cats.js.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Spread {
+    Left,
+    Center,
+    #[default]
+    Right,
+    Wide,
+}
+
+impl Spread {
+    pub const ALL: [Spread; 4] = [Spread::Left, Spread::Center, Spread::Right, Spread::Wide];
+
+    /// What the page and the file call it.
+    pub fn name(self) -> &'static str {
+        self.item().trim_start_matches("spread-")
+    }
+
+    /// What the settings call it when they ask for it.
+    pub fn item(self) -> &'static str {
+        match self {
+            Spread::Left => "spread-left",
+            Spread::Center => "spread-center",
+            Spread::Right => "spread-right",
+            Spread::Wide => "spread-wide",
+        }
+    }
+
+    /// The one that the settings mean by this name.
+    pub fn asked(item: &str) -> Option<Spread> {
+        Spread::ALL.into_iter().find(|each| each.item() == item)
+    }
+
+    /// The one that was kept in this file, or the one that is there at first.
+    pub fn kept(file: &Path) -> Spread {
+        let said = std::fs::read_to_string(file).unwrap_or_default();
+        Spread::ALL.into_iter().find(|each| each.name() == said.trim()).unwrap_or_default()
+    }
+
+    pub fn keep(self, file: &Path) {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, self.name());
+    }
+}
+
+/// Which coding agents' sessions get cats, as far as that was ever chosen. The others have them when they have left
+/// records on this machine, so that one you start to use later gets its cats by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tools([Option<bool>; 4]);
+
+impl Tools {
+    /// Which of `Tool::ALL` get cats now.
+    pub fn on(self) -> [bool; 4] {
+        std::array::from_fn(|i| self.0[i].unwrap_or_else(|| Tool::ALL[i].found()))
+    }
+
+    /// Gives one its cats, or takes them away.
+    pub fn turn(&mut self, tool: Tool) {
+        let now = self.on();
+        for (i, each) in Tool::ALL.into_iter().enumerate() {
+            if each == tool {
+                self.0[i] = Some(!now[i]);
+            }
+        }
+    }
+
+    /// What the settings call it when they ask for it.
+    pub fn item(tool: Tool) -> &'static str {
+        match tool {
+            Tool::Claude => "tool-claude",
+            Tool::Codex => "tool-codex",
+            Tool::OpenCode => "tool-opencode",
+            Tool::Gemini => "tool-gemini",
+        }
+    }
+
+    /// The one that the settings mean by this name.
+    pub fn asked(item: &str) -> Option<Tool> {
+        Tool::ALL.into_iter().find(|each| Tools::item(*each) == item)
+    }
+
+    /// What was kept in this file: a line like `codex off` for each one that was chosen.
+    pub fn kept(file: &Path) -> Tools {
+        let said = std::fs::read_to_string(file).unwrap_or_default();
+        Tools(Tool::ALL.map(|tool| {
+            said.lines().filter_map(|line| line.trim().split_once(' ')).filter(|(name, _)| *name == tool.name()).find_map(|(_, is)| match is.trim() {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            })
+        }))
+    }
+
+    pub fn keep(self, file: &Path) {
+        let lines: String = Tool::ALL.iter().zip(self.0).filter_map(|(tool, is)| Some(format!("{} {}\n", tool.name(), if is? { "on" } else { "off" }))).collect();
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, lines);
+    }
+}
+
+/// What the menu does when an item is chosen, by the item's name.
+pub struct Chosen(pub Box<dyn Fn(&AppHandle, &str) + Send + Sync>);
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Now {
+    shown: bool,
+    tags: &'static str,
+    calm: bool,
+    wheel: bool,
+    tower: bool,
+    bowl: bool,
+    /// Which of the two towers it is, or would be: `new` or `old`.
+    shape: &'static str,
+    /// Where the cats have their seats.
+    spread: &'static str,
+    /// Which coding agents' sessions get cats.
+    claude: bool,
+    codex: bool,
+    opencode: bool,
+    gemini: bool,
+    /// Which of them have left records on this computer.
+    found: Vec<&'static str>,
+    /// Which language was chosen, or `system`.
+    language: &'static str,
+    /// Every language there is, by its short name and by its own.
+    languages: Vec<(&'static str, &'static str)>,
+    version: &'static str,
+}
+
+fn now(shared: &Shared) -> Now {
+    let [wheel, tower, bowl] = shared.things();
+    let [claude, codex, opencode, gemini] = shared.tools.lock().unwrap().on();
+    Now {
+        shown: !shared.hidden.load(Ordering::Relaxed),
+        tags: shared.tags.lock().unwrap().name(),
+        calm: shared.calmed.load(Ordering::Relaxed),
+        wheel,
+        tower,
+        bowl,
+        shape: if shared.old_tower.load(Ordering::Relaxed) { "old" } else { "new" },
+        spread: shared.spread.lock().unwrap().name(),
+        claude,
+        codex,
+        opencode,
+        gemini,
+        found: Tool::ALL.into_iter().filter(|tool| tool.found()).map(Tool::name).collect(),
+        language: shared.tongue.lock().unwrap().name(),
+        languages: words::all().collect(),
+        version: env!("CARGO_PKG_VERSION"),
+    }
+}
+
+/// Tells the windows what is so now, those that are open.
+pub fn tell(app: &AppHandle, shared: &Shared) {
+    for (name, ..) in WINDOWS {
+        if app.get_webview_window(name).is_some() {
+            let _ = app.emit_to(name, "settings", now(shared));
+        }
+    }
+}
+
+/// Every page says everything in the language of now, and so do the titles.
+pub fn speak(app: &AppHandle, language: &Language) {
+    let _ = app.emit("words", language);
+    for (name, title, _) in WINDOWS {
+        if let Some(window) = app.get_webview_window(name) {
+            let _ = window.set_title(language.say(title));
+        }
+    }
+}
+
+/// Opens one of the windows, or brings it to the front.
+pub fn open(app: &AppHandle, name: &str) {
+    let Some((name, title, [wide, tall])) = WINDOWS.into_iter().find(|each| each.0 == name) else { return };
+    let app = app.clone();
+    // Not from the menu's own turn: on Windows a window made there would wait for itself.
+    std::thread::spawn(move || {
+        let window = app.get_webview_window(name).map(Ok).unwrap_or_else(|| {
+            let title = app.state::<Arc<Shared>>().language().say(title);
+            WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build()
+        });
+        if let Ok(window) = window {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    });
+}
+
+/// Whether the app has never run here before: nothing was ever kept. It says so once, and not at all where it cannot
+/// write that down, because the introduction would come back every time then.
+pub fn first_time(dir: &Path, kept: &[&str]) -> bool {
+    const MET: &str = "met";
+    !kept.iter().chain([&MET]).any(|name| dir.join(name).exists()) && std::fs::create_dir_all(dir).is_ok() && std::fs::write(dir.join(MET), "").is_ok()
+}
+
+/// A window has loaded and asks what is so.
+#[tauri::command]
+pub fn settings(shared: State<Arc<Shared>>) -> Now {
+    now(&shared)
+}
+
+/// A window has loaded and asks for its words.
+#[tauri::command]
+pub fn words(shared: State<Arc<Shared>>) -> &'static Language {
+    shared.language()
+}
+
+/// The introduction is over, or was skipped.
+#[tauri::command]
+pub fn shut(window: WebviewWindow) {
+    let _ = window.close();
+}
+
+/// A switch or button of a window was used.
+#[tauri::command]
+pub fn choose(app: AppHandle, chosen: State<Chosen>, what: String) {
+    if CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some() {
+        (chosen.0)(&app, &what);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tags_say_the_same_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("purrlord-tags-{}", std::process::id()));
+        let file = dir.join("not/there/yet/tags");
+        assert_eq!(Tags::kept(&file), Tags::Brief, "at first");
+        for each in Tags::ALL {
+            each.keep(&file);
+            assert_eq!(Tags::kept(&file), each);
+        }
+        std::fs::write(&file, "none\n").unwrap();
+        assert_eq!(Tags::kept(&file), Tags::None, "written by hand");
+        std::fs::write(&file, "loud").unwrap();
+        assert_eq!(Tags::kept(&file), Tags::Brief, "a word nobody knows");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_cats_sit_on_the_same_side_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("purrlord-spread-{}", std::process::id()));
+        let file = dir.join("not/there/yet/spread");
+        assert_eq!(Spread::kept(&file), Spread::Right, "at first");
+        for each in Spread::ALL {
+            each.keep(&file);
+            assert_eq!(Spread::kept(&file), each);
+            assert!(CHOICES.contains(&each.item()));
+            assert_eq!(Spread::asked(each.item()), Some(each));
+        }
+        std::fs::write(&file, "above").unwrap();
+        assert_eq!(Spread::kept(&file), Spread::Right, "a word nobody knows");
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(now(&Shared::default()).spread, "right", "what the window hears at first");
+    }
+
+    #[test]
+    fn the_same_agents_have_cats_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("purrlord-tools-{}", std::process::id()));
+        let file = dir.join("not/there/yet/tools");
+        assert_eq!(Tools::kept(&file), Tools::default(), "nothing was chosen");
+        assert_eq!(Tools::default().on(), Tool::ALL.map(Tool::found), "then it goes by who has left records");
+        for (i, tool) in Tool::ALL.into_iter().enumerate() {
+            let mut tools = Tools::default();
+            tools.turn(tool);
+            tools.keep(&file);
+            assert_eq!(Tools::kept(&file), tools);
+            assert_eq!(tools.on()[i], !tool.found());
+            assert_eq!(tools.0.iter().flatten().count(), 1, "only what was chosen is kept");
+            tools.turn(tool);
+            assert_eq!(tools.on()[i], tool.found());
+            assert!(CHOICES.contains(&Tools::item(tool)));
+            assert_eq!(Tools::asked(Tools::item(tool)), Some(tool));
+            assert_eq!(Tools::item(tool), format!("tool-{}", tool.name()));
+        }
+        std::fs::write(&file, "codex off\ncursor on\ngemini maybe\nopencode on").unwrap();
+        assert_eq!(Tools::kept(&file), Tools([None, Some(false), Some(true), None]), "written by hand");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_window_may_ask_for_every_level_by_its_menu_item() {
+        for each in Tags::ALL {
+            assert!(CHOICES.contains(&each.item()));
+            assert_eq!(Tags::asked(each.item()), Some(each));
+            assert_eq!(each.item(), format!("tags-{}", each.name()));
+        }
+        assert_eq!(Tags::asked("tags"), None);
+        assert_eq!(now(&Shared::default()).tags, "brief", "what the window hears at first");
+    }
+
+    #[test]
+    fn everything_there_is_to_choose_has_a_word() {
+        let language = Tongue::default().speaks();
+        for item in Tags::ALL.map(Tags::item) {
+            assert!(!language.say(&format!("choices.{item}")).is_empty(), "{item}");
+        }
+        for (name, title, _) in WINDOWS {
+            assert!(!language.say(title).is_empty(), "{name}");
+            assert!(CHOICES.contains(&name));
+        }
+    }
+
+    /// The pages ask by name, and a name that is not known here would do nothing and say nothing.
+    #[test]
+    fn what_the_pages_ask_for_is_there() {
+        let quoted = |line: &str, key: &str| line.split_once(&format!("{key}=\"")).map(|(_, rest)| rest.split('"').next().unwrap().to_string());
+        let mut asked = 0;
+        for page in [include_str!("../../ui/settings.html"), include_str!("../../ui/help.html"), include_str!("../../ui/first.html")] {
+            let mut one = String::new();
+            for line in page.lines() {
+                one = quoted(line, "data-one").unwrap_or(one);
+                let picks = quoted(line, "data-pick");
+                let values = (line.contains("<option") || line.contains("type=\"radio\"")).then(|| quoted(line, " value")).flatten().map(|value| format!("{one}-{value}"));
+                for what in picks.into_iter().chain(values) {
+                    assert!(CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some(), "{what}");
+                    asked += 1;
+                }
+            }
+        }
+        assert!(asked > 25, "{asked}");
+    }
+
+    #[test]
+    fn the_windows_hear_which_languages_there_are() {
+        let now = now(&Shared::default());
+        assert_eq!(now.language, "system", "at first");
+        assert!(now.languages.contains(&("ja", "日本語")) && now.languages.contains(&("ko", "한국어")));
+    }
+
+    #[test]
+    fn the_introduction_opens_once_and_only_for_somebody_new() {
+        let dir = std::env::temp_dir().join(format!("purrlord-first-{}", std::process::id()));
+        let kept = ["motion", "tags"];
+        assert!(first_time(&dir.join("new"), &kept));
+        assert!(!first_time(&dir.join("new"), &kept), "not a second time");
+        let known = dir.join("known");
+        std::fs::create_dir_all(&known).unwrap();
+        std::fs::write(known.join("tags"), "full").unwrap();
+        assert!(!first_time(&known, &kept), "something was chosen once");
+        assert!(!known.join("met").exists());
+        std::fs::write(dir.join("file"), "").unwrap();
+        assert!(!first_time(&dir.join("file"), &kept), "nothing can be written there");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

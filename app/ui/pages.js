@@ -1,0 +1,77 @@
+/* What the app's own windows have in common: their words, in the language of now; the choices, each asked for by the name
+   the other side knows it by, and shown as that says it is; and cats out of the films of the strip. The windows keep
+   nothing themselves.
+
+   In a page `data-say` is where the words for an element are, and `data-name` where those for its accessible name are.
+   `data-pick` is what a button or a switch asks for, and `data-is` what of the news says whether it is on. `data-one` is
+   what a choice of one is about: `tags` asks for `tags-` and the value. */
+const { core: { invoke }, event: { listen } } = window.__TAURI__;
+const all = (which) => document.querySelectorAll(which);
+const pick = (what) => invoke('choose', { what });
+
+let words = {};
+const say = (at) => at.split('.').reduce((found, key) => found?.[key], words) ?? '';
+let spoken = () => {}; // what else a page does with a language
+function speaks(said) {
+  words = said.words;
+  document.documentElement.lang = said.lang;
+  for (const el of all('[data-say]')) el.textContent = say(el.dataset.say);
+  for (const el of all('[data-name]')) el.ariaLabel = say(el.dataset.name);
+  spoken(said);
+}
+
+let shown = () => {}; // and with the news
+function shows(now) {
+  for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
+  const is = { tags: now.tags, tower: now.shape, spread: now.spread, language: now.language };
+  for (const one of all('select[data-one]')) {
+    if (one.dataset.one === 'language') for (const [lang, name] of now.languages) if (![...one.options].some((each) => each.value === lang)) one.append(Object.assign(new Option(name, lang), { lang }));
+    one.value = is[one.dataset.one];
+  }
+  for (const one of all('input[data-one]')) one.checked = one.value === is[one.dataset.one];
+  for (const el of all('[data-unless]')) el.hidden = now.found.includes(el.dataset.unless);
+  for (const el of all('[data-version]')) el.textContent = now.version;
+  still = now.calm;
+  shown(now);
+}
+
+for (const el of all('[data-pick]')) el.addEventListener(el.matches('button') ? 'click' : 'change', () => pick(el.dataset.pick));
+for (const el of all('[data-one]')) el.addEventListener('change', () => pick(`${el.dataset.one}-${el.value}`));
+
+/* Films. `data-film` is the move, `data-by` how large it is, and `data-still` the frame of it that is shown while nothing
+   is to move. Only those that can be seen go on. */
+const SYSTEM = matchMedia('(prefers-reduced-motion: reduce)');
+let still = false; // the cats of the strip hold still, as chosen in the menu
+const seen = new Set();
+const eyes = new IntersectionObserver((list) => {
+  for (const { target, isIntersecting } of list) seen[isIntersecting ? 'add' : 'delete'](target);
+});
+function frame(el, nth) {
+  const { w, h, cols } = window.MOVES[el.dataset.film];
+  const by = Number(el.dataset.by || 1);
+  el.style.backgroundPosition = `${-(nth % cols) * w * by}px ${-Math.floor(nth / cols) * h * by}px`;
+}
+for (const el of all('[data-film]')) {
+  const { film, by = 1, still: first = 0 } = el.dataset;
+  const { w, h, cols, n } = window.MOVES[film];
+  Object.assign(el.style, { width: `${w * by}px`, height: `${h * by}px`, backgroundImage: `url(sprites/${film}.webp)`, backgroundSize: `${cols * w * by}px ${Math.ceil(n / cols) * h * by}px` });
+  frame(el, Number(first));
+  eyes.observe(el);
+}
+let beat = 0;
+if (all('[data-film]').length) setInterval(() => {
+  if (still || SYSTEM.matches || document.hidden) return;
+  beat++;
+  for (const el of seen) {
+    const { order } = window.MOVES[el.dataset.film];
+    frame(el, order[beat % order.length]);
+  }
+}, 1000 / 24);
+
+// Once the page's own script has said what else is to be done.
+addEventListener('DOMContentLoaded', async () => {
+  await listen('words', ({ payload }) => speaks(payload));
+  await listen('settings', ({ payload }) => shows(payload));
+  speaks(await invoke('words'));
+  shows(await invoke('settings'));
+});

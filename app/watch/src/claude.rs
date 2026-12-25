@@ -1,0 +1,692 @@
+//! The sessions of Claude Code.
+//!
+//! Claude Code keeps one small file for every running session (`~/.claude/sessions/<pid>.json`, with a status of
+//! busy, idle or waiting) and appends every message to a transcript
+//! (`~/.claude/projects/<folder>/<session>.jsonl`). The Claude desktop app keeps one more file for every session it
+//! runs, which says whether another session started this one and when you last opened it. A scan reads the small
+//! files and the end of each transcript.
+
+use crate::system::alive;
+use crate::*;
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashMap;
+
+/// Where Claude Code keeps its records.
+pub fn folder() -> PathBuf {
+    told("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home().join(".claude"))
+}
+
+/// Looking for the message that opened a long turn goes back at most this many pieces of this size.
+const FAR: u32 = 32;
+const PIECE: u64 = 1024 * 1024;
+
+/// What a tool call is on: the file, what the command is for, what is searched, what is asked.
+fn about(tool: &str, input: &Value) -> String {
+    let text = |key: &str| input[key].as_str().unwrap_or("");
+    let file = |key: &str| text(key).rsplit(['/', '\\']).next().unwrap_or("");
+    let found = match tool {
+        "Edit" | "Write" | "MultiEdit" | "Read" => file("file_path"),
+        "NotebookEdit" => file("notebook_path"),
+        "Bash" if !text("description").is_empty() => text("description"),
+        "Bash" => text("command"),
+        "Grep" | "Glob" => text("pattern"),
+        "WebSearch" => text("query"),
+        "Agent" | "Task" => text("description"),
+        "AskUserQuestion" => input["questions"][0]["question"].as_str().unwrap_or(""),
+        _ => "",
+    };
+    clip(found, 40)
+}
+
+/// A line is read only when it has one of these in it.
+const WORTH: [&str; 5] = ["\"tool_use\"", "\"tool_result\"", "\"call-started\"", "\"turnOrigin\"", "\"type\":\"assistant\""];
+
+/// Reads transcript lines (one JSON object a line): the tool call that is still open, who opened the last turn,
+/// and how the last answer closes.
+fn analyze(text: &str) -> Tail {
+    let mut open: Vec<(String, Call)> = Vec::new(); // call id, the call
+    let mut started = HashSet::new(); // ids of the calls Claude Code marked as started
+    let mut said: Option<&str> = None; // the answer the turn closes with, so far
+    let mut tail = Tail::default();
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        if WORTH.iter().any(|mark| line.contains(mark)) {
+            entries.extend(serde_json::from_str::<Value>(line).ok());
+        }
+    }
+    for entry in &entries {
+        if entry["isSidechain"].as_bool() == Some(true) {
+            continue; // a subagent's own messages
+        }
+        let kind = entry["type"].as_str().unwrap_or("");
+        if kind == "call-started" {
+            started.extend(entry["toolUseId"].as_str());
+            continue;
+        }
+        if let (true, Some(origin)) = (kind == "user", entry["turnOrigin"].as_str()) {
+            tail.origin = Some(origin.to_string());
+            tail.opened = entry["timestamp"].as_str().and_then(stamp);
+            said = None;
+        }
+        let Some(parts) = entry["message"]["content"].as_array() else { continue };
+        for part in parts {
+            match (kind, part["type"].as_str()) {
+                ("assistant", Some("tool_use")) => {
+                    let tool = part["name"].as_str().unwrap_or("");
+                    let at = entry["timestamp"].as_str().and_then(stamp);
+                    let call = Call { tool: tool.to_string(), about: about(tool, &part["input"]), started: false, at };
+                    tail.last = Some(call.clone());
+                    open.push((part["id"].as_str().unwrap_or("").to_string(), call));
+                    said = None; // it went on working after what it said
+                }
+                ("assistant", Some("text")) => said = part["text"].as_str().filter(|text| !text.trim().is_empty()).or(said),
+                ("user", Some("tool_result")) => {
+                    let id = part["tool_use_id"].as_str().unwrap_or("");
+                    open.retain(|(call, _)| call != id);
+                }
+                _ => {}
+            }
+        }
+    }
+    tail.pending = open.pop().map(|(id, call)| Call { started: started.contains(id.as_str()), ..call });
+    tail.question = said.and_then(closing);
+    tail
+}
+
+/// The message that opened a turn: who sent it and when.
+fn opener(line: &str) -> Option<(String, Option<u64>)> {
+    if !line.contains("\"turnOrigin\":\"") {
+        return None;
+    }
+    let entry = serde_json::from_str::<Value>(line).ok()?;
+    if entry["type"] != "user" || entry["isSidechain"].as_bool() == Some(true) {
+        return None;
+    }
+    Some((entry["turnOrigin"].as_str()?.to_string(), entry["timestamp"].as_str().and_then(stamp)))
+}
+
+/// Looks back from the end of a transcript for the message that opened the last turn. A long turn's first message
+/// is far before the part of the transcript that is normally read.
+fn find_opener(path: &Path) -> Option<(String, Option<u64>)> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut end = file.metadata().ok()?.len();
+    let mut rest: Vec<u8> = Vec::new(); // the end of a line whose start is in the piece before
+    for _ in 0..FAR {
+        if end == 0 {
+            break;
+        }
+        let from = end.saturating_sub(PIECE);
+        file.seek(SeekFrom::Start(from)).ok()?;
+        let mut bytes = vec![0; (end - from) as usize];
+        file.read_exact(&mut bytes).ok()?;
+        bytes.extend_from_slice(&rest);
+        let whole = match from {
+            0 => 0,
+            _ => bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |at| at + 1),
+        };
+        if let Some(found) = String::from_utf8_lossy(&bytes[whole..]).lines().rev().find_map(opener) {
+            return Some(found);
+        }
+        bytes.truncate(whole);
+        rest = bytes;
+        end = from;
+    }
+    None
+}
+
+/// One session file.
+#[derive(Clone, Debug)]
+struct Entry {
+    pid: u32,
+    session: String,
+    cwd: String,
+    name: String,
+    status: String,
+    /// What Claude Code says the session is stopped on. Empty when it does not say.
+    waiting_for: String,
+    /// The desktop app's name for the session. Empty for a session in a terminal.
+    host: String,
+    updated: u64,
+    born: u64,
+}
+
+impl Entry {
+    fn from(v: &Value) -> Option<Entry> {
+        let ms = |key: &str| v[key].as_u64();
+        Some(Entry {
+            pid: u32::try_from(v["pid"].as_u64()?).ok()?,
+            session: v["sessionId"].as_str()?.to_string(),
+            cwd: v["cwd"].as_str().unwrap_or("").to_string(),
+            name: v["name"].as_str().unwrap_or("").to_string(),
+            status: v["status"].as_str().unwrap_or("idle").to_string(),
+            waiting_for: v["waitingFor"].as_str().unwrap_or("").to_string(),
+            host: v["hostSessionId"].as_str().unwrap_or("").to_string(),
+            updated: ms("statusUpdatedAt").or(ms("updatedAt")).or(ms("startedAt"))?,
+            born: ms("startedAt").unwrap_or(0),
+        })
+    }
+}
+
+/// What the desktop app's file says about a session.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+struct Meta {
+    /// Another session started it, and it has not been cut loose since.
+    child: bool,
+    /// The app's name for that session, for a child.
+    parent: Option<String>,
+    /// When you last opened it, in milliseconds since 1970.
+    focused: Option<u64>,
+    archived: bool,
+}
+
+/// The few fields that are read from that file. It is a few hundred kilobytes; the rest is skipped unparsed.
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct MetaFile {
+    spawned_from: Option<Value>,
+    lineage_detached: Option<bool>,
+    last_focused_at: Option<f64>,
+    is_archived: Option<bool>,
+}
+
+/// Something a session left for you to read.
+#[derive(Clone, Debug)]
+struct Owed {
+    /// When the turn ended, in milliseconds since 1970.
+    at: u64,
+    /// The question it closed with, if it did.
+    question: Option<String>,
+}
+
+/// Looks at the sessions of Claude Code.
+pub struct Claude {
+    root: PathBuf,
+    /// Where the desktop app keeps its file for each session.
+    desktop: Option<PathBuf>,
+    entries: HashMap<String, Entry>,           // session file name -> what it last said
+    transcripts: HashMap<String, Option<PathBuf>>, // session id -> its transcript, once looked for
+    tails: HashMap<PathBuf, (u64, SystemTime, bool, Tail)>, // transcript -> its size and time when last read, and whether the opener was looked for
+    hosts: HashMap<String, Option<PathBuf>>,   // the app's name for a session -> the app's file, once looked for
+    metas: HashMap<PathBuf, (u64, SystemTime, Meta)>, // the app's file -> its size and time when last read
+    owed: HashMap<String, Owed>,               // session id -> the last thing it left for you to read
+    scans: u32,
+}
+
+impl Claude {
+    /// Watches Claude Code's folder, `.claude` in the home folder, and the desktop app's. With `$CLAUDE_CONFIG_DIR`
+    /// set, that folder is watched and nothing else.
+    pub fn new() -> Claude {
+        match told("CLAUDE_CONFIG_DIR") {
+            Some(root) => Claude::at(root),
+            None => Claude { desktop: desktop(&home()), ..Claude::at(folder()) },
+        }
+    }
+
+    /// Watches one folder. The desktop app's files are looked for in `claude-code-sessions` inside it.
+    pub fn at(root: PathBuf) -> Claude {
+        let desktop = Some(root.join("claude-code-sessions"));
+        Claude { root, desktop, entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
+    }
+
+    /// The end of a session's transcript, and how many minutes ago it was last written. With `deep`, a turn whose
+    /// first message is before the end that was read is followed back to it.
+    fn tail(&mut self, entry: &Entry, deep: bool) -> (Option<Tail>, u64) {
+        let root = &self.root;
+        let found = self.transcripts.entry(entry.session.clone()).or_insert_with(|| find_transcript(root, &entry.session, &entry.cwd));
+        let Some(path) = found.clone() else { return (None, 0) };
+        let Ok(meta) = fs::metadata(&path) else { return (None, 0) };
+        let written = meta.modified().unwrap_or(UNIX_EPOCH);
+        let silent = SystemTime::now().duration_since(written).map(|d| d.as_secs() / 60).unwrap_or(0);
+        let same = self.tails.get(&path).filter(|(size, time, ..)| *size == meta.len() && *time == written);
+        let (mut tail, mut dug) = match same {
+            Some((_, _, dug, tail)) if *dug || !deep => return (Some(tail.clone()), silent),
+            Some((_, _, dug, tail)) => (tail.clone(), *dug),
+            None => (analyze(&read_tail(&path, TAIL).unwrap_or_default()), false),
+        };
+        if deep && tail.origin.is_none() {
+            if let Some((origin, opened)) = find_opener(&path) {
+                (tail.origin, tail.opened) = (Some(origin), opened);
+            }
+            dug = true;
+        }
+        self.tails.insert(path, (meta.len(), written, dug || tail.origin.is_some(), tail.clone()));
+        (Some(tail), silent)
+    }
+
+    /// What the desktop app's file says about a session. `None` for a session the app does not run.
+    fn meta(&mut self, entry: &Entry) -> Option<Meta> {
+        let dir = self.desktop.as_ref()?;
+        if entry.host.is_empty() || entry.host.contains(['/', '\\']) {
+            return None;
+        }
+        let path = self.hosts.entry(entry.host.clone()).or_insert_with(|| find_meta(dir, &entry.host)).clone()?;
+        let info = fs::metadata(&path).ok()?;
+        let written = info.modified().unwrap_or(UNIX_EPOCH);
+        let last = self.metas.get(&path).cloned();
+        if let Some((size, time, meta)) = &last {
+            if *size == info.len() && *time == written {
+                return Some(meta.clone());
+            }
+        }
+        // A file caught half-written keeps what it said last time.
+        let Some(file) = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<MetaFile>(&bytes).ok()) else { return last.map(|(.., meta)| meta) };
+        let from = file.spawned_from.filter(|_| file.lineage_detached != Some(true));
+        let meta = Meta {
+            child: from.is_some(),
+            parent: from.and_then(|from| Some(from["sessionId"].as_str()?.to_string())),
+            focused: file.last_focused_at.map(|at| at as u64),
+            archived: file.is_archived == Some(true),
+        };
+        self.metas.insert(path, (info.len(), written, meta.clone()));
+        Some(meta)
+    }
+}
+
+impl Source for Claude {
+    fn look(&mut self, now: u64) -> Look {
+        self.scans = self.scans.wrapping_add(1);
+        if self.scans.is_multiple_of(RETRY) {
+            self.transcripts.retain(|_, found| found.is_some());
+            self.hosts.retain(|_, found| found.is_some());
+        }
+        let mut live = Vec::new();
+        let mut present = HashSet::new();
+        let Ok(dir) = fs::read_dir(self.root.join("sessions")) else { return Look::default() };
+        for file in dir.flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".json") {
+                continue;
+            }
+            // A file caught half-written keeps what it said last time.
+            let read = fs::read_to_string(file.path()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+            let entry = match read.as_ref().and_then(Entry::from) {
+                Some(entry) => {
+                    self.entries.insert(name.clone(), entry.clone());
+                    entry
+                }
+                None => match self.entries.get(&name) {
+                    Some(entry) => entry.clone(),
+                    None => continue,
+                },
+            };
+            present.insert(name);
+            if alive(entry.pid, entry.born) {
+                live.push(entry);
+            }
+        }
+        self.entries.retain(|name, _| present.contains(name));
+
+        let metas: Vec<Option<Meta>> = live.iter().map(|entry| self.meta(entry)).collect();
+        // The session you opened last is the one on screen in the app.
+        let on_screen = metas.iter().flatten().filter_map(|meta| meta.focused).max();
+        let parents: HashMap<&str, &str> = live.iter().zip(&metas).filter_map(|(entry, meta)| Some((entry.host.as_str(), meta.as_ref()?.parent.as_deref()?))).collect();
+        let mut cats = Vec::new();
+        let mut unread = 0;
+        for (entry, meta) in live.iter().zip(&metas) {
+            let meta = meta.as_ref();
+            if meta.is_some_and(|meta| meta.archived) {
+                continue;
+            }
+            let child = meta.is_some_and(|meta| meta.child);
+            let quiet = now.saturating_sub(entry.updated) / 60_000;
+            let over = !matches!(entry.status.as_str(), "busy" | "waiting");
+            if over && quiet >= UNREAD_MIN {
+                continue;
+            }
+            let (tail, silent) = self.tail(entry, over);
+            let pending = tail.as_ref().and_then(|t| t.pending.as_ref());
+            let (state, doing, detail, mins) = if over {
+                let fresh = match tail.as_ref() {
+                    Some(tail) => news(tail, child, entry.updated).then(|| Owed { at: entry.updated, question: tail.question.clone() }),
+                    None => (!child).then_some(Owed { at: entry.updated, question: None }),
+                };
+                if let Some(fresh) = fresh {
+                    self.owed.insert(entry.session.clone(), fresh);
+                }
+                // A turn that left nothing to read does not take away what the turn before it left.
+                let owed = self.owed.get(&entry.session);
+                let age = owed.map(|owed| now.saturating_sub(owed.at) / 60_000);
+                let looked = match (owed, meta) {
+                    (Some(owed), Some(meta)) if meta.focused.is_some_and(|at| at >= owed.at) => Looked::Yes,
+                    (Some(_), Some(meta)) if meta.focused.is_none() || meta.focused != on_screen => Looked::No,
+                    _ => Looked::Unknown,
+                };
+                if looked == Looked::No && age.is_some_and(|age| (UNSEEN_MIN..UNREAD_MIN).contains(&age)) {
+                    unread += 1;
+                }
+                let question = owed.and_then(|owed| owed.question.clone());
+                let Some((state, doing)) = idle(age, question.is_some(), looked, quiet) else { continue };
+                let detail = if doing == "ask" { question.unwrap_or_default() } else { String::new() };
+                (state, doing, detail, if state == State::Wait { age.unwrap_or(quiet) } else { quiet })
+            } else {
+                let (state, doing) = busy(&entry.status, &entry.waiting_for, tail.as_ref(), silent);
+                let called = pending.and_then(|call| call.at).map(|at| now.saturating_sub(at) / 60_000);
+                let mins = match state {
+                    State::Work => 0,
+                    _ if entry.status == "waiting" => quiet,
+                    _ => called.unwrap_or(silent),
+                };
+                (state, doing, pending.map(|call| call.about.clone()).unwrap_or_default(), mins)
+            };
+            let folder = entry.cwd.rsplit(['/', '\\']).next().unwrap_or("");
+            cats.push(Cat {
+                id: format!("claude:{}", entry.session),
+                state,
+                doing,
+                title: clip(if entry.name.is_empty() { folder } else { &entry.name }, 30),
+                detail,
+                mins,
+                born: entry.born,
+                child,
+                kin: eldest(&entry.host, &parents).to_string(),
+                pid: entry.pid,
+                host: entry.host.clone(),
+            });
+        }
+        self.owed.retain(|session, _| live.iter().any(|entry| &entry.session == session));
+        Look { cats, unread }
+    }
+}
+
+/// The first of the sessions that led to this one: the one that started it, the one that started that, and so on for
+/// as long as they are running.
+fn eldest<'a>(host: &'a str, parents: &HashMap<&'a str, &'a str>) -> &'a str {
+    let mut at = host;
+    for _ in 0..parents.len() {
+        match parents.get(at) {
+            Some(up) => at = up,
+            None => break,
+        }
+    }
+    at
+}
+
+/// Claude Code names a project folder after the working folder, with every character that is not a letter or a
+/// digit turned into a dash. A session that changed folders is looked for in every project folder.
+fn find_transcript(root: &Path, session: &str, cwd: &str) -> Option<PathBuf> {
+    if session.contains(['/', '\\']) {
+        return None; // the name of a file, and never the way to one somewhere else
+    }
+    let projects = root.join("projects");
+    let file = format!("{session}.jsonl");
+    let folder: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let guess = projects.join(folder).join(&file);
+    if guess.is_file() {
+        return Some(guess);
+    }
+    fs::read_dir(&projects).ok()?.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file())
+}
+
+/// Where the desktop app keeps a file for each session it runs.
+fn desktop(home: &Path) -> Option<PathBuf> {
+    let base = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?)
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"))
+    };
+    Some(base.join("Claude").join("claude-code-sessions"))
+}
+
+/// The app's file for a session is two folders down, named after the session.
+fn find_meta(dir: &Path, host: &str) -> Option<PathBuf> {
+    let file = format!("{host}.json");
+    let inner = |outer: fs::DirEntry| fs::read_dir(outer.path()).into_iter().flatten().flatten();
+    fs::read_dir(dir).ok()?.flatten().flat_map(inner).map(|folder| folder.path().join(&file)).find(|path| path.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{iso, shown};
+
+    fn call(id: &str, tool: &str) -> String {
+        let input = r#"{"file_path":"/Users/me/proj/src/main.rs","command":"cargo test --all","description":"Run the tests","pattern":"TODO"}"#;
+        format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"x"}},{{"type":"tool_use","id":"{id}","name":"{tool}","input":{input}}}]}}}}"#)
+    }
+
+    fn did(tool: &str, about: &str) -> Option<Call> {
+        Some(Call { tool: tool.into(), about: about.into(), ..Call::default() })
+    }
+
+    fn answer(id: &str) -> String {
+        format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"{id}","content":"ok"}}]}}}}"#)
+    }
+
+    /// A message that opens a turn.
+    fn opens(origin: &str, at: &str) -> String {
+        format!(r#"{{"type":"user","turnOrigin":"{origin}","timestamp":"{at}","message":{{"content":"go"}}}}"#)
+    }
+
+    /// Something the agent says.
+    fn says(text: &str) -> String {
+        format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":{}}}]}}}}"#, serde_json::to_string(text).unwrap())
+    }
+
+    fn calls(text: &str) -> (Option<Call>, Option<Call>) {
+        let tail = analyze(text);
+        (tail.pending, tail.last)
+    }
+
+    #[test]
+    fn an_answered_call_is_not_pending() {
+        let text = [call("a", "Read"), answer("a"), call("b", "Edit"), answer("b")].join("\n");
+        assert_eq!(calls(&text), (None, did("Edit", "main.rs")));
+    }
+
+    #[test]
+    fn the_open_call_is_pending() {
+        let text = [call("a", "Read"), answer("a"), call("b", "Bash")].join("\n");
+        assert_eq!(calls(&text), (did("Bash", "Run the tests"), did("Bash", "Run the tests")));
+    }
+
+    #[test]
+    fn broken_lines_subagents_and_plain_text_are_skipped() {
+        let side = r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"tool_use","id":"s","name":"Grep"}]}}"#;
+        let talk = r#"{"type":"user","message":{"content":"the words tool_use and \"tool_result\" in a prompt"}}"#;
+        let text = ["{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"cut", side, talk, &call("a", "Write")].join("\n");
+        assert_eq!(calls(&text), (did("Write", "main.rs"), did("Write", "main.rs")));
+    }
+
+    #[test]
+    fn a_call_that_got_past_its_prompt_is_marked_as_started() {
+        let mark = |id: &str| format!(r#"{{"type":"call-started","toolUseId":"{id}","name":"Bash"}}"#);
+        let timed = r#"{"type":"assistant","timestamp":"2026-12-24T01:00:00.000Z","message":{"content":[{"type":"tool_use","id":"c","name":"Bash","input":{}}]}}"#;
+        assert!(analyze(&[call("a", "Bash"), mark("a")].join("\n")).pending.unwrap().started);
+        assert!(!analyze(&[call("a", "Bash"), mark("a"), answer("a"), call("b", "Bash")].join("\n")).pending.unwrap().started);
+        assert_eq!(analyze(timed).pending.unwrap().at, Some(1798074000000));
+    }
+
+    #[test]
+    fn who_opened_the_turn_and_how_it_closed() {
+        let turn = [opens("scheduled", "2026-12-23T01:00:00.000Z"), says("끝."), opens("human", "2026-12-24T01:00:00.000Z"), says("먼저 볼게요. 괜찮을까요?"), call("a", "Read"), answer("a")];
+        let closed = |last: &str| analyze(&[turn.join("\n"), says(last)].join("\n"));
+        let tail = closed("고쳤습니다.\n\n**배포까지 할까요?**\n");
+        assert_eq!((tail.origin.as_deref(), tail.opened), (Some("human"), Some(1798074000000)));
+        assert_eq!(tail.question.as_deref(), Some("배포까지 할까요?"));
+        assert_eq!(closed("Shall I go on with (b)?)").question.as_deref(), Some("Shall I go on with (b)?)"));
+        // A statement is not a question, and neither is a question it asked before it went on working.
+        assert_eq!(closed("고쳤습니다. 왜 그랬을까요? 캐시였습니다.").question, None);
+        assert_eq!(analyze(&turn.join("\n")).question, None);
+        // The end of a long turn does not reach back to the message that opened it.
+        assert_eq!(analyze(&[call("a", "Read"), answer("a"), says("끝?")].join("\n")).origin, None);
+    }
+
+    #[test]
+    fn a_call_says_what_it_is_on_in_a_few_words() {
+        let on = |tool: &str, input: &str| about(tool, &serde_json::from_str(input).unwrap());
+        assert_eq!(on("Edit", r#"{"file_path":"C:\\Users\\me\\app\\cats.js"}"#), "cats.js");
+        assert_eq!(on("Bash", r#"{"command":"npm test"}"#), "npm test");
+        assert_eq!(on("WebSearch", r#"{"query":"tauri transparent window"}"#), "tauri transparent window");
+        assert_eq!(on("AskUserQuestion", r#"{"questions":[{"question":"Which one?"}]}"#), "Which one?");
+        assert_eq!(on("mcp__something__else", r#"{"x":1}"#), "");
+        assert_eq!(clip("  첫 줄은 남기고 아주 길면 자른다\n둘째 줄은 버린다", 8), "첫 줄은 남기고…");
+        assert_eq!(clip("short", 8), "short");
+    }
+
+    #[test]
+    fn the_eldest_is_found_however_long_the_line() {
+        let parents = HashMap::from([("c", "b"), ("b", "a"), ("lost", "gone"), ("x", "y"), ("y", "x")]);
+        assert_eq!(["a", "b", "c", "lost", ""].map(|host| eldest(host, &parents)), ["a", "a", "a", "gone", ""]);
+        eldest("x", &parents); // nobody is their own ancestor, but it comes to an end
+    }
+
+    /// A folder laid out like Claude Code's and the desktop app's, with sessions of this very process.
+    struct Folder {
+        root: PathBuf,
+        now: u64,
+    }
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let root = std::env::temp_dir().join(format!("purrlord-watch-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(root.join("sessions")).unwrap();
+            fs::create_dir_all(root.join("projects/-tmp-my-proj")).unwrap();
+            fs::create_dir_all(root.join("claude-code-sessions/a/b")).unwrap();
+            Folder { root, now: now_ms() }
+        }
+
+        /// A session whose status changed `mins` ago. `more` is further fields of its file.
+        fn session(&self, id: &str, status: &str, mins: u64, born: u64, more: &str) {
+            let (pid, updated) = (std::process::id(), self.now - mins * 60_000);
+            let text = format!(r#"{{"pid":{pid},"sessionId":"{id}","cwd":"/tmp/my.proj","status":"{status}","statusUpdatedAt":{updated},"startedAt":{}{more}}}"#, self.now + born);
+            fs::write(self.root.join(format!("sessions/{id}.json")), text).unwrap();
+        }
+
+        /// The same, run by the desktop app, whose file holds `meta`.
+        fn app_session(&self, id: &str, status: &str, mins: u64, born: u64, meta: &str) {
+            self.session(id, status, mins, born, &format!(r#","hostSessionId":"local_{id}""#));
+            let padding = "x".repeat(2000); // the real file is mostly other things
+            fs::write(self.root.join(format!("claude-code-sessions/a/b/local_{id}.json")), format!(r#"{{"title":"{padding}","prs":[{{"a":[1,2]}}],{meta}}}"#)).unwrap();
+        }
+
+        fn transcript(&self, id: &str, lines: &[String]) {
+            fs::write(self.root.join(format!("projects/-tmp-my-proj/{id}.jsonl")), lines.join("\n")).unwrap();
+        }
+
+        fn focused(&self, mins: u64) -> String {
+            format!(r#""lastFocusedAt":{}"#, self.now - mins * 60_000)
+        }
+    }
+
+    #[test]
+    fn a_scan_reads_a_folder_like_claude_codes() {
+        let folder = Folder::new("plain");
+        folder.session("busy", "busy", 0, 1, "");
+        folder.session("fresh", "idle", 1, 2, r#","name":"Tidy the README""#);
+        folder.session("stale", "idle", 180, 3, "");
+        folder.session("napping", "idle", 20, 4, "");
+        folder.session("cron", "idle", 4, 5, "");
+        folder.session("prompt", "waiting", 3, 6, r#","waitingFor":"permission prompt""#);
+        fs::write(folder.root.join("sessions/dead.json"), format!(r#"{{"pid":{},"sessionId":"dead","cwd":"/tmp","status":"busy","statusUpdatedAt":{},"startedAt":7}}"#, 0x7fff_fff0u32, folder.now)).unwrap();
+        fs::write(folder.root.join("sessions/half.json"), "{\"pid\":").unwrap();
+        fs::write(folder.root.join("sessions/1.key"), "not a session").unwrap();
+        folder.transcript("busy", &[call("a", "Read"), answer("a"), call("b", "Edit")]);
+        folder.transcript("cron", &[opens("scheduled", "2026-12-24T01:00:00.000Z"), call("a", "Bash"), answer("a"), says("다 돌렸습니다.")]);
+        folder.transcript("prompt", &[call("a", "Bash")]);
+
+        let mut watcher = Watcher::at(folder.root.clone());
+        let scan = watcher.scan();
+        assert_eq!(
+            shown(&scan),
+            ["claude:busy Work code [my.proj] [main.rs] 0", "claude:fresh Wait report [Tidy the README] [] 1", "claude:napping Rest rest [my.proj] [] 20", "claude:cron Rest rest [my.proj] [] 4", "claude:prompt Wait permit [my.proj] [Run the tests] 3"]
+        );
+        assert_eq!((scan.asking, scan.unread), (1, 0));
+
+        // The tool answers and the turn ends; the next scan sees both.
+        folder.transcript("busy", &[call("a", "Read"), answer("a"), call("b", "Edit"), answer("b"), call("c", "Bash")]);
+        let busy = &watcher.scan().cats[0];
+        assert_eq!((busy.doing, busy.detail.as_str()), ("run", "Run the tests"));
+        folder.transcript("busy", &[call("c", "Bash"), answer("c"), says("고쳤습니다. 배포할까요?")]);
+        folder.session("busy", "idle", 0, 1, "");
+        let done = &watcher.scan().cats[0];
+        assert_eq!((done.state, done.doing, done.detail.as_str()), (State::Wait, "ask", "고쳤습니다. 배포할까요?"));
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn the_desktop_app_says_who_reports_to_whom_and_what_you_opened() {
+        let folder = Folder::new("app");
+        let human = |last: &str| vec![opens("human", "2026-12-24T01:00:00.000Z"), call("a", "Edit"), answer("a"), says(last)];
+        // The session on screen in the app: you opened it last, before its turn ended.
+        folder.app_session("on-screen", "idle", 2, 1, &folder.focused(3));
+        folder.transcript("on-screen", &human("고쳤습니다."));
+        // You were elsewhere when these two ended their turns.
+        folder.app_session("unseen", "idle", 30, 2, &folder.focused(45));
+        folder.transcript("unseen", &human("고쳤습니다."));
+        folder.app_session("asks", "idle", 12, 3, &folder.focused(50));
+        folder.transcript("asks", &human("둘 중 어느 쪽으로 할까요?"));
+        // You opened this one after its turn ended.
+        folder.app_session("read", "idle", 20, 4, &folder.focused(5));
+        folder.transcript("read", &human("고쳤습니다."));
+        // One that another session started: its turn was opened by that session, and that is who it reports to.
+        folder.app_session("chip", "idle", 2, 5, r#""spawnedFrom":{"sessionId":"local_on-screen","title":"x"}"#);
+        folder.transcript("chip", &[opens("peer", "2026-12-24T01:00:00.000Z"), call("a", "Edit"), answer("a"), says("끝났습니다.")]);
+        // A chip that was cut loose from its parent reports to you.
+        folder.app_session("loose", "idle", 2, 6, r#""spawnedFrom":{"sessionId":"local_gone"},"lineageDetached":true,"lastFocusedAt":null"#);
+        folder.transcript("loose", &human("끝났습니다."));
+        // A chip stopped on a permission prompt needs you all the same.
+        folder.app_session("chip-prompt", "waiting", 1, 7, r#""spawnedFrom":{"sessionId":"local_on-screen"}"#);
+        // Archived in the app, and a report from two hours ago that was never opened.
+        folder.app_session("archived", "idle", 1, 8, r#""isArchived":true"#);
+        folder.app_session("old", "idle", 120, 9, r#""isArchived":false"#);
+        folder.transcript("old", &human("고쳤습니다."));
+
+        let mut watcher = Watcher::at(folder.root.clone());
+        let scan = watcher.scan();
+        assert_eq!(
+            shown(&scan),
+            [
+                "claude:on-screen Wait report [my.proj] [] 2",
+                "claude:unseen Wait report [my.proj] [] 30",
+                "claude:asks Wait ask [my.proj] [둘 중 어느 쪽으로 할까요?] 12",
+                "claude:read Rest rest [my.proj] [] 20",
+                "claude:loose Wait report [my.proj] [] 2",
+                "claude:chip-prompt Wait ask [my.proj] [] 1 child",
+            ],
+            "the resting chip gave its seat up: there are six"
+        );
+        assert_eq!((scan.asking, scan.unread), (2, 1));
+        // It is of one kin with the session that started it, and one that was cut loose is not.
+        let kin = |scan: &Scan, id: &str| scan.cats.iter().find(|cat| cat.id == format!("claude:{id}")).unwrap().kin.clone();
+        assert_eq!([kin(&scan, "on-screen"), kin(&scan, "chip-prompt"), kin(&scan, "loose")], ["local_on-screen", "local_on-screen", "local_loose"]);
+
+        // You open the unseen one: its report is read.
+        folder.app_session("unseen", "idle", 30, 2, &folder.focused(0));
+        assert!(shown(&watcher.scan()).contains(&"claude:unseen Rest rest [my.proj] [] 30".to_string()));
+
+        // An app notification makes "asks" run for a few seconds. That leaves nothing new, and its question stands.
+        let mut lines = human("둘 중 어느 쪽으로 할까요?");
+        lines.extend([opens("host_synthetic", &iso(folder.now - 6_000)), says("아직 기다리는 중입니다.")]);
+        folder.transcript("asks", &lines);
+        folder.app_session("asks", "idle", 0, 3, &folder.focused(50));
+        let after = shown(&watcher.scan());
+        assert!(after.contains(&"claude:asks Wait ask [my.proj] [둘 중 어느 쪽으로 할까요?] 12".to_string()), "{after:?}");
+
+        // Had it worked for two minutes on what its chips found, that would be a new report.
+        lines.extend([opens("host_synthetic", &iso(folder.now - 120_000)), says("칩 둘이 끝났습니다. 정리해 두었습니다.")]);
+        folder.transcript("asks", &lines);
+        let after = shown(&watcher.scan());
+        assert!(after.contains(&"claude:asks Wait report [my.proj] [] 0".to_string()), "{after:?}");
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_long_turn_is_followed_back_to_the_message_that_opened_it() {
+        let folder = Folder::new("long");
+        let work: Vec<String> = (0..4000).flat_map(|i| [call(&format!("c{i}"), "Read"), answer(&format!("c{i}"))]).collect();
+        let turn = |origin: &str| [vec![opens("human", "2026-12-23T01:00:00.000Z"), says("끝."), opens(origin, "2026-12-24T01:00:00.000Z")], work.clone(), vec![says("다 돌렸습니다.")]].concat();
+        assert!(turn("scheduled").join("\n").len() as u64 > PIECE + TAIL, "the opener is more than one piece back");
+        folder.session("nightly", "idle", 1, 1, "");
+        folder.transcript("nightly", &turn("scheduled"));
+        folder.session("mine", "idle", 1, 2, "");
+        folder.transcript("mine", &turn("human"));
+        let mut watcher = Watcher::at(folder.root.clone());
+        assert_eq!(shown(&watcher.scan()), ["claude:nightly Rest rest [my.proj] [] 1", "claude:mine Wait report [my.proj] [] 1"]);
+        assert_eq!(find_opener(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl")), Some(("scheduled".to_string(), Some(1798074000000))));
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+}

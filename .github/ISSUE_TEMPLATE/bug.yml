@@ -1,0 +1,33 @@
+name: Something is broken
+description: The app does not start, a cat misbehaves, a picture is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: English and Korean are both fine. 한국어로 쓰셔도 됩니다.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screen recording of the strip helps a lot. Look through it first for session names you want to keep to yourself.
+    validations:
+      required: true
+  - type: textarea
+    id: again
+    attributes:
+      label: How can it be made to happen again?
+  - type: input
+    id: version
+    attributes:
+      label: Version of Purrlord
+      description: The release, or the commit you built.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 26.6, M3, one external screen
+    validations:
+      required: true

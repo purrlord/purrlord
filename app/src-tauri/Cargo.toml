@@ -1,0 +1,25 @@
+[package]
+name = "purrlord"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+description = "Your coding-agent sessions as cats at the bottom of the screen"
+license = "MIT AND CC-BY-4.0"
+repository = "https://github.com/purrlord/purrlord"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+purrlord-watch = { path = "../watch" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSLocale", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_RestartManager", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

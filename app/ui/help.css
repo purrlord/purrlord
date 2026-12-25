@@ -1,0 +1,131 @@
+/* The help: what is seen first, with real cats, and then in few words how they are handled. */
+main {
+  display: grid;
+  gap: 32px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px 24px 32px;
+  font-size: 14px;
+}
+
+section > * + * {
+  margin-top: 12px;
+}
+
+/* The four of them stand on one floor, two and two: your turn, and not your turn. */
+.cast {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 16px;
+}
+
+figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: end;
+  margin: 0;
+}
+
+figure .tag {
+  z-index: 1;
+  margin-bottom: 8px;
+}
+
+figure .film {
+  position: relative;
+  z-index: 1;
+}
+
+figcaption {
+  width: 100%;
+  margin-top: -16px;
+  padding: 24px 12px 8px;
+  border-radius: 8px;
+  background: var(--floor);
+  text-align: center;
+}
+
+.kitten {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* As wide as the kitten above it, so that the words of both begin at the same place. */
+.cup {
+  box-sizing: content-box;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0 13px;
+  background: url(sprites/prop-cup.webp) 0 0 / 136px 34px no-repeat content-box;
+}
+
+/* What the hand does, what comes of it, and a picture of that. */
+dl {
+  margin: 4px 0 0;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 152px;
+  column-gap: 16px;
+  align-items: center;
+  min-height: 80px;
+  padding: 8px 0;
+}
+
+dl > div + div {
+  border-top: 1px solid var(--line);
+}
+
+dt {
+  align-self: end;
+  font-weight: 600;
+}
+
+dd {
+  align-self: start;
+  margin: 0;
+  color: var(--text-2);
+}
+
+dd.shot {
+  display: flex;
+  grid-area: 1 / 2 / 3 / 3;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* A picture out of the cat's menu: see cats.css. */
+.icon {
+  --size: 40px;
+  width: var(--size);
+  height: var(--size);
+  background: url(menu.webp) calc(var(--nth) * -1 * var(--size)) 0 / calc(11 * var(--size)) var(--size);
+}
+
+.icon.rod { --nth: 1; }
+.icon.ball { --nth: 3; }
+.icon.go { --nth: 6; }
+.icon.calico { --nth: 8; }
+
+ul {
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+}
+
+li + li {
+  margin-top: 8px;
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

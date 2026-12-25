@@ -1,0 +1,83 @@
+# Contributing to Purrlord
+
+This is for anyone who wants to run the app from its source, report a cat that tells the wrong story, or add a language, a move or a coat. Issues and pull requests are welcome in English and in Korean. For anything larger than a fix, open an issue first so that nobody draws a cat twice.
+
+The most useful thing right now is a report from somebody who runs Codex, OpenCode or Gemini CLI every day. There is a [form for wrong states](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Never attach the records of a session, since they contain your conversations.
+
+## Running it
+
+You need macOS, Rust 1.92 or later, Node.js 20 or later and pnpm 10.
+
+```bash
+cd app
+pnpm install
+pnpm tauri dev                                          # run it from the source
+pnpm tauri build                                        # target/release/bundle/macos/Purrlord.app
+cargo run -p purrlord-watch --example now             # what the scan makes of your sessions, as text
+cargo run --release -p purrlord-watch --example cost  # how long a scan takes
+```
+
+Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made-up sessions that go through every state, `PURRLORD_BATTERY=1` behaves as on battery, and `PURRLORD_LOG=1` prints what the page does.
+
+## Testing
+
+```bash
+node app/ui/test.mjs                # the strip: movement, bubbles, toys, furniture (about half a minute)
+node app/ui/pages.test.mjs          # the windows: settings, help, introduction
+python3 tools/seeds.py 7 23 42      # the same with other dice, on a copy
+cd app && cargo test                # the scanner and the app
+```
+
+The page test loads the real scripts into a made-up browser and turns the clock itself, so it needs no window and no packages. Cats choose at random. A change to movement should pass with several seeds. Tests of the scanner write made-up records into a temporary folder; when you add one, invent the ids and names in it.
+
+## Style
+
+The code explains itself in whole sentences: a comment says why something is so, and in what unit a number is. Names are short, ordinary words. There is no framework and no bundler in `app/ui`, and a new dependency needs a good reason, because the app sits in memory all day.
+
+JavaScript has two spaces, single quotes and semicolons. Rust and Python have four spaces. The Rust code is not formatted with `rustfmt`, so please turn off formatting on save and leave lines alone that you do not change. Anything the page does over and over costs battery: a cat that sits still has no timer, and the test prints how many fire in a second.
+
+## Adding a language
+
+1. Copy `app/ui/words/en.json` to a file named after your language, by the short name macOS has for it (`fr.json`, `pt.json`).
+2. Translate what is on the right. `{n}` is a number. Bubbles are narrow, so keep the words under `strip` short.
+3. Add a line for the file to `LANGUAGES` in `app/src-tauri/src/words.rs`.
+4. Run `cargo test` in `app`. It says which words are missing or left over.
+
+## Adding a move
+
+A move is one picture strip, `app/ui/sprites/<coat>-<move>.webp`, and its line in `moves.js`. Both are written by `tools/app_sprites.py`, which needs Python 3.9 with Pillow and numpy.
+
+1. Put the frames into `art/staging/<coat>-<move>-flow/` as `00.png`, `01.png` and so on. They are transparent, all on one size of canvas, 24 to the second, and drawn at two and a half pixels to the screen point. That folder is not in the repository.
+2. Write a `move.json` beside them. The docstring of the tool explains every field; a film that goes round needs little more than this:
+
+   ```json
+   {"n": 48, "size": 1.0, "align": "ground", "per": 0.041667, "loop": true, "order": [0, 1, 2], "holds": [1, 1, 1]}
+   ```
+
+   `order` and `holds` have an entry for each frame of one round, so 48 of them here.
+3. Run `python3 tools/app_sprites.py --only <coat>-<move>-flow`. It cuts that strip and touches nothing else.
+4. Run `python3 tools/smooth.py <coat>-<move>-flow` and look at the frames it calls the worst. If the cat lies on its back or side, run `python3 tools/lies.py` too.
+5. Name the move where it is to be used: `WORKS`, `WAITS` or `RESTS` in `cats.js`.
+
+The strips add up to more than 80 MB already. A strip of a film weighs about 240 KB, 500 KB is a lot, and it must not take more than 8 MB once it is read; the tool prints both.
+
+Say in the pull request how the pictures were made. They have to be yours to give away under [CC BY 4.0](LICENSE-art). Cats look and move like real cats: no eyebrows, no human faces, no sweat drops.
+
+## Adding a coat
+
+The least work is to recolour every strip of a cat that is there. Its frames, its furniture and its timing stay as they are, and so do the numbers that were measured on them. A new coat has the strips `<coat>-*` and, for the kitten, `<coat>kit-*`.
+
+These places know the coats by name, and each needs a line for the new one. With a recoloured cat, copy the line of the cat you started from.
+
+- `cats.js`: `FACES`, `WAYS` (how it plays), `ARM`, `TREADS`, `SHUT`, `WORKS`, `WAITS`, `RESTS`, `SCRIPTS`, `UNTIL`, `PACED`, `JOINTS`, `AT_WORK` and `AT_REST`
+- `things.js`: `SEATED`, `CLAWS`, `WHEELS`, `STANDS` and `STARTS`
+- `kits.js`, `nip.js` and `love.js`: `LITTER`, `HIGHS` and `SHY`
+- `cats.css` and `menu.webp`: the face in the menu, `.as-<coat> .icon`
+- `app/ui/words`: its name in every language
+- `tools/fur.py` and `tools/lies.py`: the colour of its fur, and its name in the pattern of moves on the back
+
+`node app/ui/test.mjs` finds most of what was forgotten, because it lets every coat do everything. Ask in an issue before you start; a coat with its kitten is about ninety strips.
+
+## Pull requests
+
+One change to a pull request, with a picture or a short recording when something looks different. The checks run on GitHub once a maintainer lets them. By sending a change you agree that code goes in under the [MIT licence](LICENSE) and pictures under [CC BY 4.0](LICENSE-art). Everybody here keeps to the [code of conduct](CODE_OF_CONDUCT.md).

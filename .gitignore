@@ -1,0 +1,18 @@
+# Built here
+out/
+target/
+node_modules/
+__pycache__/
+.DS_Store
+
+# Frames of a move on their way into the app: tools/app_sprites.py cuts app/ui/sprites from them
+/art/
+
+# Scripts for one computer only
+tools/local/
+
+# "pnpm icons" also writes these, and nothing here uses them
+app/src-tauri/icons/android/
+app/src-tauri/icons/ios/
+app/src-tauri/icons/Square*Logo.png
+app/src-tauri/icons/StoreLogo.png

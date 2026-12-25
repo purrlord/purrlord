@@ -1,0 +1,113 @@
+# Purrlord
+
+My landlord said no cats. My computer didn't.
+
+[한국어](README.ko.md)
+
+Purrlord is a macOS app that shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you.
+
+![Four cats and a kitten at work, one of them with a yellow speech bubble](docs/demo.gif)
+
+It knows Claude Code, Codex, OpenCode and Gemini CLI.
+
+## What you see
+
+Each session has a cat, and the colour of the bubble over its head says how things stand.
+
+- Yellow is your turn. A session that cannot go on without you shows its question or the command it wants to run; one that has left a report shows its name and can wait.
+- Dark is a session at work, by its name.
+- A resting cat has no bubble. After a quiet hour it leaves.
+
+Point at a cat to read all of its bubble: "Coding · cats.js", "Running · the tests", "Reported · 3m ago". How much is there without pointing is up to you, from everything to nothing.
+
+Click a cat and its session comes to the front, whichever of the four tools it belongs to. In the desktop apps of Claude and Codex that is the session itself, in Terminal and iTerm its tab, in tmux its pane, and in any other terminal the window. The number beside the cat in the menu bar counts the sessions that cannot go on until you answer. A kitten is a session that another session started, which only the Claude desktop app writes down. There are never more than six cats at once, and those that need your answer get their seats first.
+
+Clicks go to the app behind, except on a cat, its bubble, a toy or the furniture. Drag the furniture aside, or turn it off in the menu. While the wand, the laser or the spray is out, the whole strip takes clicks.
+
+## What cats do all day
+
+They type at a small desk, carry papers in, stamp them, explain a plan at the board and get stuck. While a command runs, somebody runs in the cat wheel. When they rest they loaf, wash, dream, climb the cat tree and now and then pour themselves into the fishbowl.
+
+Leave a question unanswered for five minutes and the cat has a mug beside it. It gives the mug a shove every minute, looking at you, and after ten minutes the mug goes over the edge. A kitten does the same and gets a fright when it falls.
+
+You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger or a tuxedo, grown up or a kitten. If all that is too much, "Reduce motion" keeps every cat in its seat.
+
+## What each tool lets it know
+
+Purrlord reads the records these tools keep on your disk anyway, so it can only tell what they write down.
+
+| | Working, asking, done | Waiting for a permission | Whether you have read the report |
+|---|---|---|---|
+| Claude Code | at once | at once | in the Claude desktop app |
+| Codex | at once | not recorded | not recorded |
+| OpenCode | at once | not recorded | from about version 2.3 |
+| Gemini CLI | at once | not recorded | not recorded |
+
+Where a permission prompt is not recorded, a call that has had no answer for ten minutes turns the bubble yellow with "Stuck?". Where nothing says whether you read a report, the cat stops waiting after ten minutes.
+
+Claude Code is what the app has been used with. The other three were written from their public source and from old records, and tested with made-up ones, so a wrong state there is likely and [worth a report](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex sessions show up from the versions of August 2026 on. Cursor is missing because its records have no times and no end of a turn. None of these formats is documented, so an update of a tool can break what the app knows about it until somebody mends it here.
+
+Tools that keep their records elsewhere because of `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or `XDG_DATA_HOME` are found if the app has that variable too. What a shell sets does not reach an app that the Finder starts; `launchctl setenv CODEX_HOME /where/it/is` does, until the next restart of the Mac.
+
+## Install
+
+Purrlord runs on macOS 13 and later. It has been used on macOS 26 with Apple silicon only.
+
+Download the zip for your Mac from the [Releases page](https://github.com/purrlord/purrlord/releases): `apple-silicon` for one with an M chip, `intel` for an older one. Unpack it and drag the app into Applications. It is not signed with an Apple developer certificate, so macOS stops it the first time. Open it once, then go to System Settings, Privacy & Security, and choose Open Anyway.
+
+Or let your coding agent do it. Paste this into Claude Code, Codex or whichever you use:
+
+```text
+Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this Mac.
+```
+
+The first time, a short introduction asks which tools to watch and lets you try a cat. There is no Dock icon; settings and help are under the cat in the menu bar. To have it from the start, add it to Login Items in the System Settings. To be rid of it, quit it from its menu and put the app into the bin; its own settings are in `~/Library/Application Support/io.github.purrlord.purrlord` and `~/Library/WebKit/io.github.purrlord.purrlord`.
+
+To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 100 MB, most of it pictures.
+
+```bash
+git clone https://github.com/purrlord/purrlord.git
+cd purrlord/app
+pnpm install
+pnpm tauri build
+open "target/release/bundle/macos/Purrlord.app"
+```
+
+To see the cats without any session, quit the app and start it as a demo with four made-up ones:
+
+```bash
+PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlord"
+```
+
+## Privacy
+
+Nothing leaves your computer. The app has no code that talks to a network, its page is not allowed to load anything from outside, and there is no telemetry. `cargo tree | grep -E "reqwest|hyper"` in `app` finds nothing on a Mac. It installs no hooks and changes no settings of your tools.
+
+Every two seconds it looks at these records and only reads them:
+
+- Claude Code: `~/.claude/sessions`, the end of the running transcripts in `~/.claude/projects`, and the Claude desktop app's list of sessions in `~/Library/Application Support/Claude/claude-code-sessions`
+- Codex: `~/.codex/sessions`, `~/.codex/session_index.jsonl` and the locks in `~/.codex/thread-writer-locks`
+- OpenCode: its database in `~/.local/share/opencode`, while OpenCode is running
+- Gemini CLI: `~/.gemini/tmp`
+
+What it writes stays in its own settings: your choices, how fond each coat is of you, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
+
+## What it costs
+
+With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 90 MB, nearly all of it pictures.
+
+## Not there yet
+
+- Windows and Linux. Some of the code for Windows is written and has never been compiled.
+- What a click does has been used with the Claude desktop app. For Codex, OpenCode and Gemini CLI, and for tabs in Terminal, iTerm and tmux, it is covered by tests on made-up process lists only.
+- The strip lies on the main screen only.
+
+## Taking part
+
+The app speaks the language of your system if that is English, Japanese, Korean or Simplified Chinese, and the settings offer all four. Another language is one file of words, and another coat is a set of pictures; [CONTRIBUTING.md](CONTRIBUTING.md) says how both are done. How the app reads sessions and moves cats is written down in Korean in [docs/how-it-works.ko.md](docs/how-it-works.ko.md).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The pictures are under [CC BY 4.0](LICENSE-art). They were made with AI: the stills and the frames of most movements with Gemini and ChatGPT, and some movements from short clips by Gemini's video generation. They were then cut, corrected and put together by hand and by script.
+
+Purrlord is not connected with Anthropic, OpenAI, Google or the makers of OpenCode. Their names are used to say which tools it works with.

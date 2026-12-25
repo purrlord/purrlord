@@ -1,0 +1,457 @@
+//! The sessions of Codex, from its terminal program, its app and its editor extension alike.
+//!
+//! Codex appends everything that happens in a session to a file of its own
+//! (`~/.codex/sessions/<year>/<month>/<day>/rollout-<time>-<session>.jsonl`), with a line where a turn begins and one
+//! where it ends. Whoever has a session open holds a lock on `~/.codex/thread-writer-locks/<session>.lock` for as long
+//! as that lasts, so only sessions with such a lock are looked at: Codex being open is not enough, and neither is a
+//! session that was closed. The lock is asked about and never taken, or Codex would find its own session in use.
+//!
+//! That Codex waits for a permission is not in the file. Such a call looks like one that takes long, and shows as
+//! stuck once it has taken ten minutes. A question it asks is a call like any other, so that is seen at once.
+
+use crate::session::{file, foremost, written, Session, Turn, PERMIT};
+use crate::system::held;
+use crate::*;
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+
+/// The first line of a session's file is read up to this length. It has the whole of Codex's instructions in it.
+const FIRST: u64 = 4 * 1024 * 1024;
+
+/// Where Codex keeps its records.
+pub fn folder() -> PathBuf {
+    told("CODEX_HOME").unwrap_or_else(|| home().join(".codex"))
+}
+
+/// What the first line of a session's file says. It never changes.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+struct Meta {
+    cwd: String,
+    born: u64,
+    /// Another session or Codex itself started it to help with something, and answers for it.
+    helper: bool,
+    /// A feature of Codex opened it, such as a schedule, and not you.
+    alone: bool,
+}
+
+#[derive(Deserialize)]
+struct FirstLine {
+    payload: FirstPayload,
+}
+
+/// The few fields that are read from that line. The rest is skipped unparsed.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct FirstPayload {
+    cwd: String,
+    timestamp: String,
+    source: Value,
+    thread_source: Option<String>,
+}
+
+impl Meta {
+    fn read(path: &Path) -> Option<Meta> {
+        let mut line = String::new();
+        BufReader::new(fs::File::open(path).ok()?.take(FIRST)).read_line(&mut line).ok()?;
+        let first = serde_json::from_str::<FirstLine>(&line).ok()?.payload;
+        let from = first.thread_source.as_deref().unwrap_or("user");
+        Some(Meta {
+            cwd: first.cwd,
+            born: stamp(&first.timestamp).unwrap_or(0),
+            helper: first.source.is_object() && first.source.get("custom").is_none() || matches!(from, "subagent" | "guardian_review" | "memory_consolidation"),
+            alone: from != "user",
+        })
+    }
+}
+
+/// One session's file, as it was when last read.
+struct Record {
+    size: u64,
+    time: SystemTime,
+    meta: Option<Meta>,
+    turn: Option<Turn>,
+    tail: Tail,
+}
+
+/// Looks at the sessions of Codex.
+pub struct Codex {
+    root: PathBuf,
+    files: HashMap<String, Option<PathBuf>>, // session id -> its file, once looked for
+    records: HashMap<PathBuf, Record>,
+    names: HashMap<String, String>, // session id -> its name
+    named: Option<(u64, SystemTime)>, // the file with the names: its size and time when last read
+    looks: u32,
+}
+
+impl Codex {
+    pub fn at(root: PathBuf) -> Codex {
+        Codex { root, files: HashMap::new(), records: HashMap::new(), names: HashMap::new(), named: None, looks: 0 }
+    }
+
+    /// Finds the files of the sessions that have not been looked for.
+    fn find(&mut self, sessions: &[String]) {
+        let lost: HashSet<&String> = sessions.iter().filter(|id| !self.files.contains_key(*id)).collect();
+        if lost.is_empty() {
+            return;
+        }
+        let mut found: HashMap<String, (SystemTime, PathBuf)> = HashMap::new();
+        let inside = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+        for path in inside(self.root.join("sessions")).flat_map(inside).flat_map(inside).flat_map(inside) {
+            let Some(id) = path.file_name().and_then(|name| name.to_str()).and_then(owner).filter(|id| lost.contains(id)) else { continue };
+            // A session that was taken back to an earlier point goes on in another file.
+            let Ok(time) = fs::metadata(&path).and_then(|meta| meta.modified()) else { continue };
+            if found.get(&id).is_none_or(|(last, _)| *last < time) {
+                found.insert(id, (time, path));
+            }
+        }
+        for id in lost {
+            self.files.insert(id.clone(), found.remove(id).map(|(_, path)| path));
+        }
+    }
+
+    /// Reads the end of a session's file again if it has changed.
+    fn read(&mut self, path: &Path) -> Option<(&Record, u64)> {
+        let info = fs::metadata(path).ok()?;
+        let time = info.modified().unwrap_or(UNIX_EPOCH);
+        let last = self.records.get(path);
+        if last.is_none_or(|last| last.size != info.len() || last.time != time) {
+            let meta = last.and_then(|last| last.meta.clone()).or_else(|| Meta::read(path));
+            let (turn, tail) = analyze(&read_tail(path, TAIL)?, info.len() <= TAIL, meta.as_ref().is_some_and(|meta| meta.alone));
+            self.records.insert(path.to_path_buf(), Record { size: info.len(), time, meta, turn, tail });
+        }
+        self.records.get(path).map(|record| (record, written(&info)))
+    }
+
+    /// Reads the names of the sessions again if there are new ones. The last one written for a session counts.
+    fn name(&mut self) {
+        let path = self.root.join("session_index.jsonl");
+        let Ok(info) = fs::metadata(&path) else { return };
+        let now = (info.len(), info.modified().unwrap_or(UNIX_EPOCH));
+        if self.named == Some(now) {
+            return;
+        }
+        let lines = read_tail(&path, TAIL).unwrap_or_default();
+        self.names = lines.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()).filter_map(|entry| Some((entry["id"].as_str()?.to_string(), entry["thread_name"].as_str()?.to_string()))).collect();
+        self.named = Some(now);
+    }
+}
+
+impl Source for Codex {
+    fn look(&mut self, now: u64) -> Look {
+        self.looks = self.looks.wrapping_add(1);
+        if self.looks.is_multiple_of(RETRY) {
+            self.files.clear();
+        }
+        let mut look = Look::default();
+        let Ok(locks) = fs::read_dir(self.root.join("thread-writer-locks")) else { return look };
+        let mut open = Vec::new();
+        for lock in locks.flatten() {
+            let name = lock.file_name();
+            let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".lock")).filter(|id| !id.starts_with('.')) else { continue };
+            match held(&lock.path()) {
+                Some(false) => {} // left behind by a Codex that crashed
+                known => open.push((id.to_string(), lock.path(), known.is_some())),
+            }
+        }
+        if open.is_empty() {
+            return look;
+        }
+        self.find(&open.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>());
+        self.name();
+        for (id, lock, sure) in open {
+            let Some(path) = self.files.get(&id).cloned().flatten() else { continue };
+            let name = self.names.get(&id).cloned().unwrap_or_default();
+            let Some((Record { meta: Some(meta), turn: Some(turn), tail, .. }, written)) = self.read(&path) else { continue };
+            if meta.helper {
+                continue;
+            }
+            let (cwd, born, host) = (meta.cwd.clone(), meta.born, format!("codex:{}", lock.display()));
+            Session { tool: Tool::Codex, id, name, cwd, born, turn: *turn, tail: tail.clone(), written, sure, looked: Looked::Unknown, pid: 0, host }.enter(now, &mut look);
+        }
+        let files = &self.files;
+        self.records.retain(|path, _| files.values().flatten().any(|file| file == path));
+        look
+    }
+}
+
+/// The session a file belongs to, by the file's name: `rollout-<time>-<session>.jsonl`, or
+/// `rollout-<time>-<session>_<another id>.jsonl` once it was taken back to an earlier point.
+fn owner(name: &str) -> Option<String> {
+    let ids = name.strip_prefix("rollout-")?.strip_suffix(".jsonl")?.get(20..)?;
+    Some(ids.split('_').next().unwrap_or(ids).to_string())
+}
+
+/// A line is read only when it has one of these in it.
+const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_complete\"", "\"turn_complete\"", "\"turn_aborted\"", "\"turn_context\"", "_call\"", "_call_output\""];
+
+/// Reads the lines of a session's file: how far the session is, and what it is on. `whole` says that they are all
+/// there are: when none of them begins a turn, there has not been one. Otherwise the turn began before them and goes on,
+/// for its end would be among them. `alone` says that the session was not opened by you.
+fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
+    let mut open: Vec<(String, Call)> = Vec::new();
+    let mut tail = Tail::default();
+    let mut turn = (!whole).then_some(Turn::Open);
+    let mut free = false; // it never asks for permission, so a call that takes long just takes long
+    let whose = |trigger: Option<&str>| if alone || trigger.is_some_and(|by| by.starts_with("automation")) { "scheduled" } else { "human" };
+    tail.origin = Some(whose(None).to_string());
+    for line in text.lines().filter(|line| WORTH.iter().any(|mark| line.contains(mark))) {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
+        let at = entry["timestamp"].as_str().and_then(stamp);
+        let payload = &entry["payload"];
+        match (entry["type"].as_str().unwrap_or(""), payload["type"].as_str().unwrap_or("")) {
+            ("turn_context", _) => free = payload["approval_policy"] == "never",
+            ("event_msg", "task_started" | "turn_started") => {
+                turn = Some(Turn::Open);
+                open.clear();
+                tail.origin = Some(whose(payload["turn_attribution"]["turn_trigger"].as_str()).to_string());
+                (tail.opened, tail.question) = (at, None);
+            }
+            ("event_msg", "task_complete" | "turn_complete") => {
+                open.clear();
+                let said = payload["last_agent_message"].as_str().filter(|text| !text.trim().is_empty());
+                tail.question = said.and_then(closing);
+                let ended = at.unwrap_or(0);
+                // One that failed is worth knowing of, and one that said nothing left nothing.
+                let left = (said.is_some() || !payload["error"].is_null()) && news(&tail, false, ended);
+                turn = Some(Turn::Over { at: ended, left });
+            }
+            ("event_msg", "turn_aborted") => {
+                open.clear();
+                tail.question = None;
+                // You stopped it, unless what it may use was used up.
+                turn = Some(Turn::Over { at: at.unwrap_or(0), left: payload["reason"] == "budget_limited" });
+            }
+            ("response_item", "function_call" | "custom_tool_call" | "local_shell_call") => {
+                let call = Call { at, ..call(payload) };
+                tail.last = Some(call.clone());
+                open.push((payload["call_id"].as_str().unwrap_or("").to_string(), call));
+            }
+            ("response_item", kind) if kind.ends_with("_call_output") => {
+                let id = payload["call_id"].as_str().unwrap_or("");
+                open.retain(|(call, _)| call != id);
+            }
+            _ => {}
+        }
+    }
+    let asks = |call: &Call| call.tool == PERMIT || doing(&call.tool) == "ask";
+    tail.pending = foremost(open.into_iter().map(|(_, call)| call).collect()).map(|call| Call { started: free && !asks(&call), ..call });
+    (turn, tail)
+}
+
+/// What a call of Codex's is, by the name Claude Code has for such a tool, and what it is on.
+fn call(payload: &Value) -> Call {
+    let input = payload["arguments"].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
+    let text = |key: &str| input[key].as_str().unwrap_or("");
+    let name = payload["name"].as_str().unwrap_or("");
+    // A command is a line, or a list of words whose last is the line.
+    let command = |value: &Value| value.as_str().or_else(|| value.as_array()?.last()?.as_str()).unwrap_or("").to_string();
+    let runs = |line: String| if line.trim_start().starts_with("apply_patch") { ("Edit", patched(&line)) } else { ("Bash", clip(&line, 40)) };
+    let (tool, about) = match name {
+        "" if payload["type"] == "local_shell_call" => runs(command(&payload["action"]["command"])),
+        "exec_command" => runs(command(&input["cmd"])),
+        "shell" | "shell_command" => runs(command(&input["command"])),
+        "write_stdin" | "exec" | "wait" => ("Bash", String::new()),
+        "apply_patch" => ("Edit", patched(payload["input"].as_str().unwrap_or(text("input")))),
+        "view_image" => ("Read", file(text("path"))),
+        "update_plan" => ("update_plan", String::new()),
+        "request_user_input" => ("AskUserQuestion", clip(input["questions"][0]["question"].as_str().unwrap_or(""), 40)),
+        "request_permissions" => (PERMIT, clip(text("reason"), 40)),
+        "spawn_agent" | "send_input" | "send_message" | "followup_task" | "resume_agent" | "wait_agent" | "close_agent" => ("Agent", clip(&text("task_name").replace('_', " "), 40)),
+        // A tool of a server has the server's name beside its own.
+        other => return Call { tool: format!("{}{other}", payload["namespace"].as_str().unwrap_or("")), ..Call::default() },
+    };
+    Call { tool: tool.to_string(), about, ..Call::default() }
+}
+
+/// The first file that a patch changes.
+fn patched(patch: &str) -> String {
+    let marks = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
+    patch.lines().find_map(|line| marks.iter().find_map(|mark| line.trim().strip_prefix(mark))).map(file).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{iso, shown};
+    use serde_json::json;
+
+    fn line(at: u64, kind: &str, payload: Value) -> String {
+        json!({"timestamp": iso(at), "ordinal": 1, "type": kind, "payload": payload}).to_string()
+    }
+
+    fn began(at: u64) -> String {
+        line(at, "event_msg", json!({"type": "task_started", "turn_id": "t", "model_context_window": 1}))
+    }
+
+    fn ended(at: u64, said: &str) -> String {
+        line(at, "event_msg", json!({"type": "task_complete", "turn_id": "t", "last_agent_message": said}))
+    }
+
+    fn calls(at: u64, id: &str, name: &str, input: Value) -> String {
+        line(at, "response_item", json!({"type": "function_call", "name": name, "arguments": input.to_string(), "call_id": id}))
+    }
+
+    fn answers(at: u64, id: &str) -> String {
+        line(at, "response_item", json!({"type": "function_call_output", "call_id": id, "output": "ok"}))
+    }
+
+    fn read(lines: &[String]) -> (Option<Turn>, Tail) {
+        analyze(&lines.join("\n"), true, false)
+    }
+
+    #[test]
+    fn a_turn_begins_and_ends() {
+        assert_eq!(read(&[line(0, "session_meta", json!({}))]).0, None, "nothing was asked of it yet");
+        assert_eq!(read(&[began(1_000)]).0, Some(Turn::Open));
+        let (turn, tail) = read(&[began(1_000), calls(2_000, "a", "exec_command", json!({"cmd": "ls"})), answers(3_000, "a"), ended(4_000, "고쳤습니다.\n\n올릴까요?")]);
+        assert_eq!((turn, tail.pending, tail.question.as_deref()), (Some(Turn::Over { at: 4_000, left: true }), None, Some("올릴까요?")));
+        // The next one is asked for, and the question is answered with it.
+        let (turn, tail) = read(&[ended(4_000, "올릴까요?"), began(5_000)]);
+        assert_eq!((turn, tail.question), (Some(Turn::Open), None));
+    }
+
+    #[test]
+    fn a_turn_that_left_nothing_to_read() {
+        let stopped = |reason: &str| read(&[began(1_000), calls(2_000, "a", "exec_command", json!({"cmd": "ls"})), line(3_000, "event_msg", json!({"type": "turn_aborted", "turn_id": "t", "reason": reason}))]);
+        assert_eq!(stopped("interrupted").0, Some(Turn::Over { at: 3_000, left: false }));
+        assert_eq!(stopped("interrupted").1.pending, None);
+        assert_eq!(stopped("budget_limited").0, Some(Turn::Over { at: 3_000, left: true }));
+        let over = |payload: Value| read(&[began(1_000), line(3_000, "event_msg", payload)]).0;
+        assert_eq!(over(json!({"type": "task_complete", "last_agent_message": null})), Some(Turn::Over { at: 3_000, left: false }));
+        assert_eq!(over(json!({"type": "task_complete", "last_agent_message": null, "error": {"message": "x"}})), Some(Turn::Over { at: 3_000, left: true }));
+        // Nobody asked for it: a schedule did.
+        let beat = line(1_000, "event_msg", json!({"type": "task_started", "turn_attribution": {"turn_trigger": "automation_heartbeat_scheduled"}}));
+        assert_eq!(read(&[beat, ended(900_000, "다 봤습니다.")]).0, Some(Turn::Over { at: 900_000, left: false }));
+        assert_eq!(analyze(&[began(1_000), ended(900_000, "다 봤습니다.")].join("\n"), true, true).0, Some(Turn::Over { at: 900_000, left: false }));
+    }
+
+    #[test]
+    fn the_beginning_of_a_long_turn_is_out_of_reach() {
+        let lines = [answers(1_000, "gone"), calls(2_000, "b", "exec_command", json!({"cmd": "cargo test"}))].join("\n");
+        let (turn, tail) = analyze(&lines, false, false);
+        assert_eq!((turn, tail.pending.unwrap().about), (Some(Turn::Open), "cargo test".to_string()));
+    }
+
+    #[test]
+    fn calls_have_the_names_claude_code_has_for_them() {
+        let on = |name: &str, input: Value| {
+            let call = call(&json!({"type": "function_call", "name": name, "arguments": input.to_string()}));
+            (doing(&call.tool), call.about)
+        };
+        let is = |doing: &'static str, about: &str| (doing, about.to_string());
+        assert_eq!(on("exec_command", json!({"cmd": "cargo test --all\nls"})), is("run", "cargo test --all"));
+        assert_eq!(on("shell", json!({"command": ["bash", "-lc", "npm test"]})), is("run", "npm test"));
+        assert_eq!(on("exec_command", json!({"cmd": "apply_patch <<'E'\n*** Begin Patch\n*** Update File: src/a.rs\n"})), is("code", "a.rs"));
+        assert_eq!(on("update_plan", json!({"plan": []})), is("plan", ""));
+        assert_eq!(on("view_image", json!({"path": "/tmp/shot.png"})), is("read", "shot.png"));
+        assert_eq!(on("request_user_input", json!({"questions": [{"question": "어느 쪽으로 할까요?"}]})), is("ask", "어느 쪽으로 할까요?"));
+        assert_eq!(on("spawn_agent", json!({"task_name": "check_edges"})), is("talk", "check edges"));
+        assert_eq!(on("wait_agent", json!({})), is("talk", ""));
+        let patch = call(&json!({"type": "custom_tool_call", "name": "apply_patch", "input": "*** Begin Patch\n*** Add File: docs/new.md\n+x"}));
+        assert_eq!((patch.tool.as_str(), patch.about.as_str()), ("Edit", "new.md"));
+        let shell = call(&json!({"type": "local_shell_call", "action": {"type": "exec", "command": ["bash", "-lc", "make"]}}));
+        assert_eq!((shell.tool.as_str(), shell.about.as_str()), ("Bash", "make"));
+        let served = call(&json!({"type": "function_call", "name": "navigate", "namespace": "mcp__chrome__", "arguments": "{}"}));
+        assert_eq!(doing(&served.tool), "browse");
+    }
+
+    #[test]
+    fn a_session_that_never_asks_is_not_stuck() {
+        let policy = |to: &str| line(1_500, "turn_context", json!({"approval_policy": to}));
+        let pending = |to: &str, name: &str| read(&[began(1_000), policy(to), calls(2_000, "a", name, json!({"cmd": "make"}))]).1.pending.unwrap();
+        assert!(pending("never", "exec_command").started);
+        assert!(!pending("on-request", "exec_command").started);
+        assert!(!pending("never", "request_user_input").started, "a question waits for you all the same");
+    }
+
+    #[test]
+    fn a_file_says_whose_it_is() {
+        let id = "019b1f2a-0000-7000-8000-00000000000a";
+        assert_eq!(owner(&format!("rollout-2026-01-02T03-04-05-{id}.jsonl")).as_deref(), Some(id));
+        assert_eq!(owner(&format!("rollout-2026-01-02T03-04-05-{id}_019b1f2a-0000-7000-8000-00000000000b.jsonl")).as_deref(), Some(id));
+        assert_eq!(owner(&format!("rollout-2026-01-02T03-04-05-{id}.jsonl.zst")), None, "packed away");
+        assert_eq!(owner("notes.jsonl"), None);
+    }
+
+    /// A folder laid out like Codex's.
+    struct Folder {
+        root: PathBuf,
+        now: u64,
+        locks: Vec<fs::File>,
+    }
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let root = std::env::temp_dir().join(format!("purrlord-codex-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(root.join("sessions/2026/12/24")).unwrap();
+            fs::create_dir_all(root.join("sessions/2026/12/25")).unwrap();
+            fs::create_dir_all(root.join("thread-writer-locks")).unwrap();
+            fs::write(root.join("thread-writer-locks/.coordination.lock"), "").unwrap();
+            Folder { root, now: now_ms(), locks: Vec::new() }
+        }
+
+        /// A session's file. `more` is further fields of its first line.
+        fn session(&self, day: &str, id: &str, born: u64, more: Value, lines: &[String]) -> PathBuf {
+            let mut first = json!({"id": id, "cwd": "/tmp/my.proj", "timestamp": iso(born), "source": "cli", "base_instructions": {"text": "x".repeat(20_000)}});
+            first.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let path = self.root.join(format!("sessions/2026/12/{day}/rollout-2026-12-{day}T10-00-00-{id}.jsonl"));
+            fs::write(&path, [&[line(born, "session_meta", first)], lines].concat().join("\n")).unwrap();
+            path
+        }
+
+        fn lock(&mut self, id: &str, hold: bool) {
+            let file = fs::File::create(self.root.join(format!("thread-writer-locks/{id}.lock"))).unwrap();
+            if hold {
+                file.try_lock().unwrap();
+                self.locks.push(file);
+            }
+        }
+
+        fn watcher(&self) -> Watcher {
+            Watcher { sources: vec![(Tool::Codex, Box::new(Codex::at(self.root.clone())))], off: HashSet::new() }
+        }
+    }
+
+    /// What `held` cannot tell on this system counts as held.
+    #[test]
+    fn only_sessions_that_are_open_get_cats() {
+        let mut folder = Folder::new("open");
+        let now = folder.now;
+        let work = [began(now - 60_000), calls(now - 5_000, "a", "exec_command", json!({"cmd": "cargo test"}))];
+        folder.session("25", "works", 1, json!({}), &work);
+        folder.session("25", "closed", 2, json!({}), &work);
+        folder.session("25", "crashed", 3, json!({}), &work);
+        // Begun yesterday and gone on with today, in yesterday's file.
+        folder.session("24", "reports", 4, json!({"source": "vscode", "thread_source": "user"}), &[began(now - 300_000), ended(now - 120_000, "고쳤습니다.")]);
+        folder.session("25", "helps", 5, json!({"source": {"subagent": {"thread_spawn": {"depth": 1}}}}), &work);
+        folder.session("25", "old", 6, json!({}), &[began(now - 9_000_000), ended(now - 7_200_000, "고쳤습니다.")]);
+        folder.session("25", "fresh", 7, json!({}), &[]);
+        fs::write(folder.root.join("session_index.jsonl"), [("reports", "Old name"), ("other", "x"), ("reports", "Tidy the README")].map(|(id, name)| json!({"id": id, "thread_name": name, "updated_at": ""}).to_string()).join("\n")).unwrap();
+        for id in ["works", "reports", "helps", "old", "fresh", "nowhere"] {
+            folder.lock(id, true);
+        }
+        folder.lock("crashed", false);
+        let mut watcher = folder.watcher();
+        let mut seen = shown(&watcher.scan());
+        if held(&folder.root.join("thread-writer-locks/crashed.lock")).is_none() {
+            seen.retain(|cat| !cat.starts_with("codex:crashed"));
+        }
+        assert_eq!(seen, ["codex:works Work run [my.proj] [cargo test] 0", "codex:reports Wait report [Tidy the README] [] 2"]);
+
+        // The command answers and the turn ends with a question; the next scan sees both.
+        folder.session("25", "works", 1, json!({}), &[&work[..], &[answers(now, "a"), ended(now, "다 됐습니다. 올릴까요?")]].concat());
+        let done = &watcher.scan().cats[0];
+        assert_eq!((done.id.as_str(), done.state, done.doing, done.detail.as_str()), ("codex:works", State::Wait, "ask", "다 됐습니다. 올릴까요?"));
+        assert!(done.host.starts_with("codex:/") && done.host.ends_with("/works.lock"), "{}", done.host);
+
+        // Turned off, it is not looked at.
+        watcher.watch(Tool::Codex, false);
+        assert_eq!(watcher.scan(), Scan::default());
+        watcher.watch(Tool::Codex, true);
+        assert!(!watcher.scan().cats.is_empty());
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+}
