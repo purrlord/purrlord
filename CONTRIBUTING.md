@@ -17,6 +17,12 @@ cargo run -p purrlord-watch --example now             # what the scan makes of y
 cargo run --release -p purrlord-watch --example cost  # how long a scan takes
 ```
 
+An app you build has the path of your home folder in it, and so your user name. That does not matter while it stays with you. Build one that you hand to somebody else like this:
+
+```bash
+RUSTFLAGS="--remap-path-prefix=$HOME=~" pnpm tauri build
+```
+
 Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made-up sessions that go through every state, `PURRLORD_BATTERY=1` behaves as on battery, and `PURRLORD_LOG=1` prints what the page does.
 
 ## Testing

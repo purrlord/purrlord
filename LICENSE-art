@@ -2,15 +2,16 @@ Pictures of Purrlord
 Copyright (c) 2026 the Purrlord authors
 
 This covers the pictures: everything in app/ui/sprites except moves.js, the other
-.webp files in app/ui, the icons in app/src-tauri/icons, and the pictures in docs.
-The code has a licence of its own, see LICENSE.
+.webp files in app/ui, the icons in app/src-tauri/icons, and the pictures in docs
+and site/art. The code has a licence of its own, see LICENSE. The fonts in site/fonts
+are by somebody else and have theirs, see site/fonts/OFL.txt.
 
 The pictures were made with AI: the stills and the frames of most movements with
 Gemini and ChatGPT, and some movements from short clips by Gemini's video
-generation. They were then cut, corrected and put together by hand and by script. Whatever rights there are
-in them are licensed to you under Creative Commons Attribution 4.0 International
-(CC BY 4.0), the text of which follows. To give credit, name
-"Purrlord" and link to https://github.com/purrlord/purrlord.
+generation. They were then cut, corrected and put together by hand and by script.
+Whatever rights there are in them are licensed to you under Creative Commons
+Attribution 4.0 International (CC BY 4.0), the text of which follows. To give
+credit, name "Purrlord" and link to https://github.com/purrlord/purrlord.
 
 =======================================================================
 
