@@ -9,6 +9,11 @@
 //! The other coding agents do not write down which process a session runs in. For Codex it is the one that holds the
 //! session's lock, and when that is the Codex app, the app is given the session's link. For OpenCode and Gemini CLI it
 //! is the one that was started in the session's folder.
+//!
+//! Windows has no terminal devices. There the console a session is in says which window shows it and what its tab is
+//! called; a session that is in no such window, as in an editor, has the window of the nearest program above it that
+//! has one. Windows lets a program put a window in front only right after it was clicked itself, and otherwise makes
+//! the window's button in the taskbar blink.
 
 /// How it went, for the page and the log.
 pub type Outcome = Result<&'static str, String>;
@@ -26,9 +31,27 @@ pub fn go(pid: u32, host: &str) -> Outcome {
         return other(agent, at, pid);
     }
     match link(host) {
-        Some(link) => open(&link).map(|()| "app"),
+        Some(link) => app(&link, pid),
         None if pid == 0 => Err("no process".into()),
-        None => terminal(pid),
+        None => terminal(pid, host.strip_prefix("claude:").unwrap_or("")),
+    }
+}
+
+/// Gives the link of a session to the app that runs it.
+#[cfg(not(windows))]
+fn app(link: &str, _pid: u32) -> Outcome {
+    open(link).map(|()| "app")
+}
+
+/// The app takes a moment over the link, and does not come to the front by itself every time, so its window is asked
+/// for as well.
+#[cfg(windows)]
+fn app(link: &str, pid: u32) -> Outcome {
+    let opened = here::open(link);
+    let shown = terminal(pid, "");
+    match opened {
+        Ok(()) => Ok("app"),
+        Err(why) => shown.map_err(|error| format!("{why}; {error}")),
     }
 }
 
@@ -37,17 +60,13 @@ fn open(link: &str) -> Result<(), String> {
     run("/usr/bin/open", &["-b", "com.anthropic.claudefordesktop", link]).map(drop)
 }
 
-#[cfg(windows)]
-fn open(link: &str) -> Result<(), String> {
-    run("rundll32", &["url.dll,FileProtocolHandler", link]).map(drop)
-}
-
 #[cfg(not(any(target_os = "macos", windows)))]
 fn open(link: &str) -> Result<(), String> {
     run("xdg-open", &[link]).map(drop)
 }
 
 /// Runs a program to its end and gives what it printed.
+#[cfg(not(windows))]
 fn run(program: &str, args: &[&str]) -> Result<String, String> {
     let mut command = std::process::Command::new(program);
     if !program.ends_with("open") {
@@ -63,13 +82,22 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn terminal(_pid: u32) -> Outcome {
+#[cfg(not(any(target_os = "macos", windows)))]
+fn terminal(_pid: u32, _folder: &str) -> Outcome {
     Err("only sessions of the desktop app can be opened here so far".into())
 }
 
+/// Shows the window that a process is in, and its tab where the window says which one that is. Of an editor with
+/// several windows it is the one that has `folder` open.
+#[cfg(windows)]
+fn terminal(pid: u32, folder: &str) -> Outcome {
+    let (window, title) = here::find(pid, folder)?;
+    here::raise(window)?;
+    Ok(if title.is_some_and(|title| here::tab(window, &title)) { "tab" } else { "window" })
+}
+
 #[cfg(target_os = "macos")]
-fn terminal(pid: u32) -> Outcome {
+fn terminal(pid: u32, _folder: &str) -> Outcome {
     let mut found = trace(&run("/bin/ps", &["-axo", "pid=,ppid=,tty=,comm="])?, pid);
     if found.tmux {
         let client = pane(found.tty.as_deref().ok_or("no terminal device")?)?;
@@ -88,9 +116,42 @@ fn terminal(pid: u32) -> Outcome {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn other(_agent: &str, _at: &str, _pid: u32) -> Outcome {
     Err("only sessions of the Claude desktop app can be opened here so far".into())
+}
+
+/// Shows a session of another coding agent: for Codex `at` is the session's lock, for the others its folder.
+#[cfg(windows)]
+fn other(agent: &str, at: &str, pid: u32) -> Outcome {
+    let with = purrlord_watch::openers(at.as_ref());
+    if agent == "codex" {
+        let pid = *with.first().ok_or("nobody has that session open")?;
+        // The app was called Codex before it became a part of ChatGPT. The terminal program is codex.exe.
+        let in_app = here::above(pid).iter().any(|(_, name)| ["ChatGPT.exe", "Codex.exe"].contains(&name.as_str()));
+        return match thread(at) {
+            Some(link) if in_app => app(&link, pid),
+            _ => terminal(pid, ""),
+        };
+    }
+    let started = here::clients(agent);
+    let inside: Vec<u32> = started.iter().copied().filter(|pid| with.contains(pid)).collect();
+    let mut may = if inside.is_empty() && started.len() == 1 { started } else { inside };
+    may.extend((pid != 0).then_some(pid));
+    first(may, |pid| terminal(pid, at))
+}
+
+/// Shows the first of these processes that can be shown, and none after it. One may be a server, which has no window.
+#[cfg(any(windows, test))]
+fn first(pids: Vec<u32>, show: impl Fn(u32) -> Outcome) -> Outcome {
+    let mut done = Err("no process".into());
+    for pid in pids {
+        done = show(pid);
+        if done.is_ok() {
+            break;
+        }
+    }
+    done
 }
 
 /// Shows a session of another coding agent: for Codex `at` is the session's lock, for the others its folder.
@@ -115,15 +176,15 @@ fn other(agent: &str, at: &str, pid: u32) -> Outcome {
     match (app, thread(at)) {
         // The app was called Codex before it became a part of ChatGPT.
         (Some(app), Some(link)) if agent == "codex" && ["/ChatGPT.app", "/Codex.app"].iter().any(|end| app.ends_with(end)) => run("/usr/bin/open", &["-a", &app, &link]).map(|_| "app"),
-        (Some(app), _) => terminal(pid).or_else(|_| run("/usr/bin/open", &["-a", &app]).map(|_| "window")),
-        (None, _) => terminal(pid),
+        (Some(app), _) => terminal(pid, at).or_else(|_| run("/usr/bin/open", &["-a", &app]).map(|_| "window")),
+        (None, _) => terminal(pid, at),
     }
 }
 
 /// The link that opens a session in the Codex app, by the session's lock. `None` unless that is plainly named after one.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 fn thread(lock: &str) -> Option<String> {
-    let id = lock.rsplit('/').next()?.strip_suffix(".lock")?;
+    let id = lock.rsplit(['/', '\\']).next()?.strip_suffix(".lock")?;
     (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| format!("codex://threads/{id}"))
 }
 
@@ -280,6 +341,301 @@ fn tab(script: &str, tty: &str) -> Result<(), String> {
     }
 }
 
+/// A process and the ones above it, the nearest first, each with the name of its program. `all` has the parent and the
+/// name of every process, and `began` says when one was started. Windows does not tell when a parent has ended, and its
+/// number may be another's by now: one that was started after its child is not the parent.
+#[cfg(any(windows, test))]
+fn line(all: &std::collections::HashMap<u32, (u32, String)>, began: impl Fn(u32) -> Option<u64>, pid: u32) -> Vec<(u32, String)> {
+    let mut line = Vec::new();
+    let (mut at, mut born) = (pid, u64::MAX);
+    while let (Some((parent, name)), Some(start)) = (all.get(&at), began(at)) {
+        if start > born || line.len() == 32 {
+            break;
+        }
+        line.push((at, name.clone()));
+        (at, born) = (*parent, start);
+    }
+    line
+}
+
+/// Which of an editor's windows has a folder open, by their titles, such as "main.rs - project - Visual Studio Code".
+/// The session may be further down in what the window has open. The one in front when none of them says so.
+#[cfg(any(windows, test))]
+fn pick(titles: &[&str], folder: &str) -> usize {
+    let has = |title: &str, name: &str| {
+        let title = [" – ", " — "].iter().fold(title.to_lowercase(), |title, dash| title.replace(dash, " - "));
+        let found = title.split(" - ").any(|part| part.trim().strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(" (") || rest.starts_with(" [")));
+        found
+    };
+    let folder = folder.to_lowercase();
+    folder.rsplit(['/', '\\']).filter(|name| !name.is_empty()).find_map(|name| titles.iter().position(|title| has(title, name))).unwrap_or(0)
+}
+
+/// Whether two titles are the same but for the sign in front, which turns while the agent works.
+#[cfg(any(windows, test))]
+fn same(one: &str, other: &str) -> bool {
+    let bare = |title: &str| title.trim_start_matches(|c: char| !c.is_alphanumeric()).trim_end().to_string();
+    !bare(one).is_empty() && bare(one) == bare(other)
+}
+
+/// Whether a command line on Windows is one of this program. A program that is a script is the first argument of what
+/// runs it.
+#[cfg(any(windows, test))]
+fn runs(command: &str, program: &str) -> bool {
+    let command = command.to_lowercase();
+    let mut quoted = false;
+    let mut words = command.split(|c: char| {
+        quoted ^= c == '"';
+        c.is_whitespace() && !quoted
+    });
+    let parts = |word: &str| word.trim_matches('"').split(['/', '\\']).map(str::to_string).collect::<Vec<_>>();
+    let name = |word: &str| parts(word).pop().map(|name| [".exe", ".cmd", ".js"].iter().fold(name, |name, end| name.trim_end_matches(end).to_string())).unwrap_or_default();
+    // The script may have any name in the package it is in.
+    let is = |word: &str| name(word) == program || parts(word).contains(&if program == "gemini" { "gemini-cli" } else { "opencode-ai" }.to_string());
+    let mut words = words.by_ref().filter(|word| !word.is_empty());
+    let Some(first) = words.next() else { return false };
+    is(first) || ["node", "bun"].contains(&name(first).as_str()) && words.find(|word| !word.starts_with('-')).is_some_and(is)
+}
+
+/// What Windows is asked and told about windows, consoles and processes.
+#[cfg(windows)]
+mod here {
+    use super::{line, pick, runs, same};
+    use purrlord_watch::began;
+    use std::collections::HashMap;
+    use std::mem::{size_of, zeroed};
+    use std::ptr::{null, null_mut};
+    use std::sync::Mutex;
+    use std::time::Duration;
+    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    fn read(text: &[u16]) -> String {
+        String::from_utf16_lossy(text.split(|unit| *unit == 0).next().unwrap_or(text))
+    }
+
+    /// A window somebody can see, or could if it were not minimized or on another desktop.
+    struct Window {
+        handle: HWND,
+        pid: u32,
+        title: String,
+    }
+
+    /// The windows of all programs, from the one in front to the one at the back.
+    fn windows() -> Vec<Window> {
+        unsafe extern "system" fn each(handle: HWND, list: LPARAM) -> BOOL {
+            let mut title = [0; 512];
+            // What belongs to another window, or has no button in the taskbar, is not what a session is in.
+            if IsWindowVisible(handle) != 0 && GetWindow(handle, GW_OWNER).is_null() && GetWindowLongPtrW(handle, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 && GetWindowTextW(handle, title.as_mut_ptr(), title.len() as i32) > 0 {
+                let mut pid = 0;
+                GetWindowThreadProcessId(handle, &mut pid);
+                (*(list as *mut Vec<Window>)).push(Window { handle, pid, title: read(&title) });
+            }
+            1
+        }
+        let mut list = Vec::new();
+        unsafe { EnumWindows(Some(each), &raw mut list as LPARAM) };
+        list
+    }
+
+    /// Every process, with its parent and the name of its program.
+    fn processes() -> HashMap<u32, (u32, String)> {
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+        let mut all = HashMap::new();
+        unsafe {
+            let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if list == INVALID_HANDLE_VALUE {
+                return all;
+            }
+            let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..zeroed() };
+            let mut more = Process32FirstW(list, &mut entry);
+            while more != 0 {
+                all.insert(entry.th32ProcessID, (entry.th32ParentProcessID, read(&entry.szExeFile)));
+                more = Process32NextW(list, &mut entry);
+            }
+            CloseHandle(list);
+        }
+        all
+    }
+
+    /// A process and the ones above it.
+    pub fn above(pid: u32) -> Vec<(u32, String)> {
+        line(&processes(), began, pid)
+    }
+
+    /// The processes that are this coding agent. One that it started itself to go on in does not count twice.
+    pub fn clients(program: &str) -> Vec<u32> {
+        let all = processes();
+        let is = |(pid, (_, name)): (&u32, &(u32, String))| {
+            let name = name.to_lowercase();
+            name == format!("{program}.exe") || ["node.exe", "bun.exe"].contains(&name.as_str()) && command(*pid).is_some_and(|command| runs(&command, program))
+        };
+        let found: Vec<u32> = all.iter().filter(|entry| is(*entry)).map(|(pid, _)| *pid).collect();
+        found.iter().copied().filter(|pid| !found.contains(&all[pid].0)).collect()
+    }
+
+    /// The command line a process was started with.
+    fn command(pid: u32) -> Option<String> {
+        use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+        use windows_sys::Win32::Foundation::UNICODE_STRING;
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        // The text comes after what says how long it is, which is never longer than this.
+        let mut told = vec![0u64; (size_of::<UNICODE_STRING>() + 65_536) / 8];
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let status = NtQueryInformationProcess(process, ProcessCommandLineInformation, told.as_mut_ptr().cast(), (told.len() * 8) as u32, null_mut());
+            CloseHandle(process);
+            let text = &*told.as_ptr().cast::<UNICODE_STRING>();
+            (status >= 0 && !text.Buffer.is_null()).then(|| String::from_utf16_lossy(std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2)))
+        }
+    }
+
+    /// The window that shows the console of a process, and the title of that console. Windows Terminal makes its window
+    /// the owner of the one that a console has in any case, and which nobody sees.
+    fn console(pid: u32) -> Option<(HWND, String)> {
+        use windows_sys::Win32::Foundation::{GetLastError, ERROR_ACCESS_DENIED};
+        use windows_sys::Win32::System::Console::*;
+        static ONE: Mutex<()> = Mutex::new(()); // a program is in one console at most
+        let _one = ONE.lock().unwrap_or_else(|broken| broken.into_inner());
+        const STREAMS: [STD_HANDLE; 3] = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+        unsafe {
+            let streams = STREAMS.map(|stream| GetStdHandle(stream));
+            // While this app is in that console, Ctrl+C there is meant for it too.
+            SetConsoleCtrlHandler(None, 1);
+            let mut joined = AttachConsole(pid) != 0;
+            // Started from a terminal itself, it is in that one's console, and goes back there.
+            let left = !joined && GetLastError() == ERROR_ACCESS_DENIED && FreeConsole() != 0;
+            if left {
+                joined = AttachConsole(pid) != 0;
+            }
+            let found = joined.then(|| {
+                let mut title = [0; 1024];
+                GetConsoleTitleW(title.as_mut_ptr(), title.len() as u32);
+                (GetAncestor(GetConsoleWindow(), GA_ROOTOWNER), read(&title))
+            });
+            if joined {
+                FreeConsole();
+            }
+            if left {
+                AttachConsole(ATTACH_PARENT_PROCESS);
+            }
+            SetConsoleCtrlHandler(None, 0);
+            for (stream, handle) in STREAMS.into_iter().zip(streams) {
+                SetStdHandle(stream, handle);
+            }
+            found
+        }
+    }
+
+    /// The window a process is in, and the title of its console if that is what led there.
+    pub fn find(pid: u32, folder: &str) -> Result<(HWND, Option<String>), String> {
+        let windows = windows();
+        if let Some((window, title)) = console(pid) {
+            if windows.iter().any(|seen| seen.handle == window) {
+                return Ok((window, Some(title)));
+            }
+        }
+        // What was started from the desktop, the taskbar or a folder runs under the Explorer, and not in its windows.
+        for (pid, _) in above(pid).into_iter().take_while(|(_, name)| !name.eq_ignore_ascii_case("explorer.exe")) {
+            let own: Vec<&Window> = windows.iter().filter(|window| window.pid == pid).collect();
+            if !own.is_empty() {
+                let titles: Vec<&str> = own.iter().map(|window| window.title.as_str()).collect();
+                return Ok((own[pick(&titles, folder)].handle, None));
+            }
+        }
+        Err("no window that it runs in".into())
+    }
+
+    /// What a window that was found is, without its title.
+    #[cfg(test)]
+    pub fn describe(pid: u32, folder: &str) -> String {
+        match find(pid, folder) {
+            Ok((window, title)) => {
+                let mut kind = [0; 256];
+                unsafe { GetClassNameW(window, kind.as_mut_ptr(), kind.len() as i32) };
+                format!("window {}, by its {}{}", read(&kind), if title.is_some() { "console" } else { "program" }, if unsafe { IsIconic(window) } != 0 { ", minimized" } else { "" })
+            }
+            Err(why) => why,
+        }
+    }
+
+    /// Puts a window in front of the others, from the taskbar and from another desktop too.
+    pub fn raise(window: HWND) -> Result<(), String> {
+        unsafe {
+            if IsIconic(window) != 0 {
+                ShowWindowAsync(window, SW_RESTORE); // its program does this when it gets to it
+            }
+            SetForegroundWindow(GetLastActivePopup(window));
+            for _ in 0..20 {
+                if GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+        Err("Windows did not let that window come to the front".into())
+    }
+
+    /// Goes to the tab with this title. Returns whether there is exactly one.
+    pub fn tab(window: HWND, title: &str) -> bool {
+        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+        use windows::Win32::UI::Accessibility::*;
+        let choose = || unsafe {
+            let screen: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let tabs = screen.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TabItemControlTypeId.0.into())?;
+            let tabs = screen.ElementFromHandle(windows::Win32::Foundation::HWND(window))?.FindAll(TreeScope_Descendants, &tabs)?;
+            let mut found = Vec::new();
+            for at in 0..tabs.Length()? {
+                let tab = tabs.GetElement(at)?;
+                if same(&tab.CurrentName()?.to_string(), title) {
+                    found.push(tab);
+                }
+            }
+            if let [tab] = &found[..] {
+                tab.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?.Select()?;
+            }
+            windows::core::Result::Ok(found.len() == 1)
+        };
+        with_com(|| choose().unwrap_or(false))
+    }
+
+    /// Opens a link with the program that is there for such links.
+    pub fn open(link: &str) -> Result<(), String> {
+        use windows_sys::Win32::System::Registry::{RegCloseKey, RegOpenKeyExW, HKEY_CLASSES_ROOT, KEY_READ};
+        use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
+        let scheme = link.split(':').next().unwrap_or("");
+        unsafe {
+            // Without one, Windows would ask the person to look for a program in its shop.
+            let mut key = null_mut();
+            if RegOpenKeyExW(HKEY_CLASSES_ROOT, wide(scheme).as_ptr(), 0, KEY_READ, &mut key) != 0 {
+                return Err(format!("no program for {scheme} links"));
+            }
+            RegCloseKey(key);
+            let file = wide(link);
+            let mut how = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC, lpFile: file.as_ptr(), lpVerb: null(), nShow: SW_SHOWNORMAL, ..zeroed() };
+            with_com(|| if ShellExecuteExW(&mut how) != 0 { Ok(()) } else { Err(format!("{scheme} link: {}", std::io::Error::last_os_error())) })
+        }
+    }
+
+    /// Both of the above need COM to have been set up on the thread they run on.
+    fn with_com<T>(work: impl FnOnce() -> T) -> T {
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+        let set = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+        let done = work();
+        if set {
+            unsafe { CoUninitialize() };
+        }
+        done
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,8 +697,233 @@ mod tests {
     }
 
     #[test]
+    fn a_process_on_windows_has_those_above_it_until_a_number_was_given_away() {
+        let all: std::collections::HashMap<u32, (u32, String)> = [(10, 4, "explorer.exe"), (20, 10, "Code.exe"), (21, 20, "Code.exe"), (30, 21, "powershell.exe"), (31, 30, "claude.exe"), (40, 99, "claude.exe"), (99, 10, "notepad.exe"), (50, 50, "odd.exe")]
+            .into_iter()
+            .map(|(pid, parent, name)| (pid, (parent, name.to_string())))
+            .collect();
+        let began = |pid: u32| Some(if pid == 99 { 1_000 } else { pid as u64 });
+        let names = |pid| line(&all, began, pid).into_iter().map(|(pid, _)| pid).collect::<Vec<_>>();
+        assert_eq!(names(31), [31, 30, 21, 20, 10]);
+        assert_eq!(names(40), [40], "its parent has ended, and Notepad was given the number later");
+        assert_eq!(names(50).len(), 32, "it comes to an end");
+        assert_eq!(names(7), [0u32; 0]);
+        assert_eq!(line(&all, |pid| (pid != 20).then_some(1), 31).len(), 3, "one that belongs to somebody else ends it");
+    }
+
+    #[test]
+    fn only_one_window_comes_to_the_front() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let show = |pid| {
+            asked.borrow_mut().push(pid);
+            if pid > 1 { Ok("window") } else { Err(format!("{pid} has none")) }
+        };
+        assert_eq!(first(vec![1, 2, 3], show), Ok("window"));
+        assert_eq!(*asked.borrow(), [1, 2]);
+        assert_eq!(first(vec![0, 1], show), Err("1 has none".to_string()));
+        assert_eq!(first(Vec::new(), show), Err("no process".to_string()));
+    }
+
+    #[test]
+    fn an_editor_with_several_windows_is_asked_by_folder() {
+        let titles = ["README.md - other - Visual Studio Code", "\u{25cf} main.rs - My Project - Visual Studio Code", "site (Workspace) - Cursor", "house \u{2013} Main.java", "project - Visual Studio Code"];
+        assert_eq!(pick(&titles, r"C:\work\my project"), 1);
+        assert_eq!(pick(&titles, r"C:\work\My Project\app\src"), 1, "further down in it");
+        assert_eq!(pick(&titles, r"C:\work\site\"), 2);
+        assert_eq!(pick(&titles, "/work/house"), 3);
+        assert_eq!(pick(&titles, r"C:\work\project"), 4, "a name that is a part of another");
+        assert_eq!([pick(&titles, r"C:\work\elsewhere"), pick(&titles, ""), pick(&[], "x")], [0; 3]);
+    }
+
+    #[test]
+    fn a_tab_is_known_by_its_title_while_the_sign_in_it_turns() {
+        assert!(same("\u{2733} Tidy the README", "\u{2802} Tidy the README"));
+        assert!(same("고양이 집 ", "\u{2733} 고양이 집"));
+        assert!(!same("\u{2733} Tidy", "\u{2733} Tidy up"));
+        assert!(!same("\u{2733}", "\u{2802}") && !same("", ""));
+    }
+
+    #[test]
+    fn a_command_line_on_windows_says_which_agent_it_is() {
+        let gemini = [r#""C:\Program Files\nodejs\node.exe"  --no-warnings=DEP0040 "C:\Users\a b\AppData\Roaming\npm\node_modules\@google\gemini-cli\dist\index.js" --resume"#, r"node C:\tools\gemini.js", r"C:\tools\Gemini.exe"];
+        assert!(gemini.iter().all(|line| runs(line, "gemini") && !runs(line, "opencode")));
+        assert!(runs(r#""node"   "C:\npm\node_modules\opencode-ai\bin\opencode""#, "opencode"));
+        for other in ["", "node", r"node C:\work\server.js gemini", r"notepad C:\gemini-cli\notes.txt", r"node --watch C:\work\gemini\server.js", r#""C:\gemini\node.exe" build.js"#] {
+            assert!(!runs(other, "gemini"), "{other}");
+        }
+    }
+
+    /// Windows and programs that are really there, for a moment. Where no window can be seen, as over ssh, there is
+    /// nothing to try this with.
+    #[cfg(windows)]
+    mod real {
+        use super::super::here;
+        use std::ptr::{null, null_mut};
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+        fn wide(text: &str) -> Vec<u16> {
+            text.encode_utf16().chain([0]).collect()
+        }
+
+        /// A window of this process, and another one inside it if it is told of which kind.
+        struct Shown {
+            window: HWND,
+            inside: HWND,
+            thread: Option<std::thread::JoinHandle<()>>,
+        }
+
+        impl Shown {
+            fn new(title: &str, kind: Option<&'static str>) -> Shown {
+                let (title, (tell, told)) = (wide(title), mpsc::channel());
+                let thread = std::thread::spawn(move || unsafe {
+                    let window = CreateWindowExW(0, wide("#32770").as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, 480, 160, null_mut(), null_mut(), null_mut(), null());
+                    let inside = kind.map_or(null_mut(), |kind| CreateWindowExW(0, wide(kind).as_ptr(), null(), WS_CHILD | WS_VISIBLE, 0, 0, 460, 60, window, null_mut(), null_mut(), null()));
+                    tell.send((window as usize, inside as usize)).unwrap();
+                    let mut message = std::mem::zeroed();
+                    while IsWindow(window) != 0 && GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+                        if message.message == WM_APP {
+                            DestroyWindow(window);
+                        }
+                        DispatchMessageW(&message);
+                    }
+                });
+                let (window, inside) = told.recv().unwrap();
+                assert_ne!(window, 0);
+                Shown { window: window as HWND, inside: inside as HWND, thread: Some(thread) }
+            }
+        }
+
+        impl Drop for Shown {
+            fn drop(&mut self) {
+                unsafe { PostMessageW(self.window, WM_APP, 0, 0) };
+                let _ = self.thread.take().unwrap().join();
+            }
+        }
+
+        fn no_screen() -> bool {
+            let none = unsafe { IsWindowVisible(Shown::new("is there a screen", None).window) } == 0;
+            if none {
+                println!("not tried: no window can be seen here");
+            }
+            none
+        }
+
+        /// A program that waits until it is dropped.
+        struct Waits(std::process::Child);
+
+        impl Waits {
+            fn new(how: u32) -> Waits {
+                use std::os::windows::process::CommandExt;
+                let mut command = std::process::Command::new("cmd");
+                Waits(command.args(["/d", "/c", "title purrlord waits& set /p x="]).stdin(std::process::Stdio::piped()).creation_flags(how).spawn().unwrap())
+            }
+        }
+
+        impl Drop for Waits {
+            fn drop(&mut self) {
+                drop(self.0.stdin.take());
+                let _ = self.0.wait();
+            }
+        }
+
+        const CREATE_NEW_CONSOLE: u32 = 0x10;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        #[test]
+        fn a_program_in_an_editor_is_traced_to_the_window_with_its_folder() {
+            if no_screen() {
+                return;
+            }
+            let [one, two] = ["a.rs - one - Editor", "b.rs - two - Editor"].map(|title| Shown::new(title, None));
+            let program = Waits::new(CREATE_NO_WINDOW);
+            let found = |folder: &str| here::find(program.0.id(), folder).unwrap();
+            assert_eq!(found(r"C:\work\one"), (one.window, None));
+            assert_eq!(found(r"C:\work\two\src"), (two.window, None));
+            assert_eq!(here::above(program.0.id())[1].0, std::process::id());
+        }
+
+        #[test]
+        fn a_program_in_a_console_is_traced_to_the_window_that_shows_it() {
+            if no_screen() {
+                return;
+            }
+            let program = Waits::new(CREATE_NEW_CONSOLE);
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                // It takes a moment to open, longer in Windows Terminal.
+                match here::find(program.0.id(), "") {
+                    Ok((window, Some(title))) if title.contains("purrlord waits") => break assert!(unsafe { IsWindowVisible(window) } != 0),
+                    last => assert!(Instant::now() < until, "{last:?}"),
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+
+        #[test]
+        fn a_minimized_window_is_put_back() {
+            if no_screen() {
+                return;
+            }
+            let shown = Shown::new("small", None);
+            unsafe { ShowWindow(shown.window, SW_MINIMIZE) };
+            assert_ne!(unsafe { IsIconic(shown.window) }, 0);
+            // Whether it may come to the front is for Windows to say, and what is said of that is true.
+            let raised = here::raise(shown.window);
+            assert_eq!(unsafe { IsIconic(shown.window) }, 0);
+            assert_eq!(raised.is_ok(), unsafe { GetForegroundWindow() } == shown.window, "{raised:?}");
+        }
+
+        #[test]
+        fn a_tab_is_chosen_by_its_title() {
+            if no_screen() {
+                return;
+            }
+            use windows_sys::Win32::UI::Controls::{TCIF_TEXT, TCITEMW, TCM_GETCURSEL, TCM_INSERTITEMW};
+            let shown = Shown::new("tabs", Some("SysTabControl32"));
+            for (at, title) in ["\u{2733} first", "twin", "\u{2802} Tidy the README", "twin"].iter().enumerate() {
+                let mut title = wide(title);
+                let tab = TCITEMW { mask: TCIF_TEXT, pszText: title.as_mut_ptr(), ..unsafe { std::mem::zeroed() } };
+                assert_eq!(unsafe { SendMessageW(shown.inside, TCM_INSERTITEMW, at as WPARAM, &raw const tab as LPARAM) }, at as isize);
+            }
+            let chosen = || unsafe { SendMessageW(shown.inside, TCM_GETCURSEL, 0, 0) };
+            assert_eq!(chosen(), 0);
+            assert!(here::tab(shown.window, "\u{2733} Tidy the README"));
+            assert_eq!(chosen(), 2);
+            assert!(!here::tab(shown.window, "twin"), "nobody knows which of the two");
+            assert!(!here::tab(shown.window, "gone"));
+            assert_eq!(chosen(), 2);
+        }
+
+        #[test]
+        fn a_link_that_no_program_is_there_for_is_not_opened() {
+            assert_eq!(here::open("purrlord-nobody://x"), Err("no program for purrlord-nobody links".to_string()));
+        }
+    }
+
+    /// By hand, on Windows: where a click on each cat would lead right now. Nothing comes to the front.
+    /// cargo test -p purrlord -- --ignored --nocapture where_a_click_would_lead
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn where_a_click_would_lead() {
+        println!();
+        for cat in purrlord_watch::Watcher::new().everyone().cats {
+            let agent = cat.id.split(':').next().unwrap_or("").to_string();
+            let (_, at) = cat.host.split_once(':').unwrap_or_default();
+            let pid = if agent == "codex" { purrlord_watch::openers(at.as_ref()).first().copied().unwrap_or(0) } else { cat.pid };
+            let programs = here::above(pid).into_iter().map(|(_, name)| name).collect::<Vec<_>>().join(" < ");
+            println!("{agent}: {} | {programs} | {}", if link(&cat.host).or(thread(at)).is_some() { "has a link of its own" } else { "no link" }, here::describe(pid, at));
+        }
+    }
+
+    #[test]
     fn only_the_apps_own_names_become_links() {
-        assert_eq!(thread("/Users/me/.codex/thread-writer-locks/019b1f2a-0000-7000-8000-00000000000a.lock").as_deref(), Some("codex://threads/019b1f2a-0000-7000-8000-00000000000a"));
+        for lock in ["/Users/me/.codex/thread-writer-locks/019b1f2a-0000-7000-8000-00000000000a.lock", r"C:\Users\me\.codex\thread-writer-locks\019b1f2a-0000-7000-8000-00000000000a.lock"] {
+            assert_eq!(thread(lock).as_deref(), Some("codex://threads/019b1f2a-0000-7000-8000-00000000000a"));
+        }
         for odd in ["", ".lock", "/a/019b1f2a.lock", "/a/019b1f2a-0000-7000-8000-0000000000?a.lock", "/Users/me/project"] {
             assert_eq!(thread(odd), None, "{odd}");
         }

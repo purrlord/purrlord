@@ -445,7 +445,7 @@ mod tests {
         folder.session("25", "works", 1, json!({}), &[&work[..], &[answers(now, "a"), ended(now, "다 됐습니다. 올릴까요?")]].concat());
         let done = &watcher.scan().cats[0];
         assert_eq!((done.id.as_str(), done.state, done.doing, done.detail.as_str()), ("codex:works", State::Wait, "ask", "다 됐습니다. 올릴까요?"));
-        assert!(done.host.starts_with("codex:/") && done.host.ends_with("/works.lock"), "{}", done.host);
+        assert_eq!(done.host, format!("codex:{}", folder.root.join("thread-writer-locks").join("works.lock").display()));
 
         // Turned off, it is not looked at.
         watcher.watch(Tool::Codex, false);
