@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The icons of the right-button menus that nobody drew for them: the faces of the kittens and the box a piece of
-furniture is put away in. They are cut out of films that are there already.
+furniture is put away in, cut out of films that are there already, and the camera, which is drawn here.
 
     menu_kits.py [the folder with the frames as they were drawn]
 
-Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, side by side, each as big as in menu.webp. The strips
+Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, side by side, each as big as in menu.webp. The strips
 in app/ui/sprites do for it; frames as they were drawn (art/staging, which is not in the repository) are a little sharper.
 Needs Pillow.
 """
@@ -111,7 +111,56 @@ def boxed():
     return cell
 
 
-cells = [lined(head(name), 2) for name in HEADS] + [boxed()]
+def shape(draw):
+    """What draw draws, white on black and with soft edges, turned a little: nothing in the other icons stands quite straight."""
+    im = Image.new("L", (SIDE * FINE, SIDE * FINE))
+    draw(ImageDraw.Draw(im))
+    return im.rotate(6, Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.5 * FINE)).point(lambda v: 255 * (v > 127)).filter(ImageFilter.GaussianBlur(FINE / 2))
+
+
+def camera():
+    """A camera, in the tones of the other icons, with a paw on it."""
+    cell = Image.new("RGBA", (SIDE * FINE, SIDE * FINE))
+    grain = Image.effect_noise(cell.size, 60).filter(ImageFilter.GaussianBlur(1.2 * FINE)).point(lambda v: min(255, max(0, 128 + 5 * (v - 128))))
+    oval = lambda x, y, r, s=None: lambda d: d.ellipse([v * FINE for v in (x - r, y - (s or r), x + r, y + (s or r))], fill=255)
+    block = lambda x, y, w, h, r: lambda d: d.rounded_rectangle([v * FINE for v in (x, y, x + w, y + h)], r * FINE, fill=255)
+
+    def lays(tone, mask, on=None):
+        """One tone, lighter at the top left and darker at the bottom right, with some grain; and only on what is there of another."""
+        if on:
+            mask = ImageChops.multiply(mask, on)
+        light = Image.linear_gradient("L").resize(cell.size).rotate(20, Image.BICUBIC, fillcolor=128)
+        layer = Image.new("RGBA", cell.size, tone + (0,))
+        for way, by, of in ((255, 0.16, light.point(lambda v: 255 - v)), (60, 0.22, light), (90, 0.10, grain)):
+            layer = Image.composite(Image.blend(layer, Image.new("RGBA", cell.size, (way,) * 3 + (0,)), by), layer, of)
+        layer.putalpha(mask)
+        cell.alpha_composite(layer)
+
+    def rims(mask, wide):
+        """The brown line round a shape, and the shape itself still to be laid on it."""
+        line = Image.new("RGBA", cell.size, LINE[:3] + (0,))
+        line.putalpha(mask.filter(ImageFilter.MaxFilter(2 * round(wide * FINE) + 1)).filter(ImageFilter.GaussianBlur(FINE / 2)))
+        cell.alpha_composite(line)
+        return mask
+
+    cream, dark, red, orange = (246, 230, 203), (92, 58, 44), (222, 76, 74), (232, 130, 52)
+    lays(red, rims(shape(block(26, 32, 26, 18, 6)), 2.5))
+    lays(cream, rims(shape(lambda d: d.polygon([(x * FINE, y * FINE) for x, y in ((56, 46), (64, 24), (106, 24), (114, 46))], fill=255)), 2.5))
+    body = rims(shape(block(9, 42, 142, 92, 16)), 2.5)
+    lays(cream, body)
+    lays(LINE[:3], shape(block(0, 66, 160, 50, 0)), body)
+    lays(orange, shape(block(0, 68.5, 160, 45, 0)), body)
+    lays((255, 246, 222), rims(shape(block(119, 50, 20, 10, 4)), 2))
+    lays(cream, rims(shape(oval(80, 90, 38)), 2.5))
+    lays((74, 92, 118), rims(shape(oval(80, 90, 27)), 2.5))
+    lays((52, 64, 88), shape(oval(80, 90, 19)))
+    for x, y, r, s in ((80, 96, 10, 8.5), (68, 86, 4.4, 5.6), (76, 80, 4.4, 5.8), (85, 80, 4.4, 5.8), (92, 86, 4.4, 5.6)):
+        lays((150, 196, 226), shape(oval(x, y, r, s)))
+    lays((255, 255, 255), shape(oval(64, 76, 5, 4)))
+    return cell.resize((SIDE, SIDE), Image.LANCZOS)
+
+
+cells = [lined(head(name), 2) for name in HEADS] + [boxed(), camera()]
 sheet = Image.new("RGBA", (SIDE * len(cells), SIDE))
 for i, cell in enumerate(cells):
     sheet.paste(cell, (i * SIDE, 0))

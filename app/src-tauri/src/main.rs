@@ -12,6 +12,7 @@ mod go;
 mod home;
 mod login;
 mod news;
+mod photo;
 mod settings;
 mod tray;
 #[cfg(windows)]
@@ -138,6 +139,8 @@ struct Hello {
     tags: &'static str,
     /// Where the seats are.
     spread: &'static str,
+    /// Whether the photos it makes can be kept. In the browser there is nobody to do that.
+    photo: bool,
     /// The words for all it says, and which language that is.
     #[serde(flatten)]
     language: &'static Language,
@@ -155,6 +158,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
         lean: shared.lean.load(Ordering::Relaxed),
         tags: shared.tags.lock().unwrap().name(),
         spread: shared.spread.lock().unwrap().name(),
+        photo: true,
         language: shared.language(),
     }
 }
@@ -280,6 +284,7 @@ fn show(window: &WebviewWindow, shared: &Shared, on: bool) {
         let _ = if on { window.show() } else { window.hide() };
         #[cfg(windows)]
         win::rest(window, !on);
+        tray::poses(window.app_handle(), on);
         let _ = window.emit("curtain", on);
     }
 }
@@ -660,7 +665,7 @@ fn main() {
     let builder = builder.activate_ignoring_other_apps(false);
     builder
         .manage(shared.clone())
-        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, settings::settings, settings::words, settings::choose, settings::shut])
+        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, settings::settings, settings::words, settings::choose, settings::shut])
         .setup(move |app| {
             // No Dock icon and no menu of its own: it lives in the menu bar.
             #[cfg(target_os = "macos")]
@@ -786,6 +791,10 @@ fn main() {
                     "newer" => news::open(),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
                     "login" => login::turn(!login::on()),
+                    // The page makes it and hands it over, see `photo`.
+                    "photo" => {
+                        let _ = strip.emit("photo", ());
+                    }
                     "seats" => {
                         let _ = strip.emit("seats", ());
                     }

@@ -1,6 +1,6 @@
 //! What only Windows needs: a strip that is no window among the others, that makes room for a film or a game, and that
-//! leaves the keyboard where it was; a picture for the taskbar that says how many wait for you; and one Purrlord at a
-//! time. A Mac does most of this by itself, and the rest of it is in `main.rs`.
+//! leaves the keyboard where it was; a picture for the taskbar that says how many wait for you; one Purrlord at a time;
+//! and a photo on the clipboard. A Mac does most of this by itself, and the rest of it is in `main.rs` and `photo.rs`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::image::Image;
@@ -9,12 +9,14 @@ use tauri::WebviewWindow;
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller3, ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
 use windows_core::Interface;
 use windows_sys::core::{w, PCWSTR};
-use windows_sys::Win32::Foundation::{GetLastError, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
+use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BITMAPINFO,
     BITMAPINFOHEADER, DIB_RGB_COLORS, DT_CENTER, DT_NOCLIP, DT_SINGLELINE, DT_VCENTER, FW_BOLD, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, TRANSPARENT,
 };
+use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
+use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, SetEvent, WaitForSingleObject, INFINITE};
@@ -396,9 +398,59 @@ fn written(signs: &str, size: usize) -> Vec<f32> {
     covered
 }
 
+/// A picture as the clipboard has had them since before there were PNGs: without the head of a file, the lowest row first,
+/// and blue before red.
+fn bitmap(picture: &Image) -> Vec<u8> {
+    let head = BITMAPINFOHEADER { biSize: 40, biWidth: picture.width() as i32, biHeight: picture.height() as i32, biPlanes: 1, biBitCount: 32, ..unsafe { std::mem::zeroed() } };
+    let head = unsafe { std::slice::from_raw_parts((&raw const head).cast::<u8>(), 40) };
+    let rows = picture.rgba().chunks_exact(picture.width() as usize * 4).rev();
+    head.iter().copied().chain(rows.flat_map(|row| row.chunks_exact(4).flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]]))).collect()
+}
+
+/// Puts a PNG on the clipboard, as it is and as a bitmap: not everybody takes both. Returns whether it is there.
+pub fn copy(strip: *mut std::ffi::c_void, photo: &[u8]) -> bool {
+    const BITMAP: u32 = 8; // CF_DIB
+    let Ok(picture) = Image::from_bytes(photo) else { return false };
+    let bitmap = bitmap(&picture);
+    // Somebody else may just be reading what is on it.
+    if !(0..10).any(|nth| {
+        std::thread::sleep(std::time::Duration::from_millis(if nth > 0 { 30 } else { 0 }));
+        unsafe { OpenClipboard(strip) != 0 }
+    }) {
+        return false;
+    }
+    let put = |kind: u32, bytes: &[u8]| unsafe {
+        let room = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+        let at = if room.is_null() { room } else { GlobalLock(room) };
+        if at.is_null() {
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), at.cast(), bytes.len());
+        GlobalUnlock(room);
+        let taken = !SetClipboardData(kind, room).is_null(); // from here on it belongs to the system
+        if !taken {
+            GlobalFree(room);
+        }
+        taken
+    };
+    unsafe {
+        EmptyClipboard();
+        let done = [put(RegisterClipboardFormatW(w!("PNG")), photo), put(BITMAP, &bitmap)];
+        CloseClipboard();
+        done.contains(&true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bitmap_begins_with_the_lowest_row_and_with_blue() {
+        let bitmap = bitmap(&Image::new(&[1, 2, 3, 255, 4, 5, 6, 255], 1, 2));
+        assert_eq!((bitmap.len(), bitmap[0], bitmap[4], bitmap[8], bitmap[14]), (48, 40, 1, 2, 32));
+        assert_eq!(bitmap[40..], [6, 5, 4, 255, 3, 2, 1, 255]);
+    }
 
     /// How much of the picture is of about this colour.
     fn share(picture: &Image, colour: [u8; 3]) -> f32 {

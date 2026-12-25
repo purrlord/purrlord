@@ -28,7 +28,7 @@ The app reads the session records that Claude Code, Codex, OpenCode and Gemini C
 
 5. If macOS refuses to open it, that is because the app is not signed with an Apple developer certificate. The person can allow it in System Settings, Privacy & Security, with Open Anyway. Leave that decision to them: do not turn Gatekeeper off and do not remove the quarantine mark yourself.
 
-6. Tell the person what to expect. A short introduction opens and asks which tools to watch and whether to open the app at login; leave both to them. Each session of the last hour gets a cat, up to six; while there is none, two house cats live there. A yellow bubble means the session waits for an answer, a click on the cat brings that session to the front, and a right-click opens petting and toys. There is no Dock icon; settings, help and quitting are under the cat in the menu bar.
+6. Tell the person what to expect. A short introduction opens and asks which tools to watch and whether to open the app at login; leave both to them. Each session of the last hour gets a cat, up to six; while there is none, two house cats live there. A yellow bubble means the session waits for an answer, a click on the cat brings that session to the front, and a right-click opens petting, toys and a photo of the cats. There is no Dock icon; settings, help and quitting are under the cat in the menu bar.
 
 If a tool keeps its records elsewhere because of `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or `XDG_DATA_HOME`, the app needs that variable too. An app started from the Finder does not see what a shell sets; `launchctl setenv NAME value` reaches it until the next restart of the Mac.
 
@@ -69,7 +69,7 @@ The app is then at `target/release/bundle/macos/Purrlord.app`. Move it to `/Appl
 
 ## Removing it
 
-Have the person turn off "Open at login" in its settings, which takes it out of the login items of the Mac, and quit it from the cat in the menu bar. If the app is gone already, they can take it out in System Settings, General, Login Items. Then move these to the Trash: `/Applications/Purrlord.app` and the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, uninstall it under Installed apps, which also takes it out of the programs that start at login; the folder of that name is in `%APPDATA%` and `%LOCALAPPDATA%`. Nothing else was written.
+Have the person turn off "Open at login" in its settings, which takes it out of the login items of the Mac, and quit it from the cat in the menu bar. If the app is gone already, they can take it out in System Settings, General, Login Items. Then move these to the Trash: `/Applications/Purrlord.app` and the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, uninstall it under Installed apps, which also takes it out of the programs that start at login; the folder of that name is in `%APPDATA%` and `%LOCALAPPDATA%`. Nothing else was written, except the photos of the cats the person took: they are in the folder `Purrlord` in the Pictures folder. Those are theirs; leave them there unless they say otherwise.
 
 ## Changing the code
 

@@ -19,7 +19,14 @@
     "ago": "{n}m ago",
     "since": "{n}m",
     "lost": "No window found",
-    "bare": "Runs without a window"
+    "bare": "Runs without a window",
+    "photo-done": "Photo saved",
+    "photo-at": "In your Pictures folder, under Purrlord",
+    "photo-at-windows": "In your Pictures folder, under Purrlord",
+    "photo-copied": "In your Pictures folder, under Purrlord, and ready to paste",
+    "photo-copied-windows": "In your Pictures folder, under Purrlord, and ready to paste",
+    "photo-lost": "The photo could not be saved",
+    "photo-none": "No cats to take a photo of"
   },
   "menu": {
     "pet": "Pet",
@@ -29,6 +36,7 @@
     "spray": "Water spray",
     "nip": "Catnip",
     "go": "Open the session",
+    "photo": "Take a photo",
     "tabby": "Tabby",
     "calico": "Calico",
     "cheese": "Ginger",
@@ -121,6 +129,8 @@
     "right-does": "Petting, toys, coat and age.",
     "rub": "Rub",
     "rub-does": "Pets the cat. Do it often and its hearts add up.",
+    "photo-does": "Only cats and furniture are on it, no bubbles. It goes to your Pictures folder and the clipboard.",
+    "photo-does-windows": "Only cats and furniture are on it, no bubbles. It goes to your Pictures folder and the clipboard.",
     "missing": "When a cat is missing or late",
     "missing-tool": "Turn its tool on in Settings.",
     "missing-hour": "Cats leave after a quiet hour. Talk to the session and its cat comes back.",

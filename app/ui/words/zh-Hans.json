@@ -19,7 +19,14 @@
     "ago": "{n}分钟前",
     "since": "{n}分钟",
     "lost": "找不到窗口",
-    "bare": "这个会话没有窗口"
+    "bare": "这个会话没有窗口",
+    "photo-done": "照片已保存",
+    "photo-at": "在“图片”文件夹的 Purrlord 里",
+    "photo-at-windows": "在“图片”文件夹的 Purrlord 里",
+    "photo-copied": "在“图片”文件夹的 Purrlord 里，也可以直接粘贴",
+    "photo-copied-windows": "在“图片”文件夹的 Purrlord 里，也可以直接粘贴",
+    "photo-lost": "照片没有保存成功",
+    "photo-none": "现在没有猫可拍"
   },
   "menu": {
     "pet": "抚摸",
@@ -29,6 +36,7 @@
     "spray": "喷水壶",
     "nip": "猫薄荷",
     "go": "打开会话",
+    "photo": "拍照",
     "tabby": "虎斑猫",
     "calico": "三花猫",
     "cheese": "橘猫",
@@ -121,6 +129,8 @@
     "right-does": "打开菜单，里面有抚摸、玩具、毛色和年龄。",
     "rub": "来回移动指针",
     "rub-does": "抚摸猫咪。经常摸，爱心会变多。",
+    "photo-does": "只拍猫和家具，不拍气泡。照片保存到“图片”文件夹，同时复制到剪贴板。",
+    "photo-does-windows": "只拍猫和家具，不拍气泡。照片保存到“图片”文件夹，同时复制到剪贴板。",
     "missing": "猫咪没出现或反应慢时",
     "missing-tool": "在设置里开启对应的工具。",
     "missing-hour": "会话安静一小时后，猫咪会离开。再跟会话说句话，它就回来了。",
