@@ -18,7 +18,8 @@
     "now": "방금",
     "ago": "{n}분 전",
     "since": "{n}분째",
-    "lost": "창을 못 찾았어요"
+    "lost": "창을 못 찾았어요",
+    "bare": "창 없이 도는 세션이에요"
   },
   "menu": {
     "pet": "쓰다듬기",
@@ -123,7 +124,7 @@
     "missing-tool": "설정에서 그 도구를 켭니다.",
     "missing-hour": "한 시간 넘게 조용하면 나갑니다. 세션에 말을 걸면 돌아옵니다.",
     "missing-six": "한 번에 여섯 마리까지 나옵니다. 내 답이 필요한 세션이 먼저입니다.",
-    "missing-permit": "Codex, OpenCode, Gemini CLI는 허락을 기다려도 기록에 안 남아 10분 뒤에 노랗게 바뀝니다.",
+    "missing-permit": "OpenCode와 Gemini CLI는 허락을 기다려도 기록에 안 남아 10분 뒤에 노랗게 바뀝니다. Codex는 길면 35초쯤 걸립니다.",
     "reads": "이 앱이 읽는 것",
     "reads-what": "이 컴퓨터에 남은 세션 기록만 읽고, 어디에도 보내지 않습니다. 새 버전 알림을 켜면 GitHub에 최신 버전이 몇인지만 물어봅니다.",
     "settings": "설정 열기",

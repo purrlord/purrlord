@@ -6,6 +6,15 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 - A click on a Codex cat whose session has no window of its own opens that session in the Codex desktop app, if the app is open
 - A click on an OpenCode cat finds the terminal of the newer versions too, whose program has another name
+- On a Mac, a click on a Codex cat finds the terminal even if Codex keeps the session in a server in the background
+- A Codex session that asks you something is yellow at once. Newer versions of Codex write such a question down in another way, and the cat looked as if it were working
+- A Codex session that waits for a permission is yellow after 15 to 35 seconds, where it took ten minutes
+- The cats of Codex sessions say again which command is running and which file is being changed
+- The cat of a new Codex session is there with your first message. It could take half a minute
+- On a Mac, a click on a session in tmux brings the terminal to the front as well, and not only the pane inside it. This goes for Claude Code too
+- On a Mac, a click also finds a session in a tmux with a socket of its own (`tmux -L`, `tmux -S`)
+- On a Mac, a click no longer brings up a finished Terminal window in place of the one the session is in
+- On a Mac, a cat whose session runs without a window says so when you click it. It used to say that the window was not found, as if something had gone wrong
 
 ## 1.0.2 (2026-12-26)
 

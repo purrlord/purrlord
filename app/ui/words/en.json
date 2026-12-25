@@ -18,7 +18,8 @@
     "now": "just now",
     "ago": "{n}m ago",
     "since": "{n}m",
-    "lost": "No window found"
+    "lost": "No window found",
+    "bare": "Runs without a window"
   },
   "menu": {
     "pet": "Pet",
@@ -123,7 +124,7 @@
     "missing-tool": "Turn its tool on in Settings.",
     "missing-hour": "Cats leave after a quiet hour. Talk to the session and its cat comes back.",
     "missing-six": "Six cats at most. Sessions that need your answer come first.",
-    "missing-permit": "Codex, OpenCode and Gemini CLI don’t record permission prompts, so those cats turn yellow after 10 minutes.",
+    "missing-permit": "OpenCode and Gemini CLI don’t record permission prompts, so those cats turn yellow after 10 minutes. With Codex it takes up to 35 seconds.",
     "reads": "What this app reads",
     "reads-what": "Only the session records on this computer, and it sends them nowhere. If you turn on news of new versions, it asks GitHub for the latest version number.",
     "settings": "Open Settings",

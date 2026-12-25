@@ -178,11 +178,11 @@
       const one = plays.find((each) => each.id === id);
       if (state(one) !== 'wait') { // there is no window to open here, and its bubble says so. The cat is petted instead
         fuss(cats.get(id), performance.now());
-        return false;
+        return 'lost';
       }
       goesOn(one);
       acts();
-      return true;
+      return '';
     },
     grab({ on }) {
       wants = on;

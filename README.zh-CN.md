@@ -41,13 +41,13 @@ Purrlord 读取的是这些工具本来就会存在磁盘上的记录，所以�
 | | 工作中、提问、完成 | 等待授权 | 你是否看过汇报 |
 |---|---|---|---|
 | Claude Code | 立即 | 立即 | 仅限 Claude 桌面应用 |
-| Codex | 立即 | 没有记录 | 没有记录 |
+| Codex | 立即 | 15 到 35 秒后 | 没有记录 |
 | OpenCode | 立即 | 没有记录 | 大约从 2.3 版开始 |
 | Gemini CLI | 立即 | 没有记录 | 没有记录 |
 
 如果工具不记录授权提示，一次调用超过十分钟没有结果，气泡就会变黄，显示“可能待授权”。如果无从得知你是否看过汇报，猫咪等十分钟后就不再等了。
 
-目前实际使用过的只有 Claude Code。对另外三个工具的支持是根据公开的源代码和旧记录编写的，只用虚构的记录测试过，所以状态很可能会出错，[欢迎反馈](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml)。Codex 的会话从 2026 年 8 月的版本起才会显示。不支持 Cursor，是因为它的记录里既没有时间，也不标明一轮对话何时结束。这些记录格式都没有公开文档，所以某个工具更新后，Purrlord 对它的判断可能会失效，直到有人在本项目里修复。
+一直在实际使用的是 Claude Code。Codex 用 0.180 版在 Mac 的终端里跑过真实会话，确认了工作中、提问、等待授权、完成、中断和关闭这几种状态。在 Codex 应用里运行的任务和编辑器扩展还没有确认过。对 OpenCode 和 Gemini CLI 的支持是根据公开的源代码和旧记录编写的，只用虚构的记录测试过，所以状态很可能会出错，[欢迎反馈](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml)。Codex 的会话从 2026 年 8 月的版本起才会显示。不支持 Cursor，是因为它的记录里既没有时间，也不标明一轮对话何时结束。这些记录格式都没有公开文档，所以某个工具更新后，Purrlord 对它的判断可能会失效，直到有人在本项目里修复。
 
 如果你用 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`GEMINI_CLI_HOME` 或 `XDG_DATA_HOME` 把记录放到了别处，应用也要有同样的变量才能找到。在 shell 里设置的变量，传不到从访达启动的应用；用 `launchctl setenv CODEX_HOME /where/it/is` 可以传到，在下次重启 Mac 之前有效。
 
@@ -106,7 +106,7 @@ Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 
 
 - 还不支持 Linux。
 - Windows 版刚刚做好。应用可以在 Windows 11 上构建，测试也能通过，但还没有人连续用过一天。在 WSL 里运行的会话不会有猫，因为 WSL 把它们的记录存在自己的文件系统里。在 Windows Terminal 里，只有标题不重复的标签页才能直接切换过去。
-- 点击跳转只在 Claude 桌面应用上实际使用过。Codex、OpenCode、Gemini CLI，以及“终端”、iTerm 和 tmux 的标签页，只用虚构的进程列表测试过。
+- 点击跳转一直在 Claude 桌面应用上使用，也在 Mac 上用 Codex 试过，包括它的桌面应用、“终端”的窗口和 tmux。OpenCode、Gemini CLI 和 iTerm 只用虚构的进程列表测试过。没有窗口的会话，例如没有在任何终端里显示的 tmux，点击时会直接说明。在 Windows 上，点击可能找不到终端里 Codex 的窗口，因为 Codex 有时会把这类会话交给后台的服务器。
 - 猫咪只出现在主显示器上。
 
 ## 参与贡献

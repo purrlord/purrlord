@@ -221,16 +221,17 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
     shared.playing.store(on, Ordering::Relaxed);
 }
 
-/// The page says a cat was clicked: the window its session runs in comes to the front. Returns whether it did. Who
-/// was in front before the click no longer matters then, so the keyboard is not given back to them; whoever is in
-/// front a moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found
-/// they get the keyboard back.
+/// The page says a cat was clicked: the window its session runs in comes to the front. Returns nothing then, and else
+/// the word for what the cat says: that the window was not found, or that the session runs without one. Who was in
+/// front before the click no longer matters then, so the keyboard is not given back to them; whoever is in front a
+/// moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found they
+/// get the keyboard back.
 #[tauri::command]
-async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<bool, ()> {
+async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
     let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(&id)).map(|cat| (cat.pid, cat.host.clone()));
     let Some((pid, host)) = found else {
         keyboard(&window, Keyboard::GiveBack);
-        return Ok(false);
+        return Ok("lost");
     };
     keyboard(&window, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
@@ -247,7 +248,11 @@ async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -
             keyboard(&window, Keyboard::Note);
         }
     });
-    Ok(done.is_ok())
+    Ok(match done {
+        Ok(_) => "",
+        Err(why) if go::unseen(&why) => "bare",
+        Err(_) => "lost",
+    })
 }
 
 #[tauri::command]

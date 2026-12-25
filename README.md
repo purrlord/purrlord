@@ -41,13 +41,13 @@ Purrlord reads the records these tools keep on your disk anyway, so it can only 
 | | Working, asking, done | Waiting for a permission | Whether you have read the report |
 |---|---|---|---|
 | Claude Code | at once | at once | in the Claude desktop app |
-| Codex | at once | not recorded | not recorded |
+| Codex | at once | after 15 to 35 seconds | not recorded |
 | OpenCode | at once | not recorded | from about version 2.3 |
 | Gemini CLI | at once | not recorded | not recorded |
 
 Where a permission prompt is not recorded, a call that has had no answer for ten minutes turns the bubble yellow with "Stuck?". Where nothing says whether you read a report, the cat stops waiting after ten minutes.
 
-Claude Code is what the app has been used with. The other three were written from their public source and from old records, and tested with made-up ones, so a wrong state there is likely and [worth a report](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex sessions show up from the versions of August 2026 on. Cursor is missing because its records have no times and no end of a turn. None of these formats is documented, so an update of a tool can break what the app knows about it until somebody mends it here.
+Claude Code is what the app has been used with. Codex 0.180 was checked on a Mac with real sessions in a terminal: working, asking, waiting for a permission, done, stopped and closed. Turns inside the Codex app and in its editor extension were not. OpenCode and Gemini CLI were written from their public source and from old records, and tested with made-up ones, so a wrong state there is likely and [worth a report](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex sessions show up from the versions of August 2026 on. Cursor is missing because its records have no times and no end of a turn. None of these formats is documented, so an update of a tool can break what the app knows about it until somebody mends it here.
 
 Tools that keep their records elsewhere because of `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or `XDG_DATA_HOME` are found if the app has that variable too. What a shell sets does not reach an app that the Finder starts; `launchctl setenv CODEX_HOME /where/it/is` does, until the next restart of the Mac.
 
@@ -106,7 +106,7 @@ With six cats, the wheel and the tree on screen, the app and its web view togeth
 
 - Linux.
 - Windows is new. The app builds on Windows 11 and its tests pass there, and nobody has used it for a day yet. Sessions that run inside WSL get no cat: WSL keeps their records in a file system of its own. A click brings the right tab of Windows Terminal to the front only if no other tab has the same title.
-- What a click does has been used with the Claude desktop app. For Codex, OpenCode and Gemini CLI, and for tabs in Terminal, iTerm and tmux, it is covered by tests on made-up process lists only.
+- What a click does has been used with the Claude desktop app, and tried on a Mac with Codex: in its desktop app, in windows of Terminal and in tmux. For OpenCode and Gemini CLI, and for iTerm, it is covered by tests on made-up process lists only. A session that runs without a window, as in a tmux that no terminal shows, says so. On Windows a click may find no window for Codex in a terminal, because Codex can keep such sessions in a server in the background.
 - The strip lies on the main screen only.
 
 ## Taking part

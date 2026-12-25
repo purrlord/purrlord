@@ -19,7 +19,7 @@
     cats: sessions,
     go() {
       tried('click');
-      return true; // there is no window to open
+      return ''; // there is no window to open, and that is nothing to say here
     },
     grab: ({ carrying }) => carrying && tried('drag'),
     note: ({ text }) => JSON.parse(text).ask && JSON.parse(text).on && tried('right'),
