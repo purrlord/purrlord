@@ -51,4 +51,4 @@ body:
     id: version
     attributes:
       label: Version of Purrlord
-      placeholder: 1.0.1
+      placeholder: 1.0.2
