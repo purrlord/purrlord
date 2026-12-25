@@ -1861,7 +1861,7 @@ function enlist(r, now) {
   const near = [...cats.values()].sort((a, b) => mates.has(b) - mates.has(a) || Math.abs(a.x - r.bx) - Math.abs(b.x - r.bx)); // its kin first, and then the nearest
   for (const cat of near) {
     if (pack.size >= most) return;
-    if (cat.sport || !cat.state || cat.state === 'gone' || cat.held || cat.hung || cat.arc || cat.busy || cat.body.classList.contains('out')) continue; // one that jumps joins in when it has landed
+    if (cat.sport || !cat.state || cat.state === 'gone' || cat.held || cat.hung || cat.arc || cat.busy || pressed?.cat === cat || cat.body.classList.contains('out')) continue; // one that jumps joins in when it has landed
     const x = cat.where(now);
     if (Math.abs(x - r.bx) > (young(cat.coat) && cat.up ? strides(cat.coat) : reach) || x !== within(x)) continue; // for one far off a kitten does not come down
     r.did.join++;
@@ -2308,6 +2308,7 @@ class Cat {
     this.put(this.x);
     this.taken = this.x;
     this.step = null;
+    this.queued = null; // what it was waiting for a picture for: that would come while it is in hand
     this.held = true;
     this.wake = Infinity;
     if (this.busy) this.shade.style.transform = ''; // taken up while it is petted or played with: that is over
@@ -2416,6 +2417,7 @@ class Cat {
   part(beside) {
     const { move, edge: way } = !calm && MOVES[beside.film.move] ? beside.film : beside;
     const stair = way.map(([x, y]) => `${x}px ${y}px`).join(', ');
+    this.prop?.remove(); // it was called away before, and had just sat down again
     const [top, edge] = [`${way[0][1]}px`, `${way.at(-1)[0]}px`];
     this.prop = document.createElement('div');
     this.prop.className = 'cat';
@@ -2668,6 +2670,7 @@ class Cat {
   /* Else it goes after the toy with the others, worked out every frame. It looks at the toy for `wait` s first. */
   join(now, wait) {
     this.rouse(now);
+    this.queued = null;
     this.wake = Infinity;
     this.sport = body(this, wait);
     if (this.up) { // it was on a piece of furniture, and jumps down to it
@@ -2714,6 +2717,7 @@ class Cat {
   }
 
   next(now) {
+    if (this.held || this.hung) return; // in hand or in the air it does nothing by itself: it goes on when it is down
     if (!this.queued) {
       if (this.step && this.step.to != null) this.x = this.step.to;
       if (this.step?.treads) this.put(this.x);
@@ -2801,6 +2805,7 @@ class Cat {
   }
 
   tick(now) {
+    if (this.held) return void (this.wake = Infinity); // it is in hand until it is let go
     if (this.hung) return this.land(now); // its fall was not drawn to the end
     if (this.arc) return arrive(this, now, this.arc.place, this.arc.to, this.arc.high); // nor was its jump
     if (this.queued || now - this.t0 >= this.dur - 2) this.next(now);
@@ -2964,10 +2969,22 @@ function warm(name) {
   );
 }
 
-/* The one timer: it sleeps until the first cat that needs a new frame or a new step. */
+/* The one timer: it sleeps until the first cat that needs a new frame or a new step. If something goes wrong with one of
+   them, all go on a moment later. */
 function pump() {
   timer = 0;
   if (paused) return;
+  try {
+    everybody();
+  } catch (error) {
+    clearTimeout(timer);
+    timer = setTimeout(pump, OOPS);
+    throw error;
+  }
+}
+const OOPS = 1000; // ms
+
+function everybody() {
   const now = performance.now();
   let soon = frolic(now);
   filming = [...cats.values()].some((cat) => cat.pic.film);
@@ -2977,6 +2994,11 @@ function pump() {
     soon = Math.min(soon, cat.wake, cat.news || Infinity);
   }
   if (mugs.size) soon = Math.min(soon, minds(now));
+  if (calm && rod?.kind === 'ball' && !rod.inhand) { // the cat that was asked puts it away when its time is over, unless it was called away
+    const until = rod.thrown + PLAYED + 1000;
+    if (now > until) quit('done', now);
+    else soon = Math.min(soon, until + 1);
+  }
   if (vacant && things.size) {
     heed(now);
     for (const cat of cats.values()) soon = Math.min(soon, cat.wake);
@@ -2998,6 +3020,15 @@ function fly() {
 
 function flight() {
   flying = 0;
+  try {
+    airborne();
+  } catch (error) {
+    setTimeout(fly, OOPS);
+    throw error;
+  }
+}
+
+function airborne() {
   const now = performance.now();
   let more = false;
   let down = false;
@@ -3011,7 +3042,7 @@ function flight() {
     if (cat.sway(now)) more = true;
     else if (!cat.hung) down = true;
   }
-  if ((pack.size || spraying()) && romp(now)) more = true;
+  if ((pack.size || spraying() || (rod && !calm)) && romp(now)) more = true; // a toy moves, and its time runs, with nobody after it too
   if (down) {
     poke();
     point(last); // the pointer may be on the cat that just landed
@@ -3280,6 +3311,7 @@ function choose(kind, now) {
   if (spraying()) quit(again_ ? 'again' : 'other', now); // chosen once more it is put away
   if (here && TOYS.includes(kind) && !again_) bait(cat, now, kind); // before the menu goes: the strip goes on taking clicks without a gap
   shut(kind);
+  if (here && calm && rod?.cat === cat && kind !== 'go' && !TOYS.includes(kind)) quit('other', now); // with less movement it was the only one who looked at the ball
   if (here && kind === 'pet') {
     if (cat.sport) retire(cat, now);
     cat.treat(kind, now);
@@ -3496,7 +3528,7 @@ function quit(why, now) {
       if (!flying) going.t = now;
       fly();
     }
-  } else if (kind !== 'spray') {
+  } else if (kind !== 'spray' && cat.busy === 'play') { // or it was taken out of the game long ago
     cat.x = cat.where(now);
     cat.put(cat.x);
     cat.step = null;
@@ -3563,6 +3595,7 @@ function lift() {
   if (cats.get(cat.id) !== cat || cat.state === 'gone' || cat.hung || paused) return; // it went meanwhile
   const thing = cat.on?.thing;
   if (thing?.glass && !cat.pours && over(y) < thing.h / 2) return hold(thing, x); // it is the bowl that is taken hold of down there, and the cat comes along in it
+  if (cat.sport) retire(cat, performance.now()); // a game got hold of it meanwhile
   carried = cat;
   cat.pick(performance.now(), x, over(y));
   stage.classList.add('carry');
@@ -3604,11 +3637,21 @@ function drop(event) {
     return poke();
   }
   if (!carried) return;
-  carried.drop(performance.now());
-  carried = null;
-  stage.classList.remove('carry');
-  invoke('grab', { on: true, carrying: false }); // the pointer is still on it; when it leaves, point() lets go
-  poke();
+  try {
+    carried.drop(performance.now());
+  } finally { // whatever happens to it, the hand is empty: or nobody could be picked up any more
+    carried = null;
+    stage.classList.remove('carry');
+    invoke('grab', { on: true, carrying: false }); // the pointer is still on it; when it leaves, point() lets go
+    poke();
+  }
+}
+
+/* The strip is taken away under the hand, and will not hear the button come up: what was in it is let go of. */
+function empties() {
+  if (pressed) clearTimeout(pressed.timer);
+  pressed = null;
+  drop();
 }
 
 stage.addEventListener('pointerdown', pick);
@@ -3681,6 +3724,7 @@ stage.addEventListener('contextmenu', (event) => {
     if (paused && menu) shut('hidden');
     if (paused && rod) quit('hidden', performance.now());
     if (paused) sweep('hidden');
+    if (paused) empties();
     if (paused) for (const cat of [...pack]) retire(cat, performance.now()); // on the way back from a game: there at once
     poke();
     fly();
@@ -3702,6 +3746,7 @@ stage.addEventListener('contextmenu', (event) => {
   await listen('tags', (event) => voice(event.payload));
   await listen('words', (event) => speaks(event.payload));
   await listen('point', (event) => point(event.payload));
+  await listen('lost', empties);
   await listen('calm', (event) => hush((chosen = event.payload)));
   await listen('thing', (event) => furnish(event.payload));
   await listen('spread', (event) => shifts(event.payload, performance.now()));

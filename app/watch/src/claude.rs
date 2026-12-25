@@ -10,12 +10,17 @@ use crate::system::alive;
 use crate::*;
 use serde::Deserialize;
 use serde_json::Value;
+use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::time::Duration;
 
 /// Where Claude Code keeps its records.
 pub fn folder() -> PathBuf {
     told("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home().join(".claude"))
 }
+
+/// So much later than another copy a transcript was written to if it is the one that the session goes on in.
+const LATER: Duration = Duration::from_secs(10);
 
 /// Looking for the message that opened a long turn goes back at most this many pieces of this size.
 const FAR: u32 = 32;
@@ -206,7 +211,7 @@ pub struct Claude {
     /// may move them.
     desktop: Box<dyn Fn() -> Vec<PathBuf> + Send>,
     entries: HashMap<String, Entry>,           // session file name -> what it last said
-    transcripts: HashMap<String, Option<PathBuf>>, // session id -> its transcript, once looked for
+    transcripts: HashMap<(String, String), Option<PathBuf>>, // session id and working folder -> its transcript, once looked for
     tails: HashMap<PathBuf, (u64, SystemTime, bool, Tail)>, // transcript -> its size and time when last read, and whether the opener was looked for
     hosts: HashMap<String, Option<PathBuf>>,   // the app's name for a session -> the app's file, once looked for
     metas: HashMap<PathBuf, (u64, SystemTime, Meta)>, // the app's file -> its size and time when last read
@@ -234,7 +239,7 @@ impl Claude {
     /// first message is before the end that was read is followed back to it.
     fn tail(&mut self, entry: &Entry, deep: bool) -> (Option<Tail>, u64) {
         let root = &self.root;
-        let found = self.transcripts.entry(entry.session.clone()).or_insert_with(|| find_transcript(root, &entry.session, &entry.cwd));
+        let found = self.transcripts.entry((entry.session.clone(), entry.cwd.clone())).or_insert_with(|| find_transcript(root, &entry.session, &entry.cwd));
         let Some(path) = found.clone() else { return (None, 0) };
         let Ok(meta) = fs::metadata(&path) else { return (None, 0) };
         let written = meta.modified().unwrap_or(UNIX_EPOCH);
@@ -288,7 +293,7 @@ impl Source for Claude {
     fn look(&mut self, now: u64) -> Look {
         self.scans = self.scans.wrapping_add(1);
         if self.scans.is_multiple_of(RETRY) {
-            self.transcripts.retain(|_, found| found.is_some());
+            self.transcripts.clear(); // one that moved to another folder goes on in another file
             self.hosts.retain(|_, found| found.is_some());
         }
         let mut live = Vec::new();
@@ -317,6 +322,7 @@ impl Source for Claude {
             }
         }
         self.entries.retain(|name, _| present.contains(name));
+        one_each(&mut live);
 
         let metas: Vec<Option<Meta>> = live.iter().map(|entry| self.meta(entry)).collect();
         // The session you opened last is the one on screen in the app.
@@ -390,6 +396,20 @@ impl Source for Claude {
     }
 }
 
+/// A session that is open in two terminals is one cat all the same. It does what is done in the one that waits for you, or
+/// else in the one that works, or else in the one that was used last.
+fn one_each(live: &mut Vec<Entry>) {
+    let mut born: HashMap<String, u64> = HashMap::new();
+    for entry in live.iter() {
+        let first = born.entry(entry.session.clone()).or_insert(entry.born);
+        *first = entry.born.min(*first);
+    }
+    let rank = |entry: &Entry| ["waiting", "busy"].iter().position(|status| entry.status == *status).unwrap_or(2);
+    live.sort_by_key(|entry| (rank(entry), Reverse(entry.updated)));
+    // It keeps its seat whichever of them that is.
+    live.retain_mut(|entry| born.remove(&entry.session).inspect(|first| entry.born = *first).is_some());
+}
+
 /// The first of the sessions that led to this one: the one that started it, the one that started that, and so on for
 /// as long as they are running.
 fn eldest<'a>(host: &'a str, parents: &HashMap<&'a str, &'a str>) -> &'a str {
@@ -404,7 +424,8 @@ fn eldest<'a>(host: &'a str, parents: &HashMap<&'a str, &'a str>) -> &'a str {
 }
 
 /// Claude Code names a project folder after the working folder, with every character that is not a letter or a
-/// digit turned into a dash. A session that changed folders is looked for in every project folder.
+/// digit turned into a dash. A session that changed folders may have gone on in the file of another one, or have left a
+/// copy behind: of two files, one that was written to a good while after the other is the one it goes on in.
 fn find_transcript(root: &Path, session: &str, cwd: &str) -> Option<PathBuf> {
     if session.contains(['/', '\\']) {
         return None; // the name of a file, and never the way to one somewhere else
@@ -412,11 +433,14 @@ fn find_transcript(root: &Path, session: &str, cwd: &str) -> Option<PathBuf> {
     let projects = root.join("projects");
     let file = format!("{session}.jsonl");
     let folder: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let written = |path: &Path| fs::metadata(path).ok().filter(|info| info.is_file()).map(|info| info.modified().unwrap_or(UNIX_EPOCH));
     let guess = projects.join(folder).join(&file);
-    if guess.is_file() {
-        return Some(guess);
+    let last = fs::read_dir(&projects).ok()?.flatten().map(|dir| dir.path().join(&file)).filter_map(|path| Some((written(&path)?, path))).max();
+    match (written(&guess), last) {
+        (Some(time), Some((later, path))) if later > time + LATER => Some(path),
+        (Some(_), _) => Some(guess),
+        (None, last) => last.map(|(_, path)| path),
     }
-    fs::read_dir(&projects).ok()?.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file())
 }
 
 /// Where the desktop app keeps a file for each session it runs.
@@ -651,6 +675,44 @@ mod tests {
         folder.session("busy", "idle", 0, 1, "");
         let done = &watcher.scan().cats[0];
         assert_eq!((done.state, done.doing, done.detail.as_str()), (State::Wait, "ask", "고쳤습니다. 배포할까요?"));
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_session_that_moved_goes_on_in_another_file() {
+        let folder = Folder::new("moved");
+        let file = |project: &str| folder.root.join(format!("projects/{project}/s.jsonl"));
+        folder.session("s", "busy", 0, 1, "");
+        folder.transcript("s", &[call("a", "Bash")]);
+        fs::File::options().append(true).open(file("-tmp-my-proj")).unwrap().set_modified(SystemTime::now() - Duration::from_secs(1200)).unwrap();
+        let mut watcher = Watcher::at(folder.root.clone());
+        assert_eq!(shown(&watcher.scan()), ["claude:s Wait stuck [my.proj] [Run the tests] 20"]);
+        // It is at work in a copy that Claude Code keeps for the folder it is in now.
+        fs::create_dir_all(file("-tmp-other").parent().unwrap()).unwrap();
+        fs::write(file("-tmp-other"), [call("a", "Bash"), answer("a"), call("b", "Edit")].join("\n")).unwrap();
+        let after = (0..RETRY).map(|_| shown(&watcher.scan())).last().unwrap();
+        assert_eq!(after, ["claude:s Work code [my.proj] [main.rs] 0"]);
+        // If its own file says so, it is found there at once.
+        fs::File::options().append(true).open(file("-tmp-other")).unwrap().set_modified(SystemTime::now() - Duration::from_secs(1200)).unwrap();
+        fs::write(file("-tmp-my-proj"), [call("a", "Bash"), answer("a"), call("b", "Read")].join("\n")).unwrap();
+        let entry = fs::read_to_string(folder.root.join("sessions/s.json")).unwrap().replace("/tmp/my.proj", "/tmp/else");
+        fs::write(folder.root.join("sessions/s.json"), entry).unwrap();
+        assert_eq!(shown(&watcher.scan()), ["claude:s Work read [else] [main.rs] 0"]);
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_session_in_two_terminals_is_one_cat() {
+        let folder = Folder::new("twice");
+        folder.session("other", "busy", 0, 2, "");
+        for (status, mins, seen) in [("idle", 3, "Work think"), ("waiting", 3, "Wait ask")] {
+            folder.session("s", status, mins, 3, "");
+            fs::rename(folder.root.join("sessions/s.json"), folder.root.join("sessions/first.json")).unwrap();
+            folder.session("s", "busy", 0, 1, "");
+            let scan = Watcher::at(folder.root.clone()).scan();
+            let cats: Vec<String> = shown(&scan).iter().map(|cat| cat.split(' ').take(3).collect::<Vec<_>>().join(" ")).collect();
+            assert_eq!(cats, [format!("claude:s {seen}"), "claude:other Work think".to_string()], "and it has the seat of the one that was opened first");
+        }
         fs::remove_dir_all(&folder.root).unwrap();
     }
 

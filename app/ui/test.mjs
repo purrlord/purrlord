@@ -6462,6 +6462,92 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.point({ payload: null });
 }
 
+{ // A cat is taken up, or goes after a toy, while the picture of what it was to do next is still being read. That comes
+  // then, and changes nothing: what is in hand stays in hand until it is let go, and somebody can be picked up after it.
+  const run = (code) => vm.runInContext(code, context);
+  const luck = run('seed');
+  assert.equal(run('calm'), false);
+  const slow = (cat) => {
+    for (const name of Object.keys(MOVES)) {
+      if (!name.startsWith(`${cat.coat}-`) || name === cat.move || /-(hang|fall|flip)/.test(name)) continue;
+      unread_(name);
+      unread.add(`sprites/${name}.webp`);
+    }
+  };
+  const arrive = () => {
+    unread.clear();
+    for (const go of awaited.values()) go();
+    awaited.clear();
+  };
+  const taken = (cat) => stage.heard.pointerdown(press(cat.where(now), floor - 8 - cat.up - 20));
+  const letGo = (cat, what) => {
+    stage.heard.pointermove({ ...hand(cat.where(now) + 60, 70), buttons: 1 });
+    advance(300, check);
+    stage.heard.pointerup({ type: 'pointerup' });
+    assert.equal(run('carried'), null, `${what}: the hand is empty`);
+    advance(3_000, check);
+    assert.ok(!cat.held && !cat.hung && !cat.grasp, `${what}: it is down`);
+  };
+  awaited.clear();
+  send('work', 'work', 'work', 'work');
+  advance(20_000, check);
+  let late = 0;
+  for (const [i, cat] of [...cats.values()].entries()) {
+    slow(cat);
+    for (let n = 0; n < 40 && !cat.queued; n++) { // until it is to do something it was not shown in yet
+      send(...['work', 'work', 'work', 'work'].map((state, nth) => (nth === i ? ['wait', 'rest'][(n >> 2) % 2] : state)));
+      advance(100, check);
+    }
+    if (cat.queued) late++;
+    taken(cat);
+    assert.equal(run('carried'), cat);
+    advance(200, check);
+    arrive();
+    advance(200, check);
+    assert.ok(cat.hung && cat.held && cat.grasp && cat.move.includes('-hang'), `${cat.coat}: it still hangs there: ${cat.move}`);
+    letGo(cat, cat.coat);
+    taken(cat); // and again: it, or the one that sits in front of it now
+    assert.ok(run('carried'), `${cat.coat}: somebody can be picked up again`);
+    letGo(run('carried'), cat.coat);
+    send('work', 'work', 'work', 'work');
+    advance(20_000, check);
+  }
+  assert.equal(late, 4, 'all of them were waiting for a picture');
+
+  // Something goes wrong with it in hand: the hand is empty all the same.
+  taken([...cats.values()][0]);
+  const odd = run('carried');
+  const next = [...cats.values()].find((cat) => cat !== odd);
+  const { drop } = odd;
+  odd.drop = () => { throw new Error('made up'); };
+  assert.throws(() => stage.heard.pointerup({ type: 'pointerup' }), /made up/);
+  assert.equal(run('carried'), null);
+  odd.drop = drop;
+  odd.drop(now);
+  advance(3_000, check);
+  taken(next);
+  assert.ok(run('carried'), 'and the next one can be picked up');
+  letGo(run('carried'), 'the next one');
+
+  // After a toy: it does not get up to walk to its seat, or to work, in the middle of the game.
+  const plays = [...cats.values()].find((cat) => !cat.on && !cat.arc);
+  slow(plays);
+  for (let n = 0; n < 40 && !plays.queued; n++) {
+    send(...[...cats.values()].map((cat) => (cat === plays ? ['wait', 'rest'][(n >> 2) % 2] : 'work')));
+    advance(100, check);
+  }
+  assert.ok(plays.queued, 'it waits for a picture');
+  plays.join(now, 0.1);
+  assert.equal(plays.queued, null);
+  arrive();
+  assert.equal(plays.wake, Infinity, 'and that is not what it gets up for');
+  run('retire')(plays, now);
+  send();
+  advance(120_000);
+  assert.equal(cats.size, 0);
+  run(`seed = ${luck}`);
+}
+
 { // The page as it is in the app, with every film there is, the wheel and the tower. Whatever the cats do and whatever is
   // done to them, what was filmed is never shown as it was drawn before; and nobody goes anywhere in the air.
   timers.clear();
@@ -6592,6 +6678,228 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   world.cat = [...all.values()].find((c) => c.on && !c.on.thing.ring && !c.on.thing.glass && !c.arc);
   vm.runInContext('berth(cat, spots(cat, [180, 26]).at(-1), 0)', world);
   assert.ok(world.cat.berth.box.high === world.cat.up + 1 && world.cat.berth.box.low === world.cat.up - 25 && world.cat.tag.classList.contains('under') && world.cat.tag.style.translate.endsWith(' 25px'), 'the last there is to choose from is right under the cat');
+  timers.clear();
+}
+
+{ // What the hand, the toys and the furniture did to each other when they came at the same time. Each of these happened.
+  timers.clear();
+  for (const each of Object.keys(heard)) delete heard[each];
+  Object.assign(kept, { seats: '{}', coats: '{}', things: JSON.stringify({ wheel: { up: true }, tower: { up: false }, bowl: { up: false }, basin: { up: false } }) });
+  [stage.children, tagWide, system.matches] = [[], 120, false];
+  const real = { ...window };
+  const world = vm.createContext(page(real));
+  world.chance = vm.runInContext('Math.random', context);
+  vm.runInContext('Math.random = chance', world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+  const run = (code, more = {}) => vm.runInContext(code, Object.assign(world, { now_: now }, more));
+  const all = run('cats');
+  const crew = ['wait', 'work', 'work', 'rest'].map((state, i) => ({ ...session(state, i), id: `h${i}` }));
+  const tell = () => heard.cats({ payload: crew.map((each) => ({ ...each })) });
+  const over = (cat) => press(cat.where(now), floor - 8 - cat.up - 20);
+  const down = (cat) => { heard.point({ payload: { x: over(cat).clientX, y: over(cat).clientY } }); stage.heard.pointerdown(over(cat)); };
+  const raise = () => stage.heard.pointermove({ ...press(700, floor - 200), buttons: 1 });
+  const up = () => { stage.heard.pointerup({ type: 'pointerup' }); heard.point({ payload: null }); };
+  const clear = (what) => {
+    assert.ok(run('!carried && !hauled && !pressed') && !stage.classList.contains('carry'), `${what}: the hand is empty`);
+    advance(8_000);
+    for (const cat of all.values()) assert.ok(!cat.held && !cat.hung && !cat.grasp && !cat.sport && cat.busy !== 'play' && cat.busy !== 'home', `${what}: ${cat.coat} is at its own again, and not ${cat.busy}`);
+  };
+  tell();
+  advance(20_000);
+
+  // The ball is gone while one that was after it is in hand.
+  const first = [...all.values()][0];
+  run("bait(cat, now_, 'ball')", { cat: first });
+  heard.point({ payload: { x: 700, y: 200 } });
+  for (let i = 0; i < 100 && !first.sport; i++) advance(50);
+  assert.ok(first.sport, 'it is after the ball');
+  for (let i = 0; i < 200 && run('carried') !== first; i++) { // on the ground, and nobody before it
+    up();
+    advance(100);
+    if (first.sport && !run('rod')) break;
+    down(first);
+    raise();
+    if (run('carried') && run('carried') !== first) up();
+  }
+  assert.equal(run('carried'), first);
+  for (let i = 0; i < 2_000 && run('rod'); i++) advance(100);
+  assert.ok(!run('rod') && first.held && first.hung, 'the ball is gone, and it is still in hand');
+  up();
+  clear('the ball');
+
+  // The game does not take one back in that the button is down on; and if it has it, the hand is stronger.
+  for (const late of [false, true]) {
+    run("bait(cat, now_, 'ball')", { cat: first });
+    heard.point({ payload: { x: 700, y: 200 } });
+    advance(300);
+    for (const cat of all.values()) if (cat.sport) run('retire(cat, now_)', { cat });
+    for (let i = 0; i < 400 && ![...all.values()].some((cat) => cat.sport); i++) advance(20); // until they are back in it
+    const one = [...all.values()].find((cat) => cat.sport);
+    assert.ok(run('rod') && one, 'the ball is out, and one goes after it');
+    run('retire(cat, now_)', { cat: one });
+    down(one);
+    const who = run('pressed.cat');
+    if (who.sport) run('retire(cat, now_)', { cat: who });
+    run('rod.bx = cat.where(now_); enlist(rod, now_)', { cat: who });
+    assert.ok(!who.sport, 'not while the button is down on it');
+    if (late) who.join(now, 0);
+    advance(250);
+    assert.ok(run('carried') === who && who.held && !who.sport, 'then it is in hand, and in no game');
+    advance(2_000);
+    assert.ok(who.held && !who.sport && who.busy !== 'play', 'and stays there');
+    up();
+    run("if (rod) quit('escape', now_)");
+    clear('the press');
+  }
+
+  // The strip is taken away under the hand, or the app says that the button came up long ago.
+  for (const [what, tells] of [['hidden', () => { heard.curtain({ payload: false }); advance(500); heard.curtain({ payload: true }); }], ['lost', () => heard.lost({ payload: null })]]) {
+    const cat = [...all.values()].find((each) => !each.arc && !each.hung && !each.busy);
+    down(cat);
+    raise();
+    assert.ok(run('carried'), what);
+    advance(500);
+    tells();
+    clear(what);
+    const wheel = run("things.get('wheel')");
+    run('hold(thing, thing.x)', { thing: wheel });
+    assert.ok(run('hauled'), what);
+    tells();
+    clear(`the wheel, ${what}`);
+  }
+
+  // Two are to be in the wheel, and it has room for one: the other one does something else, and does not think about it for ever.
+  const [runs, wants] = [...all.values()].filter((cat) => cat.state === 'work');
+  Object.assign(crew.find(({ id }) => id === runs.id), { doing: 'run' });
+  Object.assign(crew.find(({ id }) => id === wants.id), { doing: 'think' });
+  tell();
+  const wheel = run("things.get('wheel')");
+  for (let i = 0; i < 200 && wheel.places[0].cat !== runs; i++) advance(200);
+  assert.equal(wheel.places[0].cat, runs);
+  wants.whirls = now + 30_000;
+  assert.notEqual(run('calls(cat, now_)', { cat: wants }), 'wheel');
+  advance(20_000);
+  assert.ok(wants.step && wheel.places[0].cat !== wants);
+
+  // Whatever it had sat down at, it is called away twice, and there is one of it.
+  Object.assign(crew.find(({ id }) => id === runs.id), { doing: 'code' });
+  tell();
+  let parted = 0;
+  for (let i = 0; i < 400 && parted < 2; i++) {
+    advance(500);
+    const sits = [...all.values()].find((cat) => !cat.busy && !cat.arc && !cat.hung && cat.sitsAt());
+    if (!sits) continue;
+    const beside = sits.sitsAt();
+    sits.part(beside);
+    const before = stage.children.length;
+    sits.part(beside);
+    assert.equal(stage.children.length, before, 'there is one of it');
+    sits.prop.remove();
+    sits.prop = null;
+    parted++;
+  }
+  assert.equal(parted, 2);
+  // A piece that is taken away under the hand is not in it any more.
+  run('hold(thing, thing.x)', { thing: wheel });
+  heard.thing({ payload: 'wheel' });
+  assert.ok(!run('hauled') && !stage.classList.contains('hauls'), 'and nor does the pointer look like it');
+  up();
+
+  // One that jumps down in the middle of something, while furniture is put up, does not leave off with it for that.
+  const jumps = [...all.values()].find((cat) => !cat.arc && !cat.hung && !cat.busy);
+  jumps.busy = 'nip';
+  [jumps.arc, jumps.late] = [{ place: null, to: jumps.x, high: 0 }, true];
+  const { script } = jumps;
+  const { next } = jumps;
+  jumps.next = () => {};
+  run('arrive(cat, now_, null, cat.x, 0)', { cat: jumps });
+  assert.ok(jumps.script === script && !jumps.late, 'it goes on with it when it has landed');
+  delete jumps.next;
+  assert.equal(jumps.next, next);
+  jumps.busy = null;
+  run('again(cat, now_)', { cat: jumps });
+
+  // Nobody goes after the ball any more: it rolls on all the same, and its time runs. With less movement as well.
+  crew.length = 1;
+  Object.assign(crew[0], { state: 'work', doing: 'code' });
+  tell();
+  advance(60_000);
+  const only = all.get('h0');
+  assert.equal(all.size, 1);
+  for (const less of [false, true]) {
+    heard.calm({ payload: less });
+    advance(3_000);
+    run("bait(cat, now_, 'ball')", { cat: only });
+    advance(300);
+    for (let i = 0; i < 100 && only.sport?.air; i++) advance(20);
+    down(only);
+    raise();
+    if (run('carried') !== only) { up(); continue; }
+    const from = run('rod.bx');
+    advance(200);
+    if (!less) assert.notEqual(run('rod.bx'), from, 'it rolls');
+    advance(1_000);
+    up();
+    heard.point({ payload: null });
+    advance(100_000);
+    assert.ok(!run('rod'), `less movement ${less}: it is gone`);
+    assert.ok(!only.busy && !only.el.classList.contains('playing'), 'and the tag of the cat is there again');
+  }
+  heard.calm({ payload: false });
+
+  // The bell for the next step fails for one of them. The next one is there a moment later.
+  only.tick = () => { throw new Error('made up'); };
+  only.wake = now;
+  run('poke()');
+  assert.throws(() => advance(100), /made up/);
+  delete only.tick;
+  const { t0 } = only;
+  advance(60_000);
+  assert.ok(only.t0 > t0, 'it goes on');
+
+  crew.length = 0;
+  tell();
+  advance(120_000);
+  assert.equal(all.size, 0);
+  timers.clear();
+}
+
+{ // Out of the bowl it is on the ground, and so is its tag: whoever comes next finds room for theirs.
+  timers.clear();
+  for (const each of Object.keys(heard)) delete heard[each];
+  Object.assign(kept, { seats: '{}', coats: JSON.stringify({ g0: 'cheese' }), things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: true }, basin: { up: true } }) });
+  [stage.children, tagWide, system.matches] = [[], 120, false];
+  const real = { ...window, innerWidth: 1920 };
+  const world = vm.createContext(page(real));
+  world.chance = vm.runInContext('Math.random', context);
+  vm.runInContext('Math.random = chance', world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+  const all = vm.runInContext('cats', world);
+  const tell = (state) => heard.cats({ payload: [{ ...session(state, 0), id: 'g0' }] });
+  tell('rest');
+  advance(20_000);
+  const cat = all.get('g0');
+  let baths = 0;
+  for (let i = 0; i < 4; i++) {
+    const [bowl] = vm.runInContext('[...things.values()].filter((thing) => thing.glass && glassOf(cat.coat) === thing)', Object.assign(world, { cat }));
+    assert.ok(bowl, 'there is a bowl for it');
+    vm.runInContext('settles(cat, bowl.places[0], now_); again(cat, now_)', Object.assign(world, { cat, bowl, now_: now }));
+    for (let n = 0; n < 400 && cat.on?.thing !== bowl; n++) advance(100);
+    if (cat.on?.thing !== bowl) continue;
+    advance(5_000);
+    cat.perched = null;
+    cat.soaks = 0;
+    tell(i % 2 ? 'rest' : 'wait');
+    vm.runInContext('again(cat, now_)', Object.assign(world, { now_: now }));
+    for (let n = 0; n < 400 && (cat.on || cat.arc || cat.pours); n++) advance(100);
+    advance(500);
+    assert.ok(!cat.on && !cat.up && !cat.berth && !cat.el.classList.contains('onto'), `it is on the ground: ${cat.up} ${JSON.stringify(cat.berth)}`);
+    baths++;
+    advance(20_000);
+  }
+  assert.ok(baths >= 2, `${baths} baths`);
   timers.clear();
 }
 

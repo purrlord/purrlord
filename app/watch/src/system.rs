@@ -12,7 +12,7 @@ const SLACK: u64 = 10_000;
 pub fn alive(pid: u32, born: u64) -> bool {
     // Signal 0 checks that the process exists and sends nothing. What it is not permitted for is no session of this user.
     let Ok(number) = libc::pid_t::try_from(pid) else { return false };
-    unsafe { libc::kill(number, 0) == 0 && began(number).is_none_or(|at| at <= born + SLACK) }
+    unsafe { libc::kill(number, 0) == 0 && began(number).is_none_or(|at| at <= born.saturating_add(SLACK)) }
 }
 
 /// When a process was started, in ms since 1970. `None` where the system is not asked, or does not say.

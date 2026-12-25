@@ -5,6 +5,13 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 ## 1.0.1 (2026-12-25)
 
 - The download is a third smaller, about 60 MB. The cats look the same
+- Cats can always be picked up. Now and then one got stuck in the hand, and none could be picked up any more until the app was started again
+- The cats do not freeze any more when two of them want the wheel, when the tags beside the bowl run out of room, or when the ball lies there and nobody goes after it
+- A tuxedo that was sprayed twice has one laptop, and cats that come back from a game have their speech bubbles again
+- A click on a cat whose window cannot be found gives the keyboard back to the app you were in
+- On a Mac, opening the app again opens its settings and no second set of cats, and hiding the settings with Command and H leaves the cats there
+- Claude Code sessions that moved to another folder are followed there, and one that is open in two terminals is one cat
+- Gemini CLI sessions keep their cat when an answer is very long
 
 ## 1.0.0 (2026-12-25)
 

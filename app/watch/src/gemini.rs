@@ -22,6 +22,9 @@ pub fn folder() -> PathBuf {
     told("GEMINI_CLI_HOME").unwrap_or_else(home).join(".gemini")
 }
 
+/// No more than this of the end of a file is read.
+const LONGEST: u64 = 16 * 1024 * 1024;
+
 /// One session's file, as it was when last read.
 struct Record {
     size: u64,
@@ -78,7 +81,13 @@ impl Gemini {
         let last = self.records.get(path);
         if last.is_none_or(|last| last.size != info.len() || last.time != time) {
             let first = last.and_then(|last| last.first.clone()).or_else(|| first(path));
-            let (turn, tail) = analyze(&read_tail(path, TAIL)?);
+            let mut reach = TAIL;
+            let (mut turn, mut tail) = analyze(&read_tail(path, reach)?);
+            // The last message may be longer than that by itself: it has what its tools answered in it.
+            while turn.is_none() && reach < info.len().min(LONGEST) {
+                reach *= 4;
+                (turn, tail) = analyze(&read_tail(path, reach)?);
+            }
             self.records.insert(path.to_path_buf(), Record { size: info.len(), time, first, turn, tail });
         }
         self.records.get(path)
@@ -248,6 +257,10 @@ mod tests {
         assert_eq!(shown(&watcher.scan()), ["gemini:a Work think [my.proj] [] 0", "gemini:b Wait ask [my.proj] [어느 쪽으로 할까요?] 2"]);
         chat("session-2026-12-25T10-00-a.jsonl", "a", 1_000, &[message("1", now, "user", "go"), message("2", now, "gemini", "끝났습니다.")]);
         assert_eq!(shown(&watcher.scan())[0], "gemini:a Wait report [my.proj] [] 0");
+        // What a tool answered is in the message that asked for it, however long that is.
+        let read = json!([{"id": "c", "name": "read_file", "args": {"file_path": "/tmp/my.proj/a.rs"}, "status": "success", "timestamp": iso(now), "result": "x".repeat(5 * TAIL as usize)}]);
+        chat("session-2026-12-25T10-00-a.jsonl", "a", 1_000, &[message("1", now, "user", "go"), with(message("2", now, "gemini", ""), read)]);
+        assert_eq!(shown(&watcher.scan())[0], "gemini:a Work think [my.proj] [] 0");
         fs::remove_dir_all(&root).unwrap();
     }
 }

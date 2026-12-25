@@ -350,7 +350,10 @@ function raise(kind) {
 function clear(kind) {
   const thing = things.get(kind);
   if (!thing) return;
-  if (hauled && hauled.thing === thing) hauled = null;
+  if (hauled && hauled.thing === thing) {
+    hauled = null;
+    stage.classList.remove('hauls');
+  }
   if (lit && lit.thing === thing) light(null);
   put[kind] = { ...put[kind], up: false };
   const at = thing.clawed && clawing();
@@ -664,13 +667,13 @@ function calls(cat, now) {
   const bowl = glassOf(cat.coat);
   const free = bowl && (cat.place === bowl.places[0] || empty(bowl.places[0]));
   if (cat.perched && (!cat.perched.thing.glass || free)) return cat.perched.thing.kind;
-  if (now < cat.whirls && !calm) return 'wheel';
+  const wheel = things.get('wheel');
+  const turns = !calm && wheel && (cat.place === wheel.places[0] || empty(wheel.places[0])); // it is there, and nobody else is in it
+  if (now < cat.whirls && turns) return 'wheel';
   if (cat.ashore) return null;
   if (housed(cat)) return cat.whim?.kind === 'bowl' ? free && bowl.kind : things.has(cat.whim?.kind) ? cat.whim.kind : null;
   if (cat.state !== 'work') return free && now < cat.soaks && (cat.state === 'rest' || cat.place === bowl.places[0]) ? bowl.kind : 'tower';
-  const wheel = things.get('wheel');
-  const runs = !calm && (cat.doing === 'run' || now - cat.ran < PANTS);
-  if (runs && wheel && (cat.place === wheel.places[0] || empty(wheel.places[0]))) return 'wheel';
+  if (turns && (cat.doing === 'run' || now - cat.ran < PANTS)) return 'wheel';
   return cat.lofty && !DESK.has(cat.coat) ? 'tower' : null;
 }
 
@@ -1135,7 +1138,7 @@ function* wells(cat) {
     starts: () => {
       cat.on = null;
       vacate(cat);
-      tuck(cat, null);
+      cat.level();
       cat.put((cat.x = within(on.thing.x - foot)));
     },
   };
@@ -1164,7 +1167,15 @@ function tempted(cat) {
 
 /* What a cat does, wherever it is when it is told to, for as long as its session does the same. */
 function* does(cat) {
-  while (cat.state !== 'gone') yield* spell(cat);
+  cat.el.classList.remove('playing'); // it may have been called away on the way back from a game
+  while (cat.state !== 'gone') {
+    let idle = true;
+    for (const step of spell(cat)) {
+      idle = false;
+      yield step;
+    }
+    if (idle && cat.state !== 'gone') yield { ...acts(cat.coat, 'look'), loop: true, ms: 500 }; // it could not make up its mind, and is not to think about it for ever
+  }
   if (cat.on?.thing.glass) yield* wells(cat);
   vacate(cat);
   if (cat.up && !calm) yield ground(cat);
@@ -1313,7 +1324,7 @@ function arrive(cat, now, place, x, up) {
   cat.lifted = null;
   if (cat.late) {
     cat.late = false;
-    cat.script = does(cat);
+    if (!cat.busy) cat.script = does(cat); // else when it is done with that
   }
   cat.next(now);
   if (cat.lifted == null) cat.lift(MOVES[cat.move].tall[cat.frame]); // it goes out of sight as it stands

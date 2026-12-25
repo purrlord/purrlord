@@ -48,6 +48,7 @@ pub mod front {
     thread_local! {
         /// Asked and answered on the main thread only.
         static BEFORE: Cell<HWND> = const { Cell::new(null_mut()) };
+        static ASIDE: Cell<HWND> = const { Cell::new(null_mut()) };
     }
 
     /// Notes the window in front, unless it is one of this app. Returns whether there was one.
@@ -56,6 +57,27 @@ pub mod front {
         let front = if ours(front) { null_mut() } else { front };
         BEFORE.set(front);
         !front.is_null()
+    }
+
+    /// The same, but while one of this app is in front it stays the one it was.
+    pub fn again() -> bool {
+        let front = unsafe { GetForegroundWindow() };
+        !front.is_null() && !ours(front) && !BEFORE.replace(front).is_null()
+    }
+
+    pub fn set_aside() -> bool {
+        ASIDE.set(BEFORE.replace(null_mut()));
+        !ASIDE.get().is_null()
+    }
+
+    /// Puts the window that was set aside in front again, if one of this app is there now.
+    pub fn take_back() -> bool {
+        let before = ASIDE.replace(null_mut());
+        if before.is_null() {
+            return false;
+        }
+        BEFORE.set(before);
+        give_back()
     }
 
     /// Puts the noted window back in front if this app took its place. Returns whether it did.

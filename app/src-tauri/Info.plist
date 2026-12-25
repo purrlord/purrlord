@@ -4,6 +4,8 @@
 <dict>
   <key>NSAppleEventsUsageDescription</key>
   <string>Purrlord asks Terminal or iTerm to show the tab of the session whose cat you clicked.</string>
+  <key>LSMultipleInstancesProhibited</key>
+  <true/>
   <key>LSUIElement</key>
   <true/>
 </dict>

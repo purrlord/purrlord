@@ -43,8 +43,13 @@ const POINTER: [Duration; 3] = [Duration::from_millis(40), Duration::from_millis
 /// a toy: most of the time it is somewhere over the lower part of the screen, and the page would be woken for
 /// nothing.
 const REACH: f64 = 200.0;
-/// A cat that has been carried this long was dropped without the page hearing of it.
+/// A cat that has been carried this long was dropped without the page hearing of it, where nobody can say whether the
+/// button is still down.
 const CARRY_MOST: Duration = Duration::from_secs(60);
+/// And where it can be asked, when the button has been up for this long.
+const LET_GO: Duration = Duration::from_secs(1);
+/// How often it is noted again who is in front, while the pointer stays on a cat.
+const IN_FRONT: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct Shared {
@@ -131,8 +136,11 @@ struct Hello {
 }
 
 #[tauri::command]
-fn hello(shared: State<Arc<Shared>>) -> Hello {
-    shared.playing.store(false, Ordering::Relaxed); // a page that has just loaded has no toy out
+fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
+    // A page that has just loaded has no toy out and nobody in hand.
+    shared.playing.store(false, Ordering::Relaxed);
+    shared.carrying.store(false, Ordering::Relaxed);
+    hold(&window, &shared, false);
     Hello {
         log: logging(),
         calm: *shared.calm.lock().unwrap(),
@@ -172,9 +180,10 @@ fn cats(shared: State<Arc<Shared>>) -> Vec<Cat> {
     shared.cats.lock().unwrap().clone()
 }
 
-/// The page says the last cat has left (off), or that it has cats to show (on).
+/// The page says the last cat has left (off), or that it has cats to show (on). A session may have begun since it said so.
 #[tauri::command]
 fn curtain(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool) {
+    let on = on || !shared.cats.lock().unwrap().is_empty();
     show(&window, &shared, on && !shared.hidden.load(Ordering::Relaxed));
 }
 
@@ -207,15 +216,22 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
 
 /// The page says a cat was clicked: the window its session runs in comes to the front. Returns whether it did. Who
 /// was in front before the click no longer matters then, so the keyboard is not given back to them; whoever is in
-/// front a moment later is noted instead, for as long as the pointer stays on the cat.
+/// front a moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found
+/// they get the keyboard back.
 #[tauri::command]
 async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<bool, ()> {
     let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(&id)).map(|cat| (cat.pid, cat.host.clone()));
-    let Some((pid, host)) = found else { return Ok(false) };
-    keyboard(&window, Keyboard::Forget);
+    let Some((pid, host)) = found else {
+        keyboard(&window, Keyboard::GiveBack);
+        return Ok(false);
+    };
+    keyboard(&window, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
     if logging() {
         println!("{{\"go\":{done:?}}}");
+    }
+    if done.is_err() {
+        keyboard(&window, Keyboard::TakeBack);
     }
     let shared = shared.inner().clone();
     thread::spawn(move || {
@@ -273,8 +289,12 @@ enum Keyboard {
     GiveBack,
     /// The pointer left: the same, and forget who it was.
     Leave,
-    /// Another window was asked for: only forget who it was.
-    Forget,
+    /// The pointer is still on a cat: somebody else may have come to the front meanwhile.
+    Again,
+    /// Another window was asked for: whoever it was is not wanted now.
+    SetAside,
+    /// There was none: they are, after all.
+    TakeBack,
 }
 
 fn keyboard(window: &WebviewWindow, turn: Keyboard) {
@@ -283,9 +303,11 @@ fn keyboard(window: &WebviewWindow, turn: Keyboard) {
             Keyboard::Note => front::remember(),
             Keyboard::GiveBack => front::give_back(),
             Keyboard::Leave => front::give_back() | front::forget(),
-            Keyboard::Forget => front::forget(),
+            Keyboard::Again => front::again(),
+            Keyboard::SetAside => front::set_aside(),
+            Keyboard::TakeBack => front::take_back(),
         };
-        if logging() {
+        if logging() && !matches!(turn, Keyboard::Again) {
             println!("{{\"keyboard\":\"{turn:?}\",\"done\":{done}}}");
         }
     });
@@ -304,15 +326,41 @@ mod front {
     thread_local! {
         /// Asked and answered on the main thread only.
         static BEFORE: RefCell<Option<Retained<NSRunningApplication>>> = const { RefCell::new(None) };
+        static ASIDE: RefCell<Option<Retained<NSRunningApplication>>> = const { RefCell::new(None) };
+    }
+
+    /// The app in front, unless it is this one.
+    fn other() -> Option<Retained<NSRunningApplication>> {
+        let me = NSRunningApplication::currentApplication();
+        NSWorkspace::sharedWorkspace().frontmostApplication().filter(|app| **app != *me)
     }
 
     /// Notes the app in front, unless it is this one. Returns whether there was one.
     pub fn remember() -> bool {
-        let me = NSRunningApplication::currentApplication();
-        let front = NSWorkspace::sharedWorkspace().frontmostApplication().filter(|app| **app != *me);
+        let front = other();
         let found = front.is_some();
         BEFORE.with(|before| *before.borrow_mut() = front);
         found
+    }
+
+    /// The same, but while this one is in front it stays the one it was.
+    pub fn again() -> bool {
+        other().is_some_and(|front| BEFORE.with(|before| before.borrow_mut().replace(front)).is_some())
+    }
+
+    pub fn set_aside() -> bool {
+        let before = BEFORE.with(|before| before.borrow_mut().take());
+        let found = before.is_some();
+        ASIDE.with(|aside| *aside.borrow_mut() = before);
+        found
+    }
+
+    /// Puts the app that was set aside in front again, if this one is there now.
+    pub fn take_back() -> bool {
+        ASIDE.with(|aside| aside.borrow_mut().take()).is_some_and(|app| {
+            BEFORE.with(|before| *before.borrow_mut() = Some(app));
+            give_back()
+        })
     }
 
     /// Puts the noted app back in front if this app took its place. Returns whether it did.
@@ -331,6 +379,18 @@ mod front {
 #[cfg(not(any(target_os = "macos", windows)))]
 mod front {
     pub fn remember() -> bool {
+        false
+    }
+
+    pub fn again() -> bool {
+        false
+    }
+
+    pub fn set_aside() -> bool {
+        false
+    }
+
+    pub fn take_back() -> bool {
         false
     }
 
@@ -446,6 +506,21 @@ fn cursor(window: &WebviewWindow) -> Option<(f64, f64)> {
     Some((at.x, at.y))
 }
 
+/// Whether the mouse button is down. `None` where that is not asked: on Windows a finger on the screen is no button.
+fn button() -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            /// Of this session (0) the left button (0).
+            safe fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+        }
+        Some(CGEventSourceButtonState(0, 0))
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// Where the pointer is on the strip. `None` when it is somewhere else.
 fn pointer(window: &WebviewWindow, shared: &Shared) -> Option<Spot> {
     let [left, top, wide, tall, scale] = (*shared.laid.lock().unwrap())?;
@@ -465,18 +540,29 @@ fn follow(window: WebviewWindow, shared: Arc<Shared>) {
     thread::spawn(move || {
         let mut told: Option<Spot> = None;
         let mut carried: Option<Instant> = None;
+        let mut noted = Instant::now();
         loop {
             let held = shared.held.load(Ordering::Relaxed);
             let carrying = shared.carrying.load(Ordering::Relaxed);
             let playing = shared.playing.load(Ordering::Relaxed);
             let at = if shared.up.load(Ordering::Relaxed) { fixed.or_else(|| pointer(&window, &shared)) } else { None };
             let at = at.filter(|spot| held || playing || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
-            carried = if carrying { carried.or_else(|| Some(Instant::now())) } else { None };
-            // The page was never heard from again: let clicks through anyway.
-            let lost = held && if carrying { carried.is_some_and(|since| since.elapsed() > CARRY_MOST) } else { at.is_none() && told.is_none() };
+            // Since when it is carried, or since the button came up.
+            let down = if fixed.is_some() { None } else { button() };
+            carried = if carrying && down != Some(true) { carried.or_else(|| Some(Instant::now())) } else { None };
+            // The page was never heard from again: let clicks through anyway. If it still thinks that it has somebody in hand,
+            // it is told: or it would never let go.
+            let most = if down.is_some() { LET_GO } else { CARRY_MOST };
+            let lost = held && if carrying { carried.is_some_and(|since| since.elapsed() > most) } else { at.is_none() && told.is_none() };
             if lost {
-                shared.carrying.store(false, Ordering::Relaxed);
+                if shared.carrying.swap(false, Ordering::Relaxed) {
+                    let _ = window.emit("lost", ());
+                }
                 hold(&window, &shared, false);
+            }
+            if held && !carrying && noted.elapsed() > IN_FRONT {
+                noted = Instant::now();
+                keyboard(&window, Keyboard::Again);
             }
             // While the pointer is on a cat the page hears every time: the cat may walk out from under it.
             if at != told || (held && at.is_some()) || lost {
@@ -516,6 +602,22 @@ fn thrift(window: &WebviewWindow) {
 
 #[cfg(not(target_os = "macos"))]
 fn thrift(_window: &WebviewWindow) {}
+
+/// Hiding this app, as Command and H do in its settings, hides its other windows only: the cats stay. The menu has an item
+/// for hiding them.
+#[cfg(target_os = "macos")]
+fn stays(window: &WebviewWindow) {
+    use objc2::{msg_send, runtime::AnyObject};
+    let _ = window.with_webview(|view| unsafe {
+        let strip = view.ns_window() as *mut AnyObject;
+        if !strip.is_null() {
+            let _: () = msg_send![strip, setCanHide: false];
+        }
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stays(_window: &WebviewWindow) {}
 
 /// Watches whether something fills the main screen, and takes the strip away while it does. On a Mac that has a space of
 /// its own.
@@ -588,6 +690,7 @@ fn main() {
             #[cfg(windows)]
             win::settle(window.hwnd()?.0);
             window.set_ignore_cursor_events(true)?;
+            stays(&window);
             shared.lean.store(unplugged(), Ordering::Relaxed);
             let mut laid = place(&window, &shared, None);
             follow(window.clone(), shared.clone());
@@ -761,6 +864,13 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("Purrlord could not start");
+        .build(tauri::generate_context!())
+        .expect("Purrlord could not start")
+        .run(|_app, _event| {
+            // It was opened again while it runs. Whoever does that cannot find it, or its icon has no room in the menu bar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                settings::open(_app, "settings");
+            }
+        });
 }
