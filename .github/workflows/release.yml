@@ -1,26 +1,31 @@
 name: Release
 
-# A tag like v0.1.0 builds the macOS app and puts it into a draft release. Nobody sees the draft until it is
-# published by hand on the Releases page.
+# A tag like v0.1.0 builds the app for macOS and Windows and puts it into a draft release. Nobody sees the draft until it
+# is published by hand on the Releases page. Started by hand, this builds the same files and makes no release of them.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions: {}
+
+env:
+  LABEL: ${{ github.ref_type == 'tag' && github.ref_name || 'try' }}
 
 jobs:
   macos:
     name: macOS app
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
-      contents: write # to create the draft
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compare the tag with the version of the app
+        if: ${{ github.ref_type == 'tag' }}
         run: |
           version=$(jq -r .version app/src-tauri/tauri.conf.json)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
@@ -56,19 +61,79 @@ jobs:
             codesign --force --deep --sign - "$app"
             codesign --verify --deep --strict "$app"
             lipo "$app/Contents/MacOS/purrlord" -verify_arch "$arch"
-            ditto -c -k --keepParent "$app" "out/Purrlord-$GITHUB_REF_NAME-$name.zip"
+            ditto -c -k --keepParent "$app" "out/Purrlord-$LABEL-$name.zip"
           done
-          cd out
-          shasum -a 256 ./*.zip > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: out/*.zip
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  windows:
+    name: Windows app
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10
+      - name: Build the installer
+        run: |
+          PYTHONUTF8=1 python tools/notices.py x86_64-pc-windows-msvc > THIRD-PARTY-NOTICES.txt
+          echo '{ "bundle": { "resources": { "../../LICENSE": "LICENSE.txt", "../../LICENSE-art": "LICENSE-art.txt", "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt" } } }' > app/notices.json
+          cd app
+          pnpm install --frozen-lockfile
+          cargo test --locked
+          pnpm tauri build --config notices.json
+          mkdir ../out
+          mv target/release/bundle/nsis/*-setup.exe "../out/Purrlord-$LABEL-windows-setup.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: out/*.exe
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  draft:
+    name: Draft
+    needs: [macos, windows]
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the draft
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
       - name: Write the draft
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          (cd out && sha256sum -- *.zip *.exe > SHA256SUMS)
           cat > notes.md <<'NOTES'
-          For macOS 13 and later. Take `apple-silicon` for a Mac with an M chip and `intel` for an older one. The one for Intel is built but has not been tried on an Intel Mac.
+          On a Mac with macOS 13 or later, take `apple-silicon` for an M chip and `intel` for an older one. The one for Intel is built but has not been tried on an Intel Mac. The app is not signed with an Apple developer certificate, so macOS stops it the first time. Open it once, then go to System Settings, Privacy & Security, and choose Open Anyway.
 
-          The app is not signed with an Apple developer certificate, so macOS stops it the first time. Open it once, then go to System Settings, Privacy & Security, and choose Open Anyway.
+          On Windows 11, take `windows-setup.exe`. It is an early version and not signed, so Windows may stop it: choose More info, then Run anyway.
 
           What changed is in CHANGELOG.md.
           NOTES
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Purrlord ${GITHUB_REF_NAME#v}" --notes-file notes.md out/*.zip out/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Purrlord ${GITHUB_REF_NAME#v}" --notes-file notes.md out/*

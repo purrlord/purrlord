@@ -293,7 +293,7 @@ h1:lang(ko),
   }
 
   .how {
-    max-width: 440px;
+    max-width: 520px;
   }
 
   .page .lead {
@@ -410,6 +410,11 @@ h1:lang(ko),
 @media (max-width: 376px) {
   h1 {
     font-size: 24px;
+  }
+
+  .page .lead,
+  .page .get {
+    font-size: 14px;
   }
 }
 

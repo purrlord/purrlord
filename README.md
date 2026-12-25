@@ -4,7 +4,7 @@ My landlord said no cats. My computer didn't.
 
 English | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-Purrlord is a macOS app that shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you.
+Purrlord shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you. It runs on macOS, and there is an early version for Windows 11.
 
 ![Four cats and a kitten at work, one of them with a yellow speech bubble](docs/demo.gif)
 
@@ -53,17 +53,17 @@ Tools that keep their records elsewhere because of `CLAUDE_CONFIG_DIR`, `CODEX_H
 
 ## Install
 
-Purrlord runs on macOS 13 and later. It has been used on macOS 26 with Apple silicon only.
+Purrlord runs on macOS 13 and later and has been used on macOS 26 with Apple silicon only. On a Mac, download the zip for your Mac from the [Releases page](https://github.com/purrlord/purrlord/releases): `apple-silicon` for one with an M chip, `intel` for an older one. Unpack it and drag the app into Applications. It is not signed with an Apple developer certificate, so macOS stops it the first time. Open it once, then go to System Settings, Privacy & Security, and choose Open Anyway.
 
-Download the zip for your Mac from the [Releases page](https://github.com/purrlord/purrlord/releases): `apple-silicon` for one with an M chip, `intel` for an older one. Unpack it and drag the app into Applications. It is not signed with an Apple developer certificate, so macOS stops it the first time. Open it once, then go to System Settings, Privacy & Security, and choose Open Anyway.
+On Windows 11, download `windows-setup.exe` from the same page and run it. It is not signed either, so Windows may stop it with a blue window; More info and Run anyway let it through. The cat is at the right end of the taskbar, at first perhaps behind the `^`.
 
 Or let your coding agent do it. Paste this into Claude Code, Codex or whichever you use:
 
 ```text
-Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this Mac.
+Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-The first time, a short introduction asks which tools to watch and lets you try a cat. There is no Dock icon; settings and help are under the cat in the menu bar. To have it from the start, add it to Login Items in the System Settings. To be rid of it, quit it from its menu and put the app into the bin; its own settings are in `~/Library/Application Support/io.github.purrlord.purrlord` and `~/Library/WebKit/io.github.purrlord.purrlord`.
+The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar. To have it from the start, add it to Login Items in the System Settings. To be rid of it, quit it from its menu and put the app into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`.
 
 To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 100 MB, most of it pictures.
 
@@ -83,16 +83,16 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## Privacy
 
-Nothing leaves your computer. The app has no code that talks to a network, its page is not allowed to load anything from outside, and there is no telemetry. `cargo tree | grep -E "reqwest|hyper"` in `app` finds nothing on a Mac. It installs no hooks and changes no settings of your tools.
+Nothing leaves your computer. The app has no code that talks to a network, its page is not allowed to load anything from outside, and there is no telemetry. `cargo tree | grep -E "reqwest|hyper"` in `app` finds nothing. On Windows the installer fetches Microsoft's WebView2 if it is missing, which Windows 11 brings along. The app installs no hooks and changes no settings of your tools.
 
 Every two seconds it looks at these records and only reads them:
 
-- Claude Code: `~/.claude/sessions`, the end of the running transcripts in `~/.claude/projects`, and the Claude desktop app's list of sessions in `~/Library/Application Support/Claude/claude-code-sessions`
+- Claude Code: `~/.claude/sessions`, the end of the running transcripts in `~/.claude/projects`, and the Claude desktop app's list of sessions in `~/Library/Application Support/Claude/claude-code-sessions`, or in `%LOCALAPPDATA%\Claude-Data` on Windows
 - Codex: `~/.codex/sessions`, `~/.codex/session_index.jsonl` and the locks in `~/.codex/thread-writer-locks`
 - OpenCode: its database in `~/.local/share/opencode`, while OpenCode is running
 - Gemini CLI: `~/.gemini/tmp`
 
-What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
+What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat on a Mac it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
 
 ## What it costs
 
@@ -100,7 +100,8 @@ With six cats, the wheel and the tree on screen, the app and its web view togeth
 
 ## Not there yet
 
-- Windows and Linux. The app builds on Windows 11 and its tests pass there, and nobody has used it on a Windows screen yet. Sessions that run inside WSL get no cat: WSL keeps their records in a file system of its own.
+- Linux.
+- Windows is new. The app builds on Windows 11 and its tests pass there, and nobody has used it for a day yet. Sessions that run inside WSL get no cat: WSL keeps their records in a file system of its own. A click brings the right tab of Windows Terminal to the front only if no other tab has the same title.
 - What a click does has been used with the Claude desktop app. For Codex, OpenCode and Gemini CLI, and for tabs in Terminal, iTerm and tmux, it is covered by tests on made-up process lists only.
 - The strip lies on the main screen only.
 
@@ -110,6 +111,6 @@ The app speaks the language of your system if that is English, Japanese, Korean 
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The pictures are under [CC BY 4.0](LICENSE-art). They were made with AI: the stills and the frames of most movements with Gemini and ChatGPT, and some movements from short clips by Gemini's video generation. They were then cut, corrected and put together by hand and by script.
+The code is under the [MIT licence](LICENSE). The pictures are under [CC BY 4.0](LICENSE-art). They were made with AI: the stills and the frames of most movements with Gemini and ChatGPT, and some movements from short clips by Gemini's video generation. They were then cut, corrected and put together by hand and by script. The page to try the cats on uses the font SUITE, which is under the [SIL Open Font License](site/fonts/OFL.txt).
 
 Purrlord is not connected with Anthropic, OpenAI, Google or the makers of OpenCode. Their names are used to say which tools it works with.

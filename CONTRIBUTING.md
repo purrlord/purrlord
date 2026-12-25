@@ -6,7 +6,7 @@ The most useful thing right now is a report from somebody who runs Codex, OpenCo
 
 ## Running it
 
-You need macOS, Rust 1.92 or later, Node.js 20 or later and pnpm 10.
+You need macOS or Windows 11, Rust 1.92 or later, Node.js 20 or later and pnpm 10, and on Windows the Visual Studio Build Tools with C++.
 
 ```bash
 cd app
@@ -15,6 +15,12 @@ pnpm tauri dev                                          # run it from the source
 pnpm tauri build                                        # target/release/bundle/macos/Purrlord.app
 cargo run -p purrlord-watch --example now             # what the scan makes of your sessions, as text
 cargo run --release -p purrlord-watch --example cost  # how long a scan takes
+```
+
+An app you build has the path of your home folder in it, and so your user name. That does not matter while it stays with you. Build one that you hand to somebody else like this:
+
+```bash
+RUSTFLAGS="--remap-path-prefix=$HOME=~" pnpm tauri build
 ```
 
 Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made-up sessions that go through every state, `PURRLORD_BATTERY=1` behaves as on battery, and `PURRLORD_LOG=1` prints what the page does.

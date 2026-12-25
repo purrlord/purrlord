@@ -1,12 +1,12 @@
 # Purrlord, for coding agents
 
-Purrlord is a Mac app that shows every coding-agent session as a cat at the bottom of the screen. If somebody asked you to install it, follow the next section to its end. If you are here to change the code, go to "Changing the code".
+Purrlord is an app for macOS and Windows that shows every coding-agent session as a cat at the bottom of the screen. If somebody asked you to install it, follow the next section to its end. If you are here to change the code, go to "Changing the code".
 
-## Installing it
+## Installing it on a Mac
 
 The app reads the session records that Claude Code, Codex, OpenCode and Gemini CLI keep on the disk anyway. It needs no hook, no key and no change to the settings of those tools, so do not add any.
 
-1. Check the Mac. `sw_vers -productVersion` has to say 13 or later. There is no version for Windows or Linux yet; say so and stop there.
+1. Check the Mac. `sw_vers -productVersion` has to say 13 or later. On Windows go to the next section. There is no version for Linux; say so and stop there.
 
 2. Look for `/Applications/Purrlord.app`. If it is there, ask whether to replace it. If yes, have the person quit it from the cat in the menu bar, then move the old app to the Trash.
 
@@ -32,9 +32,31 @@ The app reads the session records that Claude Code, Codex, OpenCode and Gemini C
 
 If a tool keeps its records elsewhere because of `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME` or `XDG_DATA_HOME`, the app needs that variable too. An app started from the Finder does not see what a shell sets; `launchctl setenv NAME value` reaches it until the next restart of the Mac.
 
+## Installing it on Windows
+
+The version for Windows is an early one, for Windows 11 on a 64-bit Intel or AMD processor. Tell the person so before you start. If Purrlord is there already, have them quit it from the cat at the right end of the taskbar.
+
+1. Download the installer in PowerShell and check it:
+
+   ```powershell
+   $ErrorActionPreference = 'Stop'
+   $to = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
+   $files = (Invoke-RestMethod https://api.github.com/repos/purrlord/purrlord/releases/latest).assets
+   foreach ($file in $files | Where-Object name -Match 'windows-setup\.exe$|^SHA256SUMS$') { Invoke-WebRequest -UseBasicParsing $file.browser_download_url -OutFile (Join-Path $to $file.name) }
+   $setup = Get-Item (Join-Path $to '*-windows-setup.exe')
+   $line = Select-String -Path (Join-Path $to 'SHA256SUMS') -SimpleMatch $setup.Name
+   if ($line.Line.Split(' ')[0] -ne (Get-FileHash $setup -Algorithm SHA256).Hash) { throw 'The checksum does not match.' }
+   ```
+
+2. Run it with `Start-Process -Wait $setup /S`. It installs for this user only, needs no administrator and goes to `%LOCALAPPDATA%\Purrlord`. If Windows stops it because it is not signed, leave the decision to the person and do not turn any protection off.
+
+3. Start it with `Start-Process "$env:LOCALAPPDATA\Purrlord\purrlord.exe"`. `Get-Process purrlord` finds it when it runs.
+
+4. Tell the person what step 6 above says, with one difference: the cat with settings, help and quitting is at the right end of the taskbar, at first perhaps behind the `^`. Sessions that run inside WSL get no cat.
+
 ## Building it
 
-This takes Rust 1.92 or later, Node.js 20 or later, pnpm 10 or later and Apple's command line tools. Ask before you install any of them.
+This takes Rust 1.92 or later, Node.js 20 or later, pnpm 10 or later and Apple's command line tools, or on Windows the Visual Studio Build Tools with C++. Ask before you install any of them.
 
 ```bash
 git clone https://github.com/purrlord/purrlord.git
@@ -43,11 +65,11 @@ pnpm install
 pnpm tauri build
 ```
 
-The app is then at `target/release/bundle/macos/Purrlord.app`. Move it to `/Applications` and go on with step 4 above.
+The app is then at `target/release/bundle/macos/Purrlord.app`. Move it to `/Applications` and go on with step 4 above. On Windows, `target/release/bundle/nsis` has the installer.
 
 ## Removing it
 
-Have the person quit it from the cat in the menu bar. Then move these to the Trash: `/Applications/Purrlord.app` and the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. Nothing else was written.
+Have the person quit it from the cat in the menu bar. Then move these to the Trash: `/Applications/Purrlord.app` and the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, uninstall it under Installed apps; the folder of that name is in `%APPDATA%` and `%LOCALAPPDATA%`. Nothing else was written.
 
 ## Changing the code
 

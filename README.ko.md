@@ -4,7 +4,7 @@
 
 [English](README.md) | 한국어 | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-코딩 에이전트 세션을 화면 맨 아래에 사는 고양이로 보여 주는 맥 앱입니다. 말풍선이 노랗게 바뀐 고양이가 있으면 그 세션이 나를 기다리고 있습니다.
+코딩 에이전트 세션을 화면 맨 아래에 사는 고양이로 보여 주는 앱입니다. 말풍선이 노랗게 바뀐 고양이가 있으면 그 세션이 나를 기다리고 있습니다. 맥에서 돌아가고 윈도우 11용 초기 버전도 있습니다.
 
 ![일하는 고양이 네 마리와 아기 고양이, 한 마리의 말풍선이 노란색](docs/demo.gif)
 
@@ -53,17 +53,17 @@ Purrlord는 도구들이 원래 디스크에 남기는 기록을 읽습니다. �
 
 ## 설치
 
-macOS 13부터 돌아갑니다. 애플 실리콘 맥의 macOS 26에서만 써 봤습니다.
+맥은 macOS 13부터 돌아갑니다. 애플 실리콘 맥의 macOS 26에서만 써 봤습니다. [릴리스 페이지](https://github.com/purrlord/purrlord/releases)에서 내 맥에 맞는 압축 파일을 받습니다. M 칩이면 `apple-silicon`, 그 전 맥이면 `intel`입니다. 압축을 풀고 앱을 응용 프로그램 폴더로 옮기세요. 애플 개발자 인증서로 서명하지 않아서 처음에는 macOS가 막습니다. 한 번 열어 본 다음 시스템 설정의 "개인정보 보호 및 보안"에서 "그래도 열기"를 누르면 열립니다.
 
-[릴리스 페이지](https://github.com/purrlord/purrlord/releases)에서 내 맥에 맞는 압축 파일을 받습니다. M 칩이면 `apple-silicon`, 그 전 맥이면 `intel`입니다. 압축을 풀고 앱을 응용 프로그램 폴더로 옮기세요. 애플 개발자 인증서로 서명하지 않아서 처음에는 macOS가 막습니다. 한 번 열어 본 다음 시스템 설정의 "개인정보 보호 및 보안"에서 "그래도 열기"를 누르면 열립니다.
+윈도우 11에서는 같은 페이지의 `windows-setup.exe`를 받아 실행합니다. 이것도 서명하지 않아서 파란 창이 막을 수 있습니다. "추가 정보"를 누르고 "실행"을 누르면 넘어갑니다. 고양이는 작업 표시줄 오른쪽 끝에 있고 처음에는 `^` 안에 숨어 있을 수 있습니다.
 
 코딩 에이전트에게 맡겨도 됩니다. Claude Code나 Codex에 아래 한 줄을 붙여 넣으세요.
 
 ```text
-Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this Mac.
+Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-처음 켜면 짧은 안내가 나와서 어떤 도구를 볼지 고르고 고양이를 만져 볼 수 있습니다. 독 아이콘은 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 맥을 켤 때 같이 켜지게 하려면 시스템 설정의 로그인 항목에 넣으세요. 지울 때는 메뉴에서 종료하고 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support/io.github.purrlord.purrlord`와 `~/Library/WebKit/io.github.purrlord.purrlord`에 있습니다.
+처음 켜면 짧은 안내가 나와서 어떤 도구를 볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 맥을 켤 때 같이 켜지게 하려면 시스템 설정의 로그인 항목에 넣으세요. 지울 때는 메뉴에서 종료하고 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다.
 
 직접 빌드하려면 [Rust](https://rustup.rs) 1.92 이상, Node.js 20 이상, [pnpm](https://pnpm.io) 10 이상, 애플 명령줄 도구(`xcode-select --install`)가 필요합니다. 내려받는 양은 100MB쯤이고 대부분 그림입니다.
 
@@ -83,16 +83,16 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 개인정보
 
-아무것도 컴퓨터 밖으로 나가지 않습니다. 앱에는 네트워크를 쓰는 코드가 없고 화면은 바깥 것을 불러오지 못하게 막혀 있으며 사용 통계도 모으지 않습니다. 도구에 훅을 깔거나 설정을 바꾸지도 않습니다.
+아무것도 컴퓨터 밖으로 나가지 않습니다. 앱에는 네트워크를 쓰는 코드가 없고 화면은 바깥 것을 불러오지 못하게 막혀 있으며 사용 통계도 모으지 않습니다. 윈도우 설치 파일은 Microsoft WebView2가 없을 때만 내려받는데 윈도우 11에는 처음부터 들어 있습니다. 도구에 훅을 깔거나 설정을 바꾸지도 않습니다.
 
 2초마다 아래 기록을 읽기만 합니다.
 
-- Claude Code: `~/.claude/sessions`, `~/.claude/projects`에 있는 열린 대화의 끝부분, Claude 데스크톱 앱의 세션 목록(`~/Library/Application Support/Claude/claude-code-sessions`)
+- Claude Code: `~/.claude/sessions`, `~/.claude/projects`에 있는 열린 대화의 끝부분, Claude 데스크톱 앱의 세션 목록(`~/Library/Application Support/Claude/claude-code-sessions`, 윈도우에서는 `%LOCALAPPDATA%\Claude-Data`)
 - Codex: `~/.codex/sessions`, `~/.codex/session_index.jsonl`, `~/.codex/thread-writer-locks`의 잠금
 - OpenCode: `~/.local/share/opencode`의 데이터베이스(OpenCode가 켜져 있을 때만)
 - Gemini CLI: `~/.gemini/tmp`
 
-앱이 쓰는 것은 앱 자신의 설정에만 남습니다. 자리와 털색처럼 내가 고른 값, 털색마다 쌓인 친밀도, 집고양이의 모습과 자리, 그리고 세션이 늘 같은 고양이로 나오게 하려고 적어 두는 최근 세션 300개의 id입니다. 제목이나 대화 내용은 남기지 않습니다. 고양이를 클릭하면 `ps`와 `lsof`로, tmux 안이면 `tmux`로도 세션이 도는 곳을 찾습니다. Terminal이나 iTerm의 탭을 앞으로 가져와도 되는지는 macOS가 처음 한 번 묻습니다.
+앱이 쓰는 것은 앱 자신의 설정에만 남습니다. 자리와 털색처럼 내가 고른 값, 털색마다 쌓인 친밀도, 집고양이의 모습과 자리, 그리고 세션이 늘 같은 고양이로 나오게 하려고 적어 두는 최근 세션 300개의 id입니다. 제목이나 대화 내용은 남기지 않습니다. 맥에서 고양이를 클릭하면 `ps`와 `lsof`로, tmux 안이면 `tmux`로도 세션이 도는 곳을 찾습니다. Terminal이나 iTerm의 탭을 앞으로 가져와도 되는지는 macOS가 처음 한 번 묻습니다.
 
 ## 컴퓨터를 얼마나 쓰나
 
@@ -100,7 +100,8 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 아직 안 되는 것
 
-- 윈도우와 리눅스는 아직입니다. 윈도우 11에서 빌드와 시험은 통과했지만 윈도우 화면에서 써 본 적이 없습니다. WSL 안에서 도는 세션은 기록이 다른 파일 시스템에 있어서 고양이로 나오지 않습니다.
+- 리눅스에서는 돌아가지 않습니다.
+- 윈도우는 이제 막 됩니다. 윈도우 11에서 빌드와 시험은 통과했지만 하루라도 써 본 사람이 아직 없습니다. WSL 안에서 도는 세션은 기록이 다른 파일 시스템에 있어서 고양이로 나오지 않습니다. Windows Terminal은 제목이 같은 탭이 없을 때만 그 탭까지 골라 줍니다.
 - 눌러서 세션으로 가는 기능은 Claude 데스크톱 앱에서 써 봤습니다. Codex, OpenCode, Gemini CLI와 Terminal, iTerm, tmux의 탭은 가짜 프로세스 목록으로만 시험했습니다.
 - 고양이는 주 모니터에만 나옵니다.
 
@@ -110,6 +111,6 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 라이선스
 
-코드는 [MIT](LICENSE), 그림은 [CC BY 4.0](LICENSE-art)입니다. 그림은 AI로 만들었습니다. 정지 그림과 움직임 대부분의 프레임은 Gemini와 ChatGPT로, 움직임 일부는 Gemini의 짧은 생성 영상에서 뽑았고 손과 스크립트로 자르고 고치고 이어 붙였습니다.
+코드는 [MIT](LICENSE), 그림은 [CC BY 4.0](LICENSE-art)입니다. 그림은 AI로 만들었습니다. 정지 그림과 움직임 대부분의 프레임은 Gemini와 ChatGPT로, 움직임 일부는 Gemini의 짧은 생성 영상에서 뽑았고 손과 스크립트로 자르고 고치고 이어 붙였습니다. 브라우저에서 만져 보는 페이지는 [SIL 오픈 폰트 라이선스](site/fonts/OFL.txt)를 따르는 SUITE 글꼴을 씁니다.
 
 Purrlord는 Anthropic, OpenAI, Google, OpenCode 제작자와 관계가 없습니다. 도구 이름은 어떤 도구와 함께 쓸 수 있는지 알리려고 적었습니다.

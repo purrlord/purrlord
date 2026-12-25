@@ -574,7 +574,7 @@ mod here {
             }
             SetForegroundWindow(GetLastActivePopup(window));
             for _ in 0..20 {
-                if GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window {
+                if IsIconic(window) == 0 && GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) == window {
                     return Ok(());
                 }
                 std::thread::sleep(Duration::from_millis(25));
