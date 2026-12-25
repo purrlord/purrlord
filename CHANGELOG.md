@@ -2,6 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- The app can open by itself when you log in. It is off until you turn on "Open at login" in the introduction or in the settings. If you put the app among the Login Items of your Mac yourself, the switch is on already
+
 ## 1.0.2 (2026-12-26)
 
 - The app can tell you when there is a newer version. It is off until you turn it on, in the introduction or in the settings. It then asks GitHub for the newest version number once a day, and the menu under the cat has a link to it

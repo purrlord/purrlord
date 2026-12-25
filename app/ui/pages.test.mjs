@@ -68,7 +68,7 @@ async function opens(name, lang, more = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
     shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', house: '3', claude: true, codex: false, opencode: true, gemini: false,
-    found: ['claude', 'opencode'], language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', news: false, newer: null, ...more,
+    found: ['claude', 'opencode'], language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', login: false, news: false, newer: null, ...more,
   };
   const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
   const strip = [];
@@ -104,7 +104,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
 }
 
 { // The settings show what is so, ask for what they are made to, and speak another language as soon as it is chosen.
-  const { $, $$, asked, heard, now, root } = await opens('settings', 'en');
+  const { $, $$, asked, heard, now, own, root } = await opens('settings', 'en');
   const on = () => $$('[data-is]').filter((box) => box.checked).map((box) => box.dataset.is);
   assert.deepEqual(on(), ['shown', 'wheel', 'bowl', 'claude', 'opencode']);
   assert.deepEqual($$('select').map((one) => one.value), ['system', '3', 'mine']);
@@ -117,7 +117,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual(languages.options.map((each) => [each.value, each.textContent]), [['system', 'Same as system'], ['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文']]);
 
   for (const el of $$('[data-pick]')) el.fire(el.tag === 'button' ? 'click' : 'change');
-  assert.deepEqual(asked.splice(0), ['toggle', 'motion', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'news', 'newer', 'help']);
+  assert.deepEqual(asked.splice(0), ['login', 'toggle', 'motion', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'news', 'newer', 'help']);
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
   assert.deepEqual(asked, ['language-ja', 'house-3', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
@@ -132,6 +132,12 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.equal($('[data-newer]').textContent, said('ja').words.settings.newer.replace('{n}', '10.0.1'));
   heard.settings(now);
   assert.ok(!on().includes('news') && $('[data-when="newer"]').hidden);
+
+  now.login = true;
+  assert.ok(!on().includes('login'), 'it was turned on in the settings of the system');
+  own.fire('focus');
+  await settle();
+  assert.ok(on().includes('login'), 'which shows when somebody comes back');
 }
 
 { // The cats of the help move, unless less movement was chosen, here or for the whole computer.
@@ -155,9 +161,11 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual([step(), paws(), $('#back').disabled, $('#skip').disabled, states()], [0, 1, true, false, ['work', 'work']]);
   assert.equal($('iframe').src, 'try.html');
   context.introduces.tried('click');
-  assert.equal($('[data-is="news"]').checked, false, 'nobody is asked for news before that is wanted');
-  $('[data-is="news"]').fire('change');
-  assert.deepEqual(asked.splice(0), ['news']);
+  for (const [what, why] of [['login', 'it does not open by itself'], ['news', 'nobody is asked for news']]) {
+    assert.equal($(`[data-is="${what}"]`).checked, false, `${why} before that is wanted`);
+    $(`[data-is="${what}"]`).fire('change');
+    assert.deepEqual(asked.splice(0), [what]);
+  }
   $('#next').click();
   assert.equal($('#tools-why').textContent, said('ko').words.first['tools-why']);
   assert.deepEqual($$('main input').filter((box) => box.checked).map((box) => box.dataset.is), ['claude', 'opencode'], 'the ones that were found');

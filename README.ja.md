@@ -63,7 +63,7 @@ Windows 11では、同じページから`windows-setup.exe`をダウンロード
 Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-初めて起動すると短い案内が開き、見守るツールを選んだり、猫にさわってみたりできます。MacではDockにアイコンは出ません。設定とヘルプは、メニューバーの猫にあります。Macの起動と同時に開くには、「システム設定」のログイン項目に追加してください。アンインストールするときは、メニューから終了して、アプリをゴミ箱に入れます。アプリの設定は、`~/Library/Application Support`、`~/Library/WebKit`、`~/Library/Caches`の中の`io.github.purrlord.purrlord`フォルダにあります。Windowsでは「インストールされているアプリ」から削除します。同じ名前のフォルダは`%APPDATA%`と`%LOCALAPPDATA%`にあります。
+初めて起動すると短い案内が開き、見守るツールを選んだり、猫にさわってみたりできます。MacではDockにアイコンは出ません。設定とヘルプは、メニューバーの猫にあります。パソコンを起動するたびに猫が出てくるようにするには、最初の案内か設定で「パソコンの起動時に開く」をオンにします。最初はオフです。アンインストールするときは、これをオフに戻し、メニューから終了して、アプリをゴミ箱に入れます。アプリの設定は、`~/Library/Application Support`、`~/Library/WebKit`、`~/Library/Caches`の中の`io.github.purrlord.purrlord`フォルダにあります。Windowsでは「インストールされているアプリ」から削除します。同じ名前のフォルダは`%APPDATA%`と`%LOCALAPPDATA%`にあります。
 
 自分でビルドするには、[Rust](https://rustup.rs) 1.92以降、Node.js 20以降、[pnpm](https://pnpm.io) 10以降と、Appleのコマンドラインツール（`xcode-select --install`）が必要です。クローンは約60MBで、そのほとんどが画像です。
 
@@ -96,7 +96,7 @@ Windowsのインストーラーは、MicrosoftのWebView2がないときだけ�
 - OpenCode: `~/.local/share/opencode`のデータベース（OpenCodeの起動中だけ）
 - Gemini CLI: `~/.gemini/tmp`
 
-アプリが書き込むのは、アプリ自身の設定だけです。選んだ内容、毛色ごとのなつき具合、留守番の猫の見た目と席、直近300件のセッションのIDを保存します。IDを残すのは、どのセッションもいつも同じ猫になるようにするためです。タイトルや会話の内容は残しません。Macで猫をクリックすると、`ps`と`lsof`、tmuxの中なら`tmux`も使って、セッションが動いている場所を調べます。「ターミナル」やiTermのタブを前面に出してよいかは、macOSが一度だけ確認します。
+アプリが書き込むのは、アプリ自身の設定だけです。選んだ内容、毛色ごとのなつき具合、留守番の猫の見た目と席、直近300件のセッションのIDを保存します。IDを残すのは、どのセッションもいつも同じ猫になるようにするためです。「パソコンの起動時に開く」をオンにすると、Macのログイン項目、またはWindowsのスタートアップにアプリが登録され、オフにすると外れます。タイトルや会話の内容は残しません。Macで猫をクリックすると、`ps`と`lsof`、tmuxの中なら`tmux`も使って、セッションが動いている場所を調べます。「ターミナル」やiTermのタブを前面に出してよいかは、macOSが一度だけ確認します。
 
 ## 負荷と容量
 

@@ -86,6 +86,7 @@
     "tools": "고양이로 볼 도구",
     "no-records": "기록 없음",
     "version": "버전",
+    "login": "컴퓨터 켜면 같이 켜기",
     "news": "새 버전 알려주기",
     "news-why": "하루에 한 번 GitHub에서 버전 번호만 봅니다",
     "newer": "새 버전 {n}",

@@ -10,6 +10,7 @@
 
 mod go;
 mod home;
+mod login;
 mod news;
 mod settings;
 mod tray;
@@ -778,6 +779,8 @@ fn main() {
                         }
                     }
                     "newer" => news::open(),
+                    // Whether it worked is for the system to say: `now` in settings.rs asks it.
+                    "login" => login::turn(!login::on()),
                     "seats" => {
                         let _ = strip.emit("seats", ());
                     }
@@ -829,6 +832,7 @@ fn main() {
                 settings::open(app.handle(), "first");
             }
             if !pretend {
+                thread::spawn(login::again);
                 let (app, state) = (app.handle().clone(), shared.clone());
                 thread::spawn(move || news::watch(app, state, woken));
             }

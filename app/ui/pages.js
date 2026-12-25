@@ -77,4 +77,6 @@ addEventListener('DOMContentLoaded', async () => {
   await listen('settings', ({ payload }) => shows(payload));
   speaks(await invoke('words'));
   shows(await invoke('settings'));
+  // Whoever comes back may have been in the settings of the system, where the app can be kept from opening at login too.
+  addEventListener('focus', async () => shows(await invoke('settings')));
 });
