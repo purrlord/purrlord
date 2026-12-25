@@ -53,11 +53,12 @@ fn stamp_of(path: &Path) -> Stamp {
 pub struct OpenCode {
     folder: PathBuf,
     read: HashMap<PathBuf, ([Stamp; 2], Vec<Session>)>, // database -> what it and its latest changes were like when last read
+    openers: HashMap<PathBuf, u32>, // database -> the process that had it open the last time
 }
 
 impl OpenCode {
     pub fn at(folder: PathBuf) -> OpenCode {
-        OpenCode { folder, read: HashMap::new() }
+        OpenCode { folder, read: HashMap::new(), openers: HashMap::new() }
     }
 }
 
@@ -67,10 +68,12 @@ impl Source for OpenCode {
         let databases = if sqlite::HERE { databases(&self.folder) } else { Vec::new() };
         self.read.retain(|path, _| databases.contains(path));
         for path in databases {
-            let Some(pid) = opener(&beside(&path, "-shm")) else {
+            let last = self.openers.remove(&path);
+            let Some(pid) = opener(&beside(&path, "-shm"), last) else {
                 self.read.remove(&path);
                 continue;
             };
+            self.openers.insert(path.clone(), pid);
             let stamps = [stamp_of(&path), stamp_of(&beside(&path, "-wal"))];
             if self.read.get(&path).is_none_or(|(last, _)| *last != stamps) {
                 // One that cannot be read just now keeps what it said last time.
@@ -302,7 +305,7 @@ mod tests {
     }
 
     /// A folder with a database that another program has open, as OpenCode would.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     mod open {
         use super::*;
         use crate::tests::shown;
@@ -321,7 +324,16 @@ mod tests {
                 let root = std::env::temp_dir().join(format!("purrlord-opencode {name}-{}", std::process::id()));
                 let _ = fs::remove_dir_all(&root);
                 fs::create_dir_all(&root).unwrap();
-                let mut process = Command::new("/usr/bin/sqlite3").arg(root.join("opencode.db")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+                let database = root.join("opencode.db");
+                #[cfg(target_os = "macos")]
+                let mut command = Command::new("/usr/bin/sqlite3");
+                #[cfg(target_os = "macos")]
+                command.arg(database);
+                #[cfg(windows)] // which has no such program, so this one stands in for it
+                let mut command = Command::new(std::env::current_exe().unwrap());
+                #[cfg(windows)]
+                command.args(["opencode::tests::open::stands_in_for_sqlite3", "--exact", "--ignored", "--nocapture"]).env("PURRLORD_DATABASE", database);
+                let mut process = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
                 let (to, from) = (process.stdin.take(), BufReader::new(process.stdout.take().unwrap()));
                 let mut program = Program { root, process, to, from };
                 program.does("PRAGMA journal_mode = WAL;");
@@ -348,11 +360,35 @@ mod tests {
             }
         }
 
+        /// The part of the file the programs share that says how far the latest changes go.
+        fn beginning(shm: &Path) -> Vec<u8> {
+            let mut bytes = vec![0; 96];
+            std::io::Read::read_exact(&mut fs::File::open(shm).unwrap(), &mut bytes).unwrap();
+            bytes
+        }
+
         impl Drop for Program {
             fn drop(&mut self) {
                 let _ = self.process.kill();
                 let _ = self.process.wait();
                 let _ = fs::remove_dir_all(&self.root);
+            }
+        }
+
+        /// Not a test: another process that has a database open, and runs the statements it is sent.
+        #[cfg(windows)]
+        #[test]
+        #[ignore]
+        fn stands_in_for_sqlite3() {
+            let Some(path) = std::env::var_os("PURRLORD_DATABASE") else { return };
+            let database = Database::make(Path::new(&path)).unwrap();
+            println!();
+            for line in std::io::stdin().lines().map(Result::unwrap) {
+                match line.strip_prefix(".print ") {
+                    Some(word) => println!("{word}"),
+                    // It takes the first statement of several.
+                    None => line.split_inclusive(';').for_each(|statement| assert!(database.rows(statement, &[]).is_some(), "{statement}")),
+                }
             }
         }
 
@@ -390,7 +426,8 @@ mod tests {
             message(&mut program, "asks", 2, runs, &[tool("question", "running", json!({"questions": [{"question": "어느 쪽으로 할까요?"}]}))]);
             message(&mut program, "old", 200, ended(200), &[]);
 
-            let files = || ["opencode.db", "opencode.db-wal", "opencode.db-shm"].map(|name| fs::read(program.root.join(name)).unwrap());
+            // Windows lets nobody read the end of the last one, where the locks are.
+            let files = || ["opencode.db", "opencode.db-wal", "opencode.db-shm"].map(|name| if cfg!(windows) && name.ends_with("shm") { beginning(&program.root.join(name)) } else { fs::read(program.root.join(name)).unwrap() });
             let before = files();
             let mut watcher = program.watcher();
             let scan = watcher.scan();

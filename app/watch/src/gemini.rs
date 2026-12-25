@@ -60,11 +60,12 @@ impl Gemini {
                 continue;
             }
             let cwd = fs::read_to_string(project.path().join(".project_root")).map(|text| text.trim().to_string()).ok().filter(|text| !text.is_empty());
-            let cwd = cwd.unwrap_or_else(|| project.file_name().to_string_lossy().into_owned());
+            let cwd = cwd.map(spelled).unwrap_or_else(|| project.file_name().to_string_lossy().into_owned());
             for chat in fs::read_dir(&chats).into_iter().flatten().flatten() {
                 let name = chat.file_name();
                 let is = name.to_str().is_some_and(|name| name.starts_with("session-") && name.ends_with(".jsonl"));
-                if is && chat.metadata().is_ok_and(|info| now.saturating_sub(written(&info)) < REST_MIN * 60_000) {
+                // Not what the folder says of it: on Windows that is behind while the file is open.
+                if is && fs::metadata(chat.path()).is_ok_and(|info| now.saturating_sub(written(&info)) < REST_MIN * 60_000) {
                     self.recent.insert(chat.path(), cwd.clone());
                 }
             }
@@ -101,6 +102,15 @@ impl Source for Gemini {
         }
         look
     }
+}
+
+/// The folder as it is spelled on the disk. Gemini CLI writes it down in small letters on Windows.
+fn spelled(folder: String) -> String {
+    if !cfg!(windows) {
+        return folder;
+    }
+    let real = fs::canonicalize(&folder).ok().and_then(|path| Some(path.to_str()?.strip_prefix(r"\\?\")?.to_string()));
+    real.filter(|real| real.to_lowercase() == folder.to_lowercase()).unwrap_or(folder)
 }
 
 fn first(path: &Path) -> Option<(String, u64)> {
@@ -204,6 +214,18 @@ mod tests {
         // You said no, or went back.
         assert_eq!(read(&[asked.clone(), begun, with(message("2", 2_000, "gemini", ""), runs("cancelled"))]).0, Some(Turn::Over { at: 2_000, left: false }));
         assert_eq!(read(&[asked, json!({"$rewindTo": "1"})]).0, None);
+    }
+
+    #[test]
+    fn a_folder_has_the_letters_it_has_on_the_disk() {
+        let root = std::env::temp_dir().join(format!("purrlord-Spelled-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let real = fs::canonicalize(&root).unwrap().to_str().unwrap().trim_start_matches(r"\\?\").to_string();
+        assert_eq!(spelled(real.clone()), real);
+        #[cfg(windows)]
+        assert_eq!(spelled(real.to_lowercase()), real);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(spelled("gone/for good".into()), "gone/for good");
     }
 
     #[test]

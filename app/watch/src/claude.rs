@@ -202,8 +202,9 @@ struct Owed {
 /// Looks at the sessions of Claude Code.
 pub struct Claude {
     root: PathBuf,
-    /// Where the desktop app keeps its file for each session.
-    desktop: Option<PathBuf>,
+    /// Says where the desktop app keeps its file for each session, in the order to look through. An update of the app
+    /// may move them.
+    desktop: Box<dyn Fn() -> Vec<PathBuf> + Send>,
     entries: HashMap<String, Entry>,           // session file name -> what it last said
     transcripts: HashMap<String, Option<PathBuf>>, // session id -> its transcript, once looked for
     tails: HashMap<PathBuf, (u64, SystemTime, bool, Tail)>, // transcript -> its size and time when last read, and whether the opener was looked for
@@ -219,14 +220,14 @@ impl Claude {
     pub fn new() -> Claude {
         match told("CLAUDE_CONFIG_DIR") {
             Some(root) => Claude::at(root),
-            None => Claude { desktop: desktop(&home()), ..Claude::at(folder()) },
+            None => Claude { desktop: Box::new(|| desktop(&home())), ..Claude::at(folder()) },
         }
     }
 
     /// Watches one folder. The desktop app's files are looked for in `claude-code-sessions` inside it.
     pub fn at(root: PathBuf) -> Claude {
-        let desktop = Some(root.join("claude-code-sessions"));
-        Claude { root, desktop, entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
+        let inside = root.join("claude-code-sessions");
+        Claude { root, desktop: Box::new(move || vec![inside.clone()]), entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
     }
 
     /// The end of a session's transcript, and how many minutes ago it was last written. With `deep`, a turn whose
@@ -256,11 +257,11 @@ impl Claude {
 
     /// What the desktop app's file says about a session. `None` for a session the app does not run.
     fn meta(&mut self, entry: &Entry) -> Option<Meta> {
-        let dir = self.desktop.as_ref()?;
+        let folders = &self.desktop;
         if entry.host.is_empty() || entry.host.contains(['/', '\\']) {
             return None;
         }
-        let path = self.hosts.entry(entry.host.clone()).or_insert_with(|| find_meta(dir, &entry.host)).clone()?;
+        let path = self.hosts.entry(entry.host.clone()).or_insert_with(|| folders().iter().find_map(|dir| find_meta(dir, &entry.host))).clone()?;
         let info = fs::metadata(&path).ok()?;
         let written = info.modified().unwrap_or(UNIX_EPOCH);
         let last = self.metas.get(&path).cloned();
@@ -381,7 +382,7 @@ impl Source for Claude {
                 child,
                 kin: eldest(&entry.host, &parents).to_string(),
                 pid: entry.pid,
-                host: entry.host.clone(),
+                host: if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() },
             });
         }
         self.owed.retain(|session, _| live.iter().any(|entry| &entry.session == session));
@@ -419,15 +420,23 @@ fn find_transcript(root: &Path, session: &str, cwd: &str) -> Option<PathBuf> {
 }
 
 /// Where the desktop app keeps a file for each session it runs.
-fn desktop(home: &Path) -> Option<PathBuf> {
-    let base = if cfg!(target_os = "macos") {
-        home.join("Library/Application Support")
-    } else if cfg!(windows) {
-        PathBuf::from(std::env::var_os("APPDATA")?)
-    } else {
-        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"))
-    };
-    Some(base.join("Claude").join("claude-code-sessions"))
+fn desktop(home: &Path) -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let base = |variable: &str, usual: &str| told(variable).unwrap_or_else(|| home.join(usual));
+        return desktop_on_windows(&base("LOCALAPPDATA", "AppData/Local"), &base("APPDATA", "AppData/Roaming"));
+    }
+    let base = if cfg!(target_os = "macos") { home.join("Library/Application Support") } else { told("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")) };
+    vec![base.join("Claude/claude-code-sessions")]
+}
+
+/// The app that Windows installs as a package keeps them in `Claude-Data`, in a folder named after the package. Before
+/// that they were in `Roaming`, or where Windows puts what a package writes there. The newest place comes first: an
+/// older one may still have what was moved out of it.
+fn desktop_on_windows(local: &Path, roaming: &Path) -> Vec<PathBuf> {
+    let inside = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().filter(|entry| entry.file_name().to_string_lossy().to_ascii_lowercase().starts_with("claude_")).map(|entry| entry.path());
+    let packages = inside(local.join("Packages")).map(|package| package.join("LocalCache").join("Roaming").join("Claude"));
+    let all = inside(local.join("Claude-Data")).chain(packages).chain([roaming.join("Claude")]);
+    all.map(|folder| folder.join("claude-code-sessions")).filter(|folder| folder.is_dir()).collect()
 }
 
 /// The app's file for a session is two folders down, named after the session.
@@ -524,6 +533,44 @@ mod tests {
         assert_eq!(on("mcp__something__else", r#"{"x":1}"#), "");
         assert_eq!(clip("  첫 줄은 남기고 아주 길면 자른다\n둘째 줄은 버린다", 8), "첫 줄은 남기고…");
         assert_eq!(clip("short", 8), "short");
+    }
+
+    #[test]
+    fn the_app_on_windows_has_had_its_files_in_three_places() {
+        let root = std::env::temp_dir().join(format!("purrlord-watch-places-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (local, roaming) = (root.join("Local"), root.join("Roaming"));
+        assert_eq!(desktop_on_windows(&local, &roaming), [PathBuf::new(); 0]);
+        let places = [local.join("Claude-Data/claude_x1/claude-code-sessions"), local.join("Packages/Claude_x1/LocalCache/Roaming/Claude/claude-code-sessions"), roaming.join("Claude/claude-code-sessions")];
+        for (at, place) in places.iter().enumerate().rev() {
+            fs::create_dir_all(place.join("a/b")).unwrap();
+            fs::create_dir_all(local.join("Packages/Another.App_x1/LocalCache/Roaming/Claude/claude-code-sessions")).unwrap();
+            assert_eq!(desktop_on_windows(&local, &roaming), places[at..], "the newest first");
+        }
+        // A file that was left behind where the app was before is not the one that counts.
+        for place in [&places[0], &places[2]] {
+            fs::write(place.join("a/b/local_1.json"), "{}").unwrap();
+        }
+        assert_eq!(desktop_on_windows(&local, &roaming).iter().find_map(|dir| find_meta(dir, "local_1")), Some(places[0].join("a/b/local_1.json")));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_on_windows_is_found_by_its_name() {
+        let root = std::env::temp_dir().join(format!("purrlord-watch-drive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (cwd, folder) in [(r"C:\Users\me\my.proj", "C--Users-me-my-proj"), (r"d:\work\고양이 집", "d--work------"), (r"\\server\share\x", "--server-share-x")] {
+            // The others are there so that it is not found by looking everywhere.
+            let [file, ..] = [folder, "!", "zz"].map(|folder| {
+                let file = root.join("projects").join(folder).join("s.jsonl");
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(&file, "").unwrap();
+                file
+            });
+            assert_eq!(find_transcript(&root, "s", cwd), Some(file.clone()), "{cwd}");
+            fs::remove_file(&file).unwrap();
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

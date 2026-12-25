@@ -12,6 +12,9 @@ mod session;
 mod sqlite;
 mod system;
 
+#[cfg(windows)]
+pub use system::{began, openers};
+
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
@@ -74,8 +77,9 @@ pub struct Cat {
     /// Its process, by which the terminal it runs in is found. 0 for a made-up one. The page does not need it.
     #[serde(skip)]
     pub pid: u32,
-    /// How its window is found without a process: what the desktop app calls it, by which the app opens it, or for
-    /// the other coding agents what `go.rs` in the app reads there. Empty for a session of Claude Code in a terminal.
+    /// How its window is found without a process: what the desktop app calls it, by which the app opens it, or the
+    /// coding agent's name, a colon, and what `go.rs` in the app reads there. For a session of Claude Code in a
+    /// terminal that is its folder.
     #[serde(skip)]
     pub host: String,
 }
@@ -384,9 +388,9 @@ fn read_tail(path: &Path, max: u64) -> Option<String> {
     })
 }
 
-/// The home folder.
+/// The home folder. On Windows some programs set `HOME` for themselves, and none of the coding agents asks for it there.
 fn home() -> PathBuf {
-    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
+    told(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap_or_default()
 }
 
 /// The folder this variable names, if it is set to one.
