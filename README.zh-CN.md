@@ -63,7 +63,7 @@ Purrlord 读取的是这些工具本来就会存在磁盘上的记录，所以�
 Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-第一次启动时会有一段简短的新手引导，让你选择要显示哪些工具的会话，并试着和猫咪互动。在 Mac 上，程序坞里没有图标，设置和帮助都在菜单栏的猫咪图标里。想让它开机启动，就在“系统设置”的“登录项”里添加它。不想用了，就从菜单里退出，再把应用移到废纸篓；它自己的设置保存在 `~/Library/Application Support`、`~/Library/WebKit` 和 `~/Library/Caches` 里的 `io.github.purrlord.purrlord` 文件夹。在 Windows 上，从“已安装的应用”里卸载，同名文件夹在 `%APPDATA%` 和 `%LOCALAPPDATA%` 里。
+第一次启动时会有一段简短的新手引导，让你选择要显示哪些工具的会话，并试着和猫咪互动。在 Mac 上，程序坞里没有图标，设置和帮助都在菜单栏的猫咪图标里。想让猫咪每次开机都在，就在新手引导或设置里打开“开机时自动打开”，它一开始是关着的。不想用了，就先关掉这个开关，从菜单里退出，再把应用移到废纸篓；它自己的设置保存在 `~/Library/Application Support`、`~/Library/WebKit` 和 `~/Library/Caches` 里的 `io.github.purrlord.purrlord` 文件夹。在 Windows 上，从“已安装的应用”里卸载，同名文件夹在 `%APPDATA%` 和 `%LOCALAPPDATA%` 里。
 
 自行构建需要 [Rust](https://rustup.rs) 1.92 或更高版本、Node.js 20 或更高版本、[pnpm](https://pnpm.io) 10 或更高版本，以及 Apple 的命令行工具（`xcode-select --install`）。克隆下来约 60 MB，大部分是图片。
 
@@ -96,7 +96,7 @@ Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 
 - OpenCode：`~/.local/share/opencode` 里的数据库，仅在 OpenCode 运行时读取
 - Gemini CLI：`~/.gemini/tmp`
 
-它写入的内容只留在自己的设置里：你的选择、每种毛色的猫和你有多亲近、家猫的样子和位置，以及最近 300 个会话的 id，这样每个会话都能一直对应同一只猫。它不保存会话名称，也不保存任何对话内容。在 Mac 上点击猫咪时，它会通过 `ps`、`lsof` 查找会话在哪里运行，在 tmux 里还会用到 `tmux`。要把“终端”或 iTerm 的标签页切到最前面时，macOS 会询问一次是否允许。
+它写入的内容只留在自己的设置里：你的选择、每种毛色的猫和你有多亲近、家猫的样子和位置，以及最近 300 个会话的 id，这样每个会话都能一直对应同一只猫。打开“开机时自动打开”后，应用会加入 Mac 的登录项或 Windows 的启动应用，关掉就会移除。它不保存会话名称，也不保存任何对话内容。在 Mac 上点击猫咪时，它会通过 `ps`、`lsof` 查找会话在哪里运行，在 tmux 里还会用到 `tmux`。要把“终端”或 iTerm 的标签页切到最前面时，macOS 会询问一次是否允许。
 
 ## 占用多少资源
 

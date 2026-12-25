@@ -63,7 +63,7 @@ Or let your coding agent do it. Paste this into Claude Code, Codex or whichever 
 Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar. To have it from the start, add it to Login Items in the System Settings. To be rid of it, quit it from its menu and put the app into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`.
+The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar. To have the cats there whenever you log in, turn on "Open at login" in the introduction or in the settings; it is off at first. To be rid of the app, turn that off again, quit it from its menu and put it into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`.
 
 To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 60 MB, most of it pictures.
 
@@ -96,7 +96,7 @@ Every two seconds it looks at these records and only reads them:
 - OpenCode: its database in `~/.local/share/opencode`, while OpenCode is running
 - Gemini CLI: `~/.gemini/tmp`
 
-What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat on a Mac it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
+What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. "Open at login" adds the app to the login items of your Mac, or to the programs that Windows starts, and turning it off takes it out again. It keeps no titles and nothing of what was said. When you click a cat on a Mac it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
 
 ## What it costs
 

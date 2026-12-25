@@ -4,6 +4,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 ## Unreleased
 
+- The app can open by itself when you log in. It is off until you turn on "Open at login" in the introduction or in the settings. If you put the app among the Login Items of your Mac yourself, the switch is on already
 - A click on a Codex cat whose session has no window of its own opens that session in the Codex desktop app, if the app is open
 - A click on an OpenCode cat finds the terminal of the newer versions too, whose program has another name
 - On a Mac, a click on a Codex cat finds the terminal even if Codex keeps the session in a server in the background

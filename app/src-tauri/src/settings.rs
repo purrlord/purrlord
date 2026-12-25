@@ -3,7 +3,7 @@
 //! that changes.
 
 use crate::words::{self, Language, Tongue};
-use crate::{news, Shared};
+use crate::{login, news, Shared};
 use purrlord_watch::Tool;
 use serde::Serialize;
 use std::path::Path;
@@ -13,9 +13,9 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1024.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1072.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 34] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "news", "newer"];
+const CHOICES: [&str; 35] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -197,6 +197,8 @@ pub struct Now {
     /// Every language there is, by its short name and by its own.
     languages: Vec<(&'static str, &'static str)>,
     version: &'static str,
+    /// It opens by itself when somebody logs in, as the system says.
+    login: bool,
     /// GitHub is asked once a day whether there is a newer version, and this is the one there is.
     news: bool,
     newer: Option<String>,
@@ -225,6 +227,7 @@ fn now(shared: &Shared) -> Now {
         language: shared.tongue.lock().unwrap().name(),
         languages: words::all().collect(),
         version: env!("CARGO_PKG_VERSION"),
+        login: login::on(),
         news: shared.news.load(Ordering::Relaxed),
         newer: shared.newer.lock().unwrap().map(news::written),
     }

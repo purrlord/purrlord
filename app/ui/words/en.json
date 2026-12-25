@@ -87,6 +87,7 @@
     "tools": "Tools to watch",
     "no-records": "No records yet",
     "version": "Version",
+    "login": "Open at login",
     "news": "Tell me about new versions",
     "news-why": "Checks the version number on GitHub once a day",
     "newer": "Version {n} is out",

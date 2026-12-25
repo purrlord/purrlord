@@ -63,7 +63,7 @@ Purrlord는 도구들이 원래 디스크에 남기는 기록을 읽습니다. �
 Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-처음 켜면 짧은 안내가 나와서 어떤 도구를 볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 맥을 켤 때 같이 켜지게 하려면 시스템 설정의 로그인 항목에 넣으세요. 지울 때는 메뉴에서 종료하고 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다.
+처음 켜면 짧은 안내가 나와서 어떤 도구를 볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 컴퓨터를 켤 때마다 고양이가 나오게 하려면 첫 안내나 설정에서 "컴퓨터 켜면 같이 켜기"를 켜세요. 처음에는 꺼져 있습니다. 지울 때는 이 스위치를 끄고 메뉴에서 종료한 다음 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다.
 
 직접 빌드하려면 [Rust](https://rustup.rs) 1.92 이상, Node.js 20 이상, [pnpm](https://pnpm.io) 10 이상, 애플 명령줄 도구(`xcode-select --install`)가 필요합니다. 내려받는 양은 60MB쯤이고 대부분 그림입니다.
 
@@ -96,7 +96,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 - OpenCode: `~/.local/share/opencode`의 데이터베이스(OpenCode가 켜져 있을 때만)
 - Gemini CLI: `~/.gemini/tmp`
 
-앱이 쓰는 것은 앱 자신의 설정에만 남습니다. 자리와 털색처럼 내가 고른 값, 털색마다 쌓인 친밀도, 집고양이의 모습과 자리, 그리고 세션이 늘 같은 고양이로 나오게 하려고 적어 두는 최근 세션 300개의 id입니다. 제목이나 대화 내용은 남기지 않습니다. 맥에서 고양이를 클릭하면 `ps`와 `lsof`로, tmux 안이면 `tmux`로도 세션이 도는 곳을 찾습니다. Terminal이나 iTerm의 탭을 앞으로 가져와도 되는지는 macOS가 처음 한 번 묻습니다.
+앱이 쓰는 것은 앱 자신의 설정에만 남습니다. 자리와 털색처럼 내가 고른 값, 털색마다 쌓인 친밀도, 집고양이의 모습과 자리, 그리고 세션이 늘 같은 고양이로 나오게 하려고 적어 두는 최근 세션 300개의 id입니다. "컴퓨터 켜면 같이 켜기"를 켜면 맥의 로그인 항목이나 윈도우의 시작 프로그램에 앱이 올라가고, 끄면 빠집니다. 제목이나 대화 내용은 남기지 않습니다. 맥에서 고양이를 클릭하면 `ps`와 `lsof`로, tmux 안이면 `tmux`로도 세션이 도는 곳을 찾습니다. Terminal이나 iTerm의 탭을 앞으로 가져와도 되는지는 macOS가 처음 한 번 묻습니다.
 
 ## 컴퓨터를 얼마나 쓰나
 

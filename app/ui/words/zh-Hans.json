@@ -87,6 +87,7 @@
     "tools": "显示哪些工具的会话",
     "no-records": "暂无记录",
     "version": "版本",
+    "login": "开机时自动打开",
     "news": "有新版本时告诉我",
     "news-why": "每天一次，只在 GitHub 上查看版本号",
     "newer": "新版本 {n}",
