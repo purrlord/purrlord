@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 960.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1024.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
 const CHOICES: [&str; 34] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "news", "newer"];
 
