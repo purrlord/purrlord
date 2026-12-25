@@ -3,7 +3,7 @@
    what is kept only until the page is closed. On top of that the page has buttons for the toys and is used with a finger.
 
    Of the scripts of the app this uses, by name (site/build.mjs looks whether they are still there):
-   global cats, rod, nip, menu, pressed, hauled, calm, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, LINE, GROUND */
+   global cats, rod, nip, menu, pressed, hauled, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, LINE, GROUND */
 (() => {
   const root = document.documentElement;
   const stage = document.getElementById('stage');
@@ -169,7 +169,7 @@
   const tells = (name, payload) => heard[name]?.({ payload });
   let wants = false; // the strip takes clicks where the pointer is now
   const does = {
-    hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: null, ...spoken() }), // with `log` it says what it does, see `note`
+    hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: false, ...spoken() }), // they run and jump whatever the system says; with `log` it says what it does, see `note`
     cats() {
       up = true;
       return sessions();
@@ -414,7 +414,7 @@
         }
         if (sprays >= 3) return;
       } else tells('point', swings(middle, kind, t));
-      if (!calm || kind === 'spray') dangling = requestAnimationFrame(next);
+      dangling = requestAnimationFrame(next);
     };
     tells('point', swings(middle, kind, 0));
     dangling = requestAnimationFrame(next);
