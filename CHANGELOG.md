@@ -2,7 +2,7 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## 0.1.0 (2026-12-25)
+## 1.0.0 (2026-12-25)
 
 The first version.
 

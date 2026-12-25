@@ -1,6 +1,6 @@
 name: Release
 
-# A tag like v0.1.0 builds the app for macOS and Windows and puts it into a draft release. Nobody sees the draft until it
+# A tag like v1.0.0 builds the app for macOS and Windows and puts it into a draft release. Nobody sees the draft until it
 # is published by hand on the Releases page. Started by hand, this builds the same files and makes no release of them.
 on:
   push:
