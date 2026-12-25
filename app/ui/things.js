@@ -143,7 +143,7 @@ function nooks(thing) {
   const spots = {
     right: () => [...left(tower, TAGS), ...left(wheel, 8), ...left(tower, 40), ...alone(edge)],
     left: () => [...right(tower, TAGS), ...right(wheel, 8), ...right(tower, 40), ...alone(width() - edge)],
-    center: () => [...right(wheel, 8), ...left(tower, TAGS), ...left(tower, 40), ...alone(width() - edge)],
+    center: () => [...right(wheel, 8), ...left(tower, TAGS), ...left(tower, 40), ...left(wheel, 8), ...right(tower, 40), ...alone(width() - edge)],
     wide: () => [width() / 2, ...left(wheel, 8), ...right(tower, 40)],
   }[flank]();
   return spots.map(Math.round).find((x) => x === inside(thing, x) && clearOf(thing, x, true)) ?? null;

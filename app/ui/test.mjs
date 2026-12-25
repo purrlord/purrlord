@@ -5769,7 +5769,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   }
   // Six of them, with and without furniture, on wide and narrow screens: always on the screen, apart, and not behind a piece.
   crew(6);
-  for (const wide of [3000, 1600, 1000]) for (const kinds of [[], ['wheel', 'tower', 'bowl', 'basin']]) {
+  for (const wide of [3000, 1512, 1000]) for (const kinds of [[], ['wheel', 'tower', 'bowl', 'basin']]) {
     window.innerWidth = wide;
     run('reseat')();
     for (const kind of ['wheel', 'tower', 'bowl', 'basin']) if (run('[...things.keys()]').includes(kind) !== kinds.includes(kind)) heard.thing({ payload: kind });
@@ -5780,6 +5780,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(at.every((x, i) => x >= 115 && x <= wide - 115 && (!i || at[i - 1] - x >= Math.min(90, (wide - 236) / 5 - 1))), `${to} ${wide} ${kinds}: ${at}`);
       assert.ok(at.every((x) => !out.some(([a, b]) => x > a && x < b)), `${to} ${wide} ${kinds}: nobody sits behind it: ${at}`);
       assert.ok(gap <= 232, 'a tag is no wider than it was');
+      if (kinds.length && wide > 1000) {
+        const all = ['wheel', 'tower', 'bowl'].map((kind) => pieces.get(kind));
+        assert.ok(all.every((one) => all.every((other) => one === other || Math.abs(one.x - other.x) >= (one.w + other.w) / 2 - 1)), `apart at ${wide}, ${to}: ${all.map((one) => `${one.kind} ${one.x}`)}`);
+      }
       if (!kinds.length || wide < 3000) continue;
       // The furniture is where they are: beside them, on either side of them, or all over the screen.
       const [wheel, tower, bowl, basin] = kinds.map((kind) => pieces.get(kind));
