@@ -3602,14 +3602,16 @@ function lift() {
   invoke('grab', { on: true, carrying: true });
 }
 
-/* A click on a cat: the window its session runs in comes to the front. If there is none to be found, its tag says
-   so for a moment. A cat of the house has no session: it is petted, and the keyboard goes back to whoever had it. */
+/* A click on a cat: the window its session runs in comes to the front. If the session has none, or it is not to be found,
+   the cat's tag says so for a moment. A cat of the house has no session: it is petted, and the keyboard goes back to
+   whoever had it. */
 async function visit(cat) {
   if (housed(cat)) return fuss(cat, performance.now()), void invoke('back');
   say({ go: cat.id });
-  if (await invoke('go', { id: cat.id })) return;
+  const word = await invoke('go', { id: cat.id }); // none if it did
+  if (!word) return;
   clearTimeout(cat.sorry);
-  cat.what.textContent = WORDS.lost;
+  cat.what.textContent = cat.sorrow = WORDS[word];
   cat.sorry = setTimeout(() => {
     cat.sorry = null;
     cat.lean(); // it says again what it said

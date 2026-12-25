@@ -106,7 +106,7 @@ With six cats, the wheel and the tree on screen, the app and its web view togeth
 
 - Linux.
 - Windows is new. The app builds on Windows 11 and its tests pass there, and nobody has used it for a day yet. Sessions that run inside WSL get no cat: WSL keeps their records in a file system of its own. A click brings the right tab of Windows Terminal to the front only if no other tab has the same title.
-- What a click does has been used with the Claude desktop app, and tried on a Mac with the Codex app and with Codex in tmux. For OpenCode and Gemini CLI, and for tabs in Terminal and iTerm, it is covered by tests on made-up process lists only. On Windows a click may find no window for Codex in a terminal, because Codex can keep such sessions in a server in the background.
+- What a click does has been used with the Claude desktop app, and tried on a Mac with Codex: in its desktop app, in windows of Terminal and in tmux. For OpenCode and Gemini CLI, and for iTerm, it is covered by tests on made-up process lists only. A session that runs without a window, as in a tmux that no terminal shows, says so. On Windows a click may find no window for Codex in a terminal, because Codex can keep such sessions in a server in the background.
 - The strip lies on the main screen only.
 
 ## Taking part

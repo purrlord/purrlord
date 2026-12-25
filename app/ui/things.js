@@ -1522,7 +1522,7 @@ function berth(cat, pick, now) {
 /* How big the tag of a cat is when so much of it is there, see crop(). Measured when it says something else. */
 function size(cat, how) {
   const { tag } = cat;
-  const key = [cat.sorry ? WORDS.lost : cat.said, cat.who.textContent, gap()].join('\n');
+  const key = [cat.sorry ? cat.sorrow : cat.said, cat.who.textContent, gap()].join('\n');
   if (!cat.sized || cat.sized.key !== key) cat.sized = { key };
   if (!cat.sized[how]) {
     cat.crop(how);

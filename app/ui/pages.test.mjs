@@ -214,7 +214,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.equal(kept.getItem('fond'), '{}');
   const { invoke } = context.PURRLORD.core;
   assert.equal(await invoke('hello'), 'hello');
-  assert.equal(await invoke('go', { id: 'a' }), true);
+  assert.equal(await invoke('go', { id: 'a' }), '');
   await invoke('grab', { on: true, carrying: false });
   await invoke('note', { text: JSON.stringify({ put: 'a' }) });
   assert.deepEqual(tried, ['click']);

@@ -12,6 +12,9 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - The cats of Codex sessions say again which command is running and which file is being changed
 - The cat of a new Codex session is there with your first message. It could take half a minute
 - On a Mac, a click on a session in tmux brings the terminal to the front as well, and not only the pane inside it. This goes for Claude Code too
+- On a Mac, a click also finds a session in a tmux with a socket of its own (`tmux -L`, `tmux -S`)
+- On a Mac, a click no longer brings up a finished Terminal window in place of the one the session is in
+- On a Mac, a cat whose session runs without a window says so when you click it. It used to say that the window was not found, as if something had gone wrong
 
 ## 1.0.2 (2026-12-26)
 

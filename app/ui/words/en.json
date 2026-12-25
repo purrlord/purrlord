@@ -18,7 +18,8 @@
     "now": "just now",
     "ago": "{n}m ago",
     "since": "{n}m",
-    "lost": "No window found"
+    "lost": "No window found",
+    "bare": "Runs without a window"
   },
   "menu": {
     "pet": "Pet",

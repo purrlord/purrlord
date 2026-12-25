@@ -19,6 +19,15 @@
 /// How it went, for the page and the log.
 pub type Outcome = Result<&'static str, String>;
 
+/// What a click says of a session that runs where nothing can be shown: behind no terminal, or in a tmux that no terminal
+/// has open.
+const UNSEEN: &str = "it has no window";
+
+/// Whether it went wrong because there is no window at all, and not because one was not found.
+pub fn unseen(why: &str) -> bool {
+    why.starts_with(UNSEEN)
+}
+
 /// The link that opens a session in the Claude desktop app. `None` unless it is plainly the app's name for one.
 fn link(host: &str) -> Option<String> {
     let plain = host.starts_with("local_") && host.len() < 80 && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
@@ -122,8 +131,11 @@ fn terminal(pid: u32, folder: &str) -> Outcome {
 #[cfg(target_os = "macos")]
 fn terminal(pid: u32, _folder: &str) -> Outcome {
     let mut found = trace(&run("/bin/ps", &["-axo", "pid=,ppid=,tty=,comm="])?, pid);
-    if found.tmux {
-        let client = pane(found.tty.as_deref().ok_or("no terminal device")?)?;
+    if found == Found::default() {
+        return Err(format!("{UNSEEN}: it runs in no terminal"));
+    }
+    if let Some(server) = found.tmux {
+        let client = pane(server, found.tty.as_deref().ok_or("no terminal device")?)?;
         found = trace(&run("/bin/ps", &["-axo", "pid=,ppid=,tty=,comm="])?, client);
     }
     let app = found.app.ok_or("no app that it runs under")?;
@@ -181,6 +193,9 @@ fn first(pids: Vec<u32>, show: impl Fn(u32) -> Outcome) -> Outcome {
 #[cfg(target_os = "macos")]
 fn client(agent: &str, folder: &str) -> Result<Option<u32>, String> {
     let started = clients(&run("/bin/ps", &["-axo", "pid=,tty=,args="])?, agent);
+    if started.is_empty() && agent == "codex" {
+        return Err(format!("{UNSEEN}: no terminal runs Codex"));
+    }
     let list = started.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
     let folders = if started.is_empty() { String::new() } else { run("/usr/sbin/lsof", &["-a", "-d", "cwd", "-p", &list, "-Fpn"]).unwrap_or_default() };
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.into());
@@ -304,8 +319,8 @@ struct Found {
     tty: Option<String>,
     /// The folder of the app it runs under, such as `/Applications/iTerm.app`.
     app: Option<String>,
-    /// It runs inside tmux, whose server runs under no app.
-    tmux: bool,
+    /// The server of tmux, for one that runs inside that. It runs under no app.
+    tmux: Option<u32>,
 }
 
 /// Goes from a process up through the ones that started it, in what `ps` printed.
@@ -330,7 +345,7 @@ fn trace(ps: &str, pid: u32) -> Found {
         let name = comm.rsplit('/').next().unwrap_or(comm);
         // What shows a session of tmux in a terminal is called tmux as well, and runs under the terminal like any program.
         if at != pid && (name == "tmux" || name.starts_with("tmux:")) {
-            found.tmux = true;
+            found.tmux = Some(at);
             break;
         }
         if name.starts_with("iTermServer") {
@@ -351,26 +366,37 @@ fn trace(ps: &str, pid: u32) -> Found {
     found
 }
 
-/// Makes the tmux pane on this terminal device the current one, and gives the process that shows its session.
+/// The socket a server of tmux listens on, in what `lsof` printed: `n` and its path.
+#[cfg(any(target_os = "macos", test))]
+fn socket(lsof: &str) -> Option<&str> {
+    lsof.lines().filter_map(|line| line.strip_prefix('n')).find(|path| path.starts_with('/'))
+}
+
+/// Makes the tmux pane on this terminal device the current one, and gives the process that shows its session. There can
+/// be several servers of tmux, each with a socket of its own (`tmux -L`, `tmux -S`).
 #[cfg(target_os = "macos")]
-fn pane(tty: &str) -> Result<u32, String> {
+fn pane(server: u32, tty: &str) -> Result<u32, String> {
     let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/opt/local/bin/tmux", "/usr/bin/tmux"].into_iter().find(|path| std::path::Path::new(path).exists()).ok_or("tmux not found")?;
-    let panes = run(tmux, &["list-panes", "-a", "-F", "#{pane_tty} #{pane_id} #{window_id} #{session_id}"])?;
+    let open = run("/usr/sbin/lsof", &["-a", "-U", "-p", &server.to_string(), "-Fn"])?;
+    let at = socket(&open).ok_or("tmux has no socket")?;
+    let run = |args: &[&str]| run(tmux, &[&["-S", at][..], args].concat());
+    let panes = run(&["list-panes", "-a", "-F", "#{pane_tty} #{pane_id} #{window_id} #{session_id}"])?;
     let device = format!("/dev/{tty}");
     let mut at = panes.lines().map(|line| line.split(' ')).find(|line| line.clone().next() == Some(&device)).ok_or("no such pane")?.skip(1);
     let (pane, window, session) = (at.next().unwrap_or(""), at.next().unwrap_or(""), at.next().unwrap_or(""));
-    run(tmux, &["select-window", "-t", window])?;
-    run(tmux, &["select-pane", "-t", pane])?;
-    run(tmux, &["list-clients", "-t", session, "-F", "#{client_pid}"])?.lines().next().and_then(|pid| pid.parse().ok()).ok_or_else(|| "nothing shows that tmux session".to_string())
+    run(&["select-window", "-t", window])?;
+    run(&["select-pane", "-t", pane])?;
+    run(&["list-clients", "-t", session, "-F", "#{client_pid}"])?.lines().next().and_then(|pid| pid.parse().ok()).ok_or_else(|| format!("{UNSEEN}: no terminal has that tmux session open"))
 }
 
+/// A tab whose shell has ended may still be there. It keeps the name of its device, and a new tab may have the same one.
 #[cfg(target_os = "macos")]
 const TERMINAL: &str = r#"on run argv
   tell application id "com.apple.Terminal"
     repeat with w in windows
       try
         repeat with t in tabs of w
-          if tty of t is (item 1 of argv) then
+          if tty of t is (item 1 of argv) and (count of (processes of t as list)) > 0 then
             set selected of t to true
             set miniaturized of w to false
             set index of w to 1
@@ -743,11 +769,11 @@ mod tests {
     #[test]
     fn a_session_in_a_terminal_is_traced_to_its_tab() {
         let found = |tty: &str, app: Option<&str>, tmux| Found { tty: Some(tty.into()), app: app.map(Into::into), tmux };
-        assert_eq!(trace(PS, 412), found("ttys003", Some("/System/Applications/Utilities/Terminal.app"), false));
-        assert_eq!(trace(PS, 512), found("ttys004", Some("/Applications/iTerm.app"), false));
-        assert_eq!(trace(PS, 612), found("ttys009", None, true));
-        assert_eq!(trace(PS, 620), found("ttys003", Some("/System/Applications/Utilities/Terminal.app"), false), "it shows what is in tmux");
-        assert_eq!(trace(PS, 712), found("ttys012", Some("/Applications/Cursor.app"), false));
+        assert_eq!(trace(PS, 412), found("ttys003", Some("/System/Applications/Utilities/Terminal.app"), None));
+        assert_eq!(trace(PS, 512), found("ttys004", Some("/Applications/iTerm.app"), None));
+        assert_eq!(trace(PS, 612), found("ttys009", None, Some(600)));
+        assert_eq!(trace(PS, 620), found("ttys003", Some("/System/Applications/Utilities/Terminal.app"), None), "it shows what is in tmux");
+        assert_eq!(trace(PS, 712), found("ttys012", Some("/Applications/Cursor.app"), None));
         assert_eq!(trace(PS, 99), Found::default());
     }
 
@@ -778,6 +804,18 @@ mod tests {
         let ps = format!("{PS}  800     1 ??       /Applications/Open Code.app/Contents/MacOS/Open Code\n");
         assert_eq!(itself(&ps, 800).as_deref(), Some("/Applications/Open Code.app"));
         assert_eq!(itself(&ps, 412), None);
+    }
+
+    #[test]
+    fn a_server_of_tmux_is_asked_by_its_own_socket() {
+        assert_eq!(socket("p600\nf3\nn->0x1f2a\nf6\nn/private/tmp/tmux-501/work\nf8\nn/private/tmp/tmux-501/work\n"), Some("/private/tmp/tmux-501/work"));
+        assert_eq!(socket("p600\nf3\nn->0x1f2a\n"), None);
+    }
+
+    #[test]
+    fn no_window_is_told_from_one_that_was_not_found() {
+        assert!(unseen(&format!("{UNSEEN}: it runs in no terminal; the Codex app is not open")));
+        assert!(!unseen("no such tab") && !unseen("no terminal shows that session"));
     }
 
     #[test]

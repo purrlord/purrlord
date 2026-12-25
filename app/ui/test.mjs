@@ -93,7 +93,7 @@ const said = (lang) => ({ lang, words: JSON.parse(read(`words/${lang}.json`)) })
 const stage = element();
 const root = {}; // the page's own element: it says which language the page is in
 const calls = { curtain: [], note: [], grab: [], moving: [], back: [], toy: [], go: [], things: [] };
-let opens = true; // whether the window of a clicked cat is found
+let opens = ''; // the word for why the window of a clicked cat does not open: none if it does
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const kept = { seats: JSON.stringify({ s3: [1300, Date.now() - WEEK / 2], old: [500, Date.now() - WEEK - 1], 2: 700 }), things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: false } }) }; // what the page keeps between runs: the cat of s3 was moved before, that of another session as well, but more than a week ago, there is a seat as they were kept once, by its number, and the furniture was taken away
 const heard = {};
@@ -527,7 +527,7 @@ assert.equal(pressed.where(now), pressed.home, 'back where it sat');
 heard.point({ payload: null });
 
 // A click opens the window of the session, and the cat stays where it is. A press that is held a moment longer, or
-// goes somewhere, picks the cat up as before. When no window is found the tag says so for a while.
+// goes somewhere, picks the cat up as before. When there is no window, or none is found, the tag says so for a while.
 const tap = (x, y) => (down(press(x, y)), advance(90, check), stage.heard.pointerup({ type: 'pointerup' }));
 const [held0, went] = [calls.grab.filter((each) => each.carrying).length, () => calls.go.map((each) => each.id)];
 heard.point({ payload: { x: pressed.home, y: floor - 30 } });
@@ -535,13 +535,15 @@ tap(pressed.home, floor - 30);
 await null;
 assert.deepEqual([went(), pressed.held, pressed.where(now)], [['s1'], false, pressed.home], 'a click opens the session and picks nobody up');
 const wrote = pressed.what.textContent;
-opens = false;
-tap(pressed.home, floor - 30);
-for (let i = 0; i < 5; i++) await null;
-assert.equal(pressed.what.textContent, '창을 못 찾았어요');
-advance(3_000, check);
-assert.equal(pressed.what.textContent, wrote, 'and then what it said before');
-opens = true;
+for (const [word, says] of [['lost', '창을 못 찾았어요'], ['bare', '창 없이 도는 세션이에요']]) {
+  opens = word;
+  tap(pressed.home, floor - 30);
+  for (let i = 0; i < 5; i++) await null;
+  assert.equal(pressed.what.textContent, says);
+  advance(3_000, check);
+  assert.equal(pressed.what.textContent, wrote, 'and then what it said before');
+}
+opens = '';
 assert.equal(calls.grab.filter((each) => each.carrying).length, held0, 'nobody was carried');
 down(press(pressed.home, floor - 30));
 advance(200, check);
@@ -555,7 +557,7 @@ stage.heard.pointermove({ clientX: pressed.home, clientY: floor - 30, buttons: 1
 stage.heard.pointerup({ type: 'pointerup' });
 down(press(pressed.where(now), floor - 30));
 stage.heard.pointercancel({ type: 'pointercancel' });
-assert.equal(went().length, 2, 'neither of them is a click, and a press that is broken off is none');
+assert.equal(went().length, 3, 'neither of them is a click, and a press that is broken off is none');
 advance(6_000, check);
 heard.point({ payload: null });
 
@@ -6024,7 +6026,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   assert.ok(took());
   down(press(place_.x, place_.y));
   assert.equal(run('pressed').cat, rests, 'with the tag there it is the cat that is pressed');
-  opens = false; // its window is not to be found, and the tag says so also when the pointer has gone
+  opens = 'lost'; // its window is not to be found, and the tag says so also when the pointer has gone
   stage.heard.pointerup({ type: 'pointerup' });
   for (let i = 0; i < 5; i++) await null;
   leave();
@@ -6038,7 +6040,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   tap(rests.where(now), floor - 30);
   for (let i = 0; i < 5; i++) await null;
   assert.equal(reads(rests), '', 'but not where the tags are hidden');
-  opens = true;
+  opens = '';
   leave();
   advance(3_000, check);
 
