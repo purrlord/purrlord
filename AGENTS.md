@@ -39,7 +39,7 @@ The version for Windows is an early one, for Windows 11 on a 64-bit Intel or AMD
 1. Download the installer in PowerShell and check it:
 
    ```powershell
-   $ErrorActionPreference = 'Stop'
+   $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
    $to = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
    $files = (Invoke-RestMethod https://api.github.com/repos/purrlord/purrlord/releases/latest).assets
    foreach ($file in $files | Where-Object name -Match 'windows-setup\.exe$|^SHA256SUMS$') { Invoke-WebRequest -UseBasicParsing $file.browser_download_url -OutFile (Join-Path $to $file.name) }
@@ -48,7 +48,7 @@ The version for Windows is an early one, for Windows 11 on a 64-bit Intel or AMD
    if ($line.Line.Split(' ')[0] -ne (Get-FileHash $setup -Algorithm SHA256).Hash) { throw 'The checksum does not match.' }
    ```
 
-2. Run it with `Start-Process -Wait $setup /S`. It installs for this user only, needs no administrator and goes to `%LOCALAPPDATA%\Purrlord`. If Windows stops it because it is not signed, leave the decision to the person and do not turn any protection off.
+2. Run it with `Start-Process -Wait $setup /S`. In a new PowerShell `$setup` is gone; give the full path of the installer from step 1 there. It installs for this user only, needs no administrator and goes to `%LOCALAPPDATA%\Purrlord`. If Windows stops it because it is not signed, leave the decision to the person and do not turn any protection off.
 
 3. Start it with `Start-Process "$env:LOCALAPPDATA\Purrlord\purrlord.exe"`. `Get-Process purrlord` finds it when it runs.
 

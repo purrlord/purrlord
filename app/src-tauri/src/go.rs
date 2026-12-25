@@ -504,7 +504,8 @@ mod here {
     use std::ptr::{null, null_mut};
     use std::sync::Mutex;
     use std::time::Duration;
-    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, INVALID_HANDLE_VALUE, LPARAM};
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     fn wide(text: &str) -> Vec<u16> {
