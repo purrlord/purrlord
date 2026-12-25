@@ -4,7 +4,7 @@
 
    In a page `data-say` is where the words for an element are, and `data-name` where those for its accessible name are.
    `data-pick` is what a button or a switch asks for, and `data-is` what of the news says whether it is on. `data-one` is
-   what a choice of one is about: `tags` asks for `tags-` and the value. */
+   what a choice of one is about: `tags` asks for `tags-` and the value. `data-when` is there only while that is on. */
 const { core: { invoke }, event: { listen } } = window.__TAURI__;
 const all = (which) => document.querySelectorAll(which);
 const pick = (what) => invoke('choose', { what });
@@ -23,12 +23,13 @@ function speaks(said) {
 let shown = () => {}; // and with the news
 function shows(now) {
   for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
-  const is = { tags: now.tags, tower: now.shape, spread: now.spread, language: now.language };
+  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, language: now.language };
   for (const one of all('select[data-one]')) {
     if (one.dataset.one === 'language') for (const [lang, name] of now.languages) if (![...one.options].some((each) => each.value === lang)) one.append(Object.assign(new Option(name, lang), { lang }));
     one.value = is[one.dataset.one];
   }
   for (const one of all('input[data-one]')) one.checked = one.value === is[one.dataset.one];
+  for (const el of all('[data-when]')) el.hidden = !now[el.dataset.when];
   for (const el of all('[data-unless]')) el.hidden = now.found.includes(el.dataset.unless);
   for (const el of all('[data-version]')) el.textContent = now.version;
   still = now.calm;

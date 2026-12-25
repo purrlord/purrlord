@@ -137,6 +137,7 @@ for (const name of Object.keys(newTower)) delete window.PROPS[name];
 window.PROPS['prop-tower'] = { w: 283, h: 300, perches: [[216.3, 65.5, 131.1], [65.1, 104.9, 120.7], [212.4, 160.3, 130.5], [67.3, 210.3, 131.1], [140.6, 297.6, 133.5]] };
 const films = Object.fromEntries(Object.entries(window.MOVES).filter(([, m]) => m.cols));
 for (const name of Object.keys(films)) delete window.MOVES[name]; // the films have a test of their own, with made-up ones
+vm.runInContext(read('sight.js'), context);
 vm.runInContext(read('things.js'), context);
 vm.runInContext(read('ball.js'), context);
 vm.runInContext(read('nip.js'), context);
@@ -155,7 +156,7 @@ vm.runInContext('var keeps = wears', context);
 remembers(false);
 
 { // The files share one scope: of two functions with the same name only the last would be there.
-  const names = ['things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
+  const names = ['sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
   assert.deepEqual(names.filter((each, i) => names.indexOf(each) !== i), []);
 }
 const cats = vm.runInContext('cats', context);
@@ -1554,13 +1555,13 @@ const PROPS = window.PROPS;
 const { perches } = PROPS['prop-tower'];
 PROPS['prop-tower'].perches = [1, 3, 4].map((i) => perches[i]); // three of them will do at first
 assert.equal(pieces.size, 0);
-assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: false, bowl: false, old: false, reach: 0 }, 'all were taken away before');
+assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: false, bowl: false, basin: false, ring: 'new', old: false, reach: 0 }, 'all were taken away before');
 send();
 advance(15_000, check);
 window.innerWidth = 3000;
 vm.runInContext('reseat()', context);
 heard.thing({ payload: 'tower' });
-assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: true, bowl: false, old: false, reach: PROPS['prop-tower'].h + 100 });
+assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: true, bowl: false, basin: false, ring: 'new', old: false, reach: PROPS['prop-tower'].h + 100 });
 const tower = pieces.get('tower');
 assert.ok(tower.x + tower.w / 2 < vm.runInContext('seatX', context)(5) - 116, 'it stands clear of the seats');
 assert.equal(JSON.parse(kept.things).tower.up, true, 'and is kept');
@@ -1824,7 +1825,7 @@ advance(20_000, check);
 assert.equal(cats.size, 0);
 assert.ok(wheelUp.places.every((place) => !place.cat));
 heard.thing({ payload: 'wheel' });
-assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: false, bowl: false, old: false, reach: 0 });
+assert.deepEqual({ ...calls.things.at(-1) }, { wheel: false, tower: false, bowl: false, basin: false, ring: 'new', old: false, reach: 0 });
 assert.equal(stage.children.length, 0, 'and nothing is left of it all');
 window.innerWidth = 1600;
 vm.runInContext('reseat()', context);
@@ -3173,7 +3174,18 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   assert.ok(pieces.get('bowl') && ['wheel', 'tower'].every((kind) => Math.abs(pieces.get(kind).x - pieces.get('bowl').x) > (pieces.get(kind).w + 97) / 2));
   run('reseat()');
   assert.ok(pieces.has('bowl'));
+  heard.thing({ payload: 'basin' }); // each of the bowls goes by itself, and the basin has its own place where the other one is away
+  assert.deepEqual([calls.things.at(-1).bowl, calls.things.at(-1).basin], [true, true]);
   heard.thing({ payload: 'bowl' });
+  assert.deepEqual([calls.things.at(-1).bowl, calls.things.at(-1).basin], [false, true]);
+  run('reseat()');
+  assert.ok(pieces.has('basin') && !pieces.has('bowl'));
+  heard.thing({ payload: 'bowl' });
+  assert.ok(pieces.has('basin') && pieces.has('bowl'));
+  heard.thing({ payload: 'basin' });
+  assert.ok(!pieces.has('basin') && pieces.has('bowl'));
+  heard.thing({ payload: 'bowl' });
+  assert.ok(!pieces.has('basin') && !pieces.has('bowl'));
   heard.thing({ payload: 'wheel' });
   run('furnish()');
   assert.deepEqual([...pieces.keys()], ['tower'], 'what was taken away is not put up again');
@@ -5454,14 +5466,16 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       }
       assert.fail(`${what}: not within ${most} ms`);
     };
-    if (bowl()) heard.thing({ payload: 'bowl' });
-    assert.ok(!basin());
+    for (const kind of ['bowl', 'basin']) if (pieces.has(kind)) heard.thing({ payload: kind });
+    assert.ok(!bowl() && !basin());
     const does = { a: 'work', b: 'work', k: 'work', l: 'work' };
     const now_ = (more) => come(...Object.entries(Object.assign(does, more)).map(([id, state]) => of(id, { k: 'a', l: 'b' }[id] || id, state)));
     now_();
     advance(40_000, look);
     heard.thing({ payload: 'bowl' });
-    assert.ok(bowl() && basin() && calls.things.at(-1).bowl === true);
+    assert.ok(bowl() && !basin(), 'the other one is asked for by itself');
+    heard.thing({ payload: 'basin' });
+    assert.ok(bowl() && basin() && calls.things.at(-1).bowl === true && calls.things.at(-1).basin === true);
     for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
       const free = (kind, who) => run('nearest')([pieces.get(kind)], pieces.get(kind).x, 40, who);
       assert.ok(free('bowl', coat) === bowl().places[0] && !free('basin', coat), 'a cat gets into the big one');
@@ -5508,7 +5522,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       was = cat;
     }
     assert.ok(went >= 4, `${went} times in three hours`);
-    // It comes along when the other one is dragged, until it was dragged itself. Taken away by itself it is back with the other one.
+    // It comes along when the other one is dragged, until it was dragged itself. Taken away it stays away, whatever becomes of the other one.
     const haul = (kind, by) => { const thing = pieces.get(kind); run('hold')(thing, thing.x); run('haulThing')(thing.x + by); run('setDown')(); advance(200, see); };
     const apart = bowl().x - basin().x;
     haul('bowl', -90);
@@ -5529,6 +5543,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(!basin(), 'it stays away');
     heard.thing({ payload: 'bowl' });
     heard.thing({ payload: 'bowl' });
+    assert.ok(!basin() && bowl());
+    heard.thing({ payload: 'basin' });
     assert.ok(basin() && bowl());
     // The bowls are taken away with somebody in there, or on the way in, and a kitten in hand is let go over it.
     const kit = cats.get('k');
@@ -5539,11 +5555,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       until('it pours', 120_000, () => kit.pours);
       if (at === 'in') until('it is in', 6_000, () => !kit.pours);
       else advance(900, see);
-      heard.thing({ payload: 'bowl' });
+      heard.thing({ payload: 'basin' });
       advance(100, see);
-      assert.ok(!kit.on && !kit.pours && !glazed(kit) && !basin(), at);
+      assert.ok(!kit.on && !kit.pours && !glazed(kit) && !basin() && bowl(), at);
       advance(30_000, see);
-      heard.thing({ payload: 'bowl' });
+      heard.thing({ payload: 'basin' });
     }
     advance(60_000, see);
     now_({ k: 'work', l: 'work' });
@@ -5565,6 +5581,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     advance(600_000, see);
     assert.ok(kit.on === basin().places[0], 'it was put there, and stays, whatever its session does');
     heard.thing({ payload: 'bowl' });
+    assert.ok(!bowl() && basin() && kit.on === basin().places[0], 'the big one goes, and it stays in the small one');
+    heard.thing({ payload: 'basin' });
     assert.ok(!bowl() && !basin());
     heard.seats();
     advance(30_000, look);
@@ -5751,10 +5769,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   }
   // Six of them, with and without furniture, on wide and narrow screens: always on the screen, apart, and not behind a piece.
   crew(6);
-  for (const wide of [3000, 1600, 1000]) for (const kinds of [[], ['wheel', 'tower', 'bowl']]) {
+  for (const wide of [3000, 1600, 1000]) for (const kinds of [[], ['wheel', 'tower', 'bowl', 'basin']]) {
     window.innerWidth = wide;
     run('reseat')();
-    for (const kind of ['wheel', 'tower', 'bowl']) if (run('[...things.keys()]').includes(kind) !== kinds.includes(kind)) heard.thing({ payload: kind });
+    for (const kind of ['wheel', 'tower', 'bowl', 'basin']) if (run('[...things.keys()]').includes(kind) !== kinds.includes(kind)) heard.thing({ payload: kind });
     for (const to of ['left', 'center', 'wide', 'right']) {
       flank(to);
       const { at, out, gap } = run('planned()');
@@ -5762,6 +5780,22 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(at.every((x, i) => x >= 115 && x <= wide - 115 && (!i || at[i - 1] - x >= Math.min(90, (wide - 236) / 5 - 1))), `${to} ${wide} ${kinds}: ${at}`);
       assert.ok(at.every((x) => !out.some(([a, b]) => x > a && x < b)), `${to} ${wide} ${kinds}: nobody sits behind it: ${at}`);
       assert.ok(gap <= 232, 'a tag is no wider than it was');
+      if (!kinds.length || wide < 3000) continue;
+      // The furniture is where they are: beside them, on either side of them, or all over the screen.
+      const [wheel, tower, bowl, basin] = kinds.map((kind) => pieces.get(kind));
+      const [least, most] = [Math.min(...at), Math.max(...at)];
+      const where_ = `${to}: wheel ${wheel.x} tower ${tower.x} bowl ${bowl.x} basin ${basin.x} seats ${at}`;
+      if (to === 'right') assert.ok([wheel, tower, bowl, basin].every(({ x }) => x < least), where_);
+      if (to === 'left') assert.ok([wheel, tower, bowl, basin].every(({ x }) => x > most), where_);
+      if (to === 'center') assert.ok(tower.x < least && wheel.x > most, where_);
+      if (to === 'wide') assert.ok(tower.x < 900 && wheel.x > 2_100 && Math.abs(bowl.x - 1_500) < 200, where_);
+      const all = [wheel, tower, bowl, basin];
+      assert.ok(all.every((one) => all.every((other) => one === other || Math.abs(one.x - other.x) >= (one.w + other.w) / 2 - 1)), `apart: ${where_}`);
+      // One that was dragged goes along too.
+      run('hold')(wheel, wheel.x); run('haulThing')(wheel.x + 60); run('setDown')();
+      const [stood, slid] = [wheel.x, wheel.el.swings.length];
+      flank(to);
+      assert.ok(wheel.x === stood - 60 && wheel.el.swings.length === slid + 1, `${to}: back beside them, and seen on its way`);
     }
   }
   for (const kind of run('[...things.keys()]')) heard.thing({ payload: kind });
@@ -6432,7 +6466,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const [all, TAKES_, things] = ['cats', 'TAKES', 'things'].map((name) => vm.runInContext(name, world));
   assert.ok(!vm.runInContext('calm', world) && things.has('tower') && things.has('wheel') && Object.keys(TAKES_).length > 60, 'it is all there');
@@ -6564,7 +6598,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const { MOVES, PROPS } = real;
   const [all, things, clawing, scratchAt] = ['cats', 'things', 'clawing', 'scratchAt'].map((name) => vm.runInContext(name, world));
@@ -6725,7 +6759,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page({ ...window, innerWidth: 3008 }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     const [all, mugs, things] = ['cats', 'mugs', 'things'].map((name) => vm.runInContext(name, world));
     let list = [];
@@ -6912,7 +6946,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };

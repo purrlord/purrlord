@@ -54,7 +54,8 @@
     "things": "Furniture",
     "wheel": "Cat wheel",
     "tower": "Cat tree",
-    "bowl": "Fishbowl"
+    "bowl": "Big fishbowl",
+    "basin": "Small fishbowl"
   },
   "tray": {
     "unread": "Unread reports: {n}",
@@ -67,12 +68,13 @@
     "calm-why": "Cats stay in their seats",
     "language": "Language",
     "system": "Same as system",
-    "seats": "Where cats sit",
+    "basin-why": "For kittens",
+    "seats": "Where cats and furniture go",
     "left": "Left",
     "center": "Center",
     "right": "Right",
     "wide": "Spread out",
-    "moved": "Cats you moved",
+    "moved": "Whatever you dragged",
     "put-back": "Put back",
     "tools": "Tools to watch",
     "no-records": "No records yet",

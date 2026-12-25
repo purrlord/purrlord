@@ -54,7 +54,8 @@
     "things": "猫家具",
     "wheel": "猫跑轮",
     "tower": "猫爬架",
-    "bowl": "鱼缸"
+    "bowl": "大鱼缸",
+    "basin": "小鱼缸"
   },
   "tray": {
     "unread": "未读汇报：{n}",
@@ -65,14 +66,15 @@
   "settings": {
     "title": "Purrlord 设置",
     "calm-why": "不再奔跑，只在原地活动",
-    "language": "语言",
+    "language": "语言 (Language)",
     "system": "跟随系统",
-    "seats": "猫咪的位置",
+    "basin-why": "给小猫用",
+    "seats": "猫咪和家具的位置",
     "left": "左侧",
     "center": "居中",
     "right": "右侧",
     "wide": "分散",
-    "moved": "挪动过的猫咪",
+    "moved": "挪动过的猫咪和家具",
     "put-back": "放回原位",
     "tools": "要显示的工具",
     "no-records": "没有记录",

@@ -13,9 +13,12 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 832.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 604.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 880.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 604.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 23] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "bowl", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini"];
+const CHOICES: [&str; 28] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini"];
+
+/// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
+pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
 
 /// How much the tags over the cats say. What each leaves of a tag is worked out by the page: `amount` in cats.js.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -173,6 +176,9 @@ pub struct Now {
     wheel: bool,
     tower: bool,
     bowl: bool,
+    basin: bool,
+    /// Which of `RINGS` the wheel looks like, or would.
+    ring: &'static str,
     /// Which of the two towers it is, or would be: `new` or `old`.
     shape: &'static str,
     /// Where the cats have their seats.
@@ -192,7 +198,7 @@ pub struct Now {
 }
 
 fn now(shared: &Shared) -> Now {
-    let [wheel, tower, bowl] = shared.things();
+    let [wheel, tower, bowl, basin] = shared.things();
     let [claude, codex, opencode, gemini] = shared.tools.lock().unwrap().on();
     Now {
         shown: !shared.hidden.load(Ordering::Relaxed),
@@ -201,6 +207,8 @@ fn now(shared: &Shared) -> Now {
         wheel,
         tower,
         bowl,
+        basin,
+        ring: RINGS[shared.ring.load(Ordering::Relaxed)],
         shape: if shared.old_tower.load(Ordering::Relaxed) { "old" } else { "new" },
         spread: shared.spread.lock().unwrap().name(),
         claude,

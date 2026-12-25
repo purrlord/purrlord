@@ -57,6 +57,55 @@ h2 {
   outline-offset: 2px;
 }
 
+/* What a piece of furniture can look like, side by side under its name while it is up. */
+.looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.looks + .row {
+  border-top: 1px solid var(--line);
+}
+
+.looks label {
+  display: grid;
+  flex: 1 1 0;
+}
+
+.looks label > * {
+  grid-area: 1 / 1;
+}
+
+.looks input {
+  appearance: none;
+  margin: 0;
+  border-radius: 8px;
+  background: var(--page);
+}
+
+.looks input:checked {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.looks input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.looks span {
+  z-index: 1;
+  justify-self: center;
+  margin: 8px;
+  pointer-events: none;
+}
+
+.sight {
+  display: block;
+  background-repeat: no-repeat;
+}
+
 /* Which agents: two and two. */
 .tools {
   display: grid;

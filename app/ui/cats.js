@@ -3082,12 +3082,14 @@ function reseat() {
 }
 window.addEventListener('resize', reseat);
 
-/* Another place for all of them was chosen: seats that were moved by hand are forgotten, and everybody goes to its new
+/* Another place for all of them was chosen: seats and furniture that were moved by hand are forgotten, and everybody goes to its new
    one, a kitten after its parent. Who is on the furniture or in a game goes there when it is done with that. */
 function shifts(to, now) {
   if (!SPREADS[to]) return;
   flank = to;
   forgets();
+  replaceThings(true); // the furniture goes along
+  yields(now);
   const were = new Map([...cats.values()].map((cat) => [cat, cat.home]));
   for (const cat of cats.values()) {
     if (little(cat) || cat.state === 'gone') continue;

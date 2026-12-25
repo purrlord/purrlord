@@ -1,6 +1,7 @@
 //! The menu under the cat in the menu bar. It has what is wanted now and then; everything else is in the settings.
 
 use crate::settings::Tags;
+use crate::words;
 use crate::Shared;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -16,28 +17,38 @@ pub struct Items {
     tags: Vec<CheckMenuItem<Wry>>,
     motion: CheckMenuItem<Wry>,
     furniture: Submenu<Wry>,
-    /// The wheel, the tower and the bowl.
+    /// One for each of `THINGS`.
     things: Vec<CheckMenuItem<Wry>>,
+    languages: Submenu<Wry>,
+    /// The system's, and then every language there is.
+    tongues: Vec<CheckMenuItem<Wry>>,
     settings: MenuItem<Wry>,
     help: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
 /// The names of the furniture, in the order it is everywhere.
-const THINGS: [&str; 3] = ["wheel", "tower", "bowl"];
+pub const THINGS: [&str; 4] = ["wheel", "tower", "bowl", "basin"];
+
+/// The languages by their short names and their own, after the system's, whose name is said in the language of now.
+fn tongues() -> impl Iterator<Item = (&'static str, Option<&'static str>)> {
+    std::iter::once((words::SYSTEM, None)).chain(words::all().map(|(lang, name)| (lang, Some(name))))
+}
 
 impl Items {
     /// The menu, without a word in it yet.
     pub fn new(app: &AppHandle) -> tauri::Result<Items> {
         let item = |id| MenuItem::with_id(app, id, "", id != "unread", None::<&str>);
-        let ticked = |id| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
+        let ticked = |id: &str| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
         let under = |items: &[CheckMenuItem<Wry>]| Submenu::with_items(app, "", true, &items.iter().map(|each| each as &dyn IsMenuItem<Wry>).collect::<Vec<_>>());
         let tags = Tags::ALL.into_iter().map(|each| ticked(each.item())).collect::<tauri::Result<Vec<_>>>()?;
         let things = THINGS.into_iter().map(ticked).collect::<tauri::Result<Vec<_>>>()?;
+        let tongues = tongues().map(|(lang, _)| ticked(&format!("language-{lang}"))).collect::<tauri::Result<Vec<_>>>()?;
+        let languages = under(&tongues)?;
         let (toggle, amounts, motion, furniture) = (item("toggle")?, under(&tags)?, ticked("motion")?, under(&things)?);
         let (settings, help, quit) = (item("settings")?, item("help")?, item("quit")?);
-        let menu = Menu::with_items(app, &[&toggle, &amounts, &motion, &furniture, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
-        Ok(Items { menu, unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, settings, help, quit })
+        let menu = Menu::with_items(app, &[&toggle, &amounts, &motion, &furniture, &languages, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
+        Ok(Items { menu, unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, languages, tongues, settings, help, quit })
     }
 
     /// Makes the menu say what is so, in the language of now. A click has already turned the tick of what it was on, so
@@ -46,6 +57,7 @@ impl Items {
         // Everything is read first: the menu is changed on the main thread, and that may be waiting for one of these.
         let words = shared.language();
         let (tags, things) = (*shared.tags.lock().unwrap(), shared.things());
+        let tongue = shared.tongue.lock().unwrap().name();
         let unread = shared.unread.load(Ordering::Relaxed);
         self.toggle.set_text(words.say(if shared.hidden.load(Ordering::Relaxed) { "choices.show" } else { "choices.hide" }))?;
         self.amounts.set_text(words.say("choices.tags"))?;
@@ -59,6 +71,11 @@ impl Items {
         for ((item, name), up) in self.things.iter().zip(THINGS).zip(things) {
             item.set_text(words.say(&format!("choices.{name}")))?;
             item.set_checked(up)?;
+        }
+        self.languages.set_text(words.say("settings.language"))?;
+        for (item, (lang, name)) in self.tongues.iter().zip(tongues()) {
+            item.set_text(name.unwrap_or(words.say("settings.system")))?;
+            item.set_checked(lang == tongue)?;
         }
         self.settings.set_text(words.say("tray.settings"))?;
         self.help.set_text(words.say("tray.help"))?;

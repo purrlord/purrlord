@@ -34,7 +34,7 @@
   // Who pressed on a cat has the keyboard in here. Escape is for what is open here first, and then for the window around it.
   addEventListener('keydown', ({ key }) => key === 'Escape' && !menu && !rod && leaves());
 
-  for (const name of ['sprites/moves', 'things', 'ball', 'nip', 'kits', 'water', 'love', 'cup', 'cats']) {
+  for (const name of ['sprites/moves', 'sight', 'things', 'ball', 'nip', 'kits', 'water', 'love', 'cup', 'cats']) {
     document.body.append(Object.assign(document.createElement('script'), { src: `${name}.js`, async: false })); // one after the other
   }
 })();

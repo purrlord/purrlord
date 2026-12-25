@@ -24,7 +24,7 @@ const LANGUAGES: [(&str, &str); 4] = [
 /// What it speaks when the system has none of them.
 const OTHERWISE: &str = "en";
 /// Not a language: whichever the system has.
-const SYSTEM: &str = "system";
+pub const SYSTEM: &str = "system";
 
 /// One language: what the system calls it, and all of its words by where they are used.
 #[derive(Serialize, Debug)]

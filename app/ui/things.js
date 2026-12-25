@@ -14,26 +14,22 @@
    Into the bowl a cat pours itself, one at a time, and then fills it. One that rests does it now and then, stays for
    some minutes and pours itself out again. One that was put there by hand stays like one on the tower, and one that is
    to be answered meanwhile stays as well: its tag is over it as ever. The kittens have a small bowl beside that one.
-   They climb over its rim and go in headlong. It goes up, away and along the ground with the big one, until it is
-   dragged or taken away itself.
+   They climb over its rim and go in headlong. It is a piece of its own: until it was put up or away itself it is there
+   when the big one is, and until it was dragged itself it stands by that one.
 
-   A piece of furniture can be dragged along the ground, and stays there when the app is started again; whoever sits
-   where it is put moves aside. Clicks go through everywhere but on what is drawn of it. With less movement nobody
+   Where the furniture stands goes by where the cats have their seats: beside them, in the middle on either side of them,
+   and all over the screen as they are. When another place is chosen for the cats it slides along to its own there.
+   A piece can also be dragged along the ground, and stays there, also when the app is started again, until another
+   place is chosen; whoever sits where it is put moves aside. Clicks go through everywhere but on what is drawn of it. With less movement nobody
    runs in the wheel and a cat is on the tower without having jumped.
 
    The places of the tower are of four kinds. On a board (`flat`) and in a round cushion (`round`) a cat sits or lies;
    in the hammock and in the house it only lies, whatever its session does. What of the tower is in front of a cat that
    lies in something is drawn once more with that cat, so one that jumps or walks past is in front of it all.
 
-   This is read before cats.js and only uses what is in there once the page is up. */
+   This is read after sight.js and before cats.js, and only uses what is in there once the page is up. */
 
-const PROPS = window.PROPS || {}; // sprites/moves.js: name -> { w, h, hub, run, perches, post }, in screen points
 const KINDS = ['wheel', 'tower', 'bowl', 'basin']; // the bowls last: they go where the others leave room. The basin is the bowl of the kittens
-const DRAWN = { wheel: 'prop-wheel-ring', tower: 'prop-tower', bowl: 'prop-bowl', basin: 'prop-bowl-small' };
-/* What a piece can look like, the one that goes up by itself first. A look has its own pictures, called after it, and its
-   cats sit where those say. */
-const GUISES = { wheel: ['new', 'ears', 'rope', 'old'], tower: ['new', 'old'] };
-const titled = (name, look) => (look === 'new' ? name : `${name}-${look}`);
 const looks = (kind) => (GUISES[kind] || []).filter((each) => PROPS[titled(DRAWN[kind], each)]);
 const look = (kind) => {
   const chosen = kind === 'tower' && put.tower?.old ? 'old' : put[kind]?.look;
@@ -96,18 +92,31 @@ function keepThings() {
   }
 }
 
-/* Where a piece stands: where it was dragged to, or else left of the last seat, the tower on the far side of the
-   wheel. On a screen too narrow for that the tower is at the left edge and the wheel beside it. The bowl goes where
-   there is room for it, and where there is none, right of them all. */
+/* Where a piece stands: where it was dragged to, or else where the cats leave room for it. With their seats at the right
+   it is left of the last one, the tower on the far side of the wheel; on a screen too narrow for that the tower is at the
+   left edge and the wheel beside it. With them at the left all that is the other way round. In the middle the cats have
+   the tower on their left and the wheel on their right, and where they are all over the screen the furniture is as well.
+   A bowl goes where there is room for it, and where there is none, beyond them all. */
 function stands(thing) {
-  const { at } = put[thing.kind];
+  const { at } = put[thing.kind] || {};
   if (at != null) return inside(thing, width() - at);
-  if (thing.glass) return nooks(thing) ?? inside(thing, Math.max(...[...things.values()].filter(({ glass }) => !glass).map(({ x, w }) => x + w / 2)) + 12 + thing.foot + thing.half);
+  if (!thing.glass) return inside(thing, Math.round(pitches()[thing.kind]));
+  const [solid, left] = [[...things.values()].filter(({ glass }) => !glass), flank === 'left'];
+  if (!solid.length) return nooks(thing) ?? inside(thing, width() / 2);
+  return nooks(thing) ?? inside(thing, left ? Math.min(...solid.map(({ x, w }) => x - w / 2)) - 12 - thing.w / 2 : Math.max(...solid.map(({ x, w }) => x + w / 2)) + 12 + thing.foot + thing.half);
+}
+
+/* The middles of the tower and the wheel, by where the seats are. */
+function pitches() {
   const [{ w: tower, perches }, { w: ring }] = [PROPS[titled('prop-tower', look('tower'))], PROPS['prop-wheel-ring']];
-  const wheel = width() - FIRST - (SEATS - 1) * GAP - 260;
+  if (flank === 'wide') return { tower: width() * 0.2, wheel: width() * 0.8 };
+  const long = (SEATS - 1) * GAP;
+  if (flank === 'center') return { tower: (width() - long - tower) / 2 - ABREAST, wheel: (width() + long + ring) / 2 + BERTH + 24 };
+  const wheel = width() - FIRST - long - 260;
   const apart = (tower + ring) / 2 + clamp(width() - FIRST - (SEATS - 1) * 150 - tower - ring - 100, 12, ALLEY);
   const left = Math.max(wheel - apart, tower / 2 + 4, NEAR + tower / 2 - Math.min(...perches.map(([x]) => x)));
-  return inside(thing, Math.round(thing.kind === 'tower' ? left : Math.max(wheel, left + apart)));
+  const found = { tower: left, wheel: Math.max(wheel, left + apart) };
+  return flank === 'left' ? { tower: width() - found.tower, wheel: width() - found.wheel } : found;
 }
 
 /* Whether a bowl would stand clear of the other pieces at x, and with it a cat that sits before it (`foot`). The basin
@@ -122,13 +131,21 @@ function beside() {
   return [x - bowl.foot - bowl.half - 8 - small / 2, x + w / 2 + 8 + basin.foot + basin.half].map(Math.round);
 }
 
-/* A place for the bowl: on the far side of the tower, beyond the tags there, or else close to the wheel on the side of
-   the tower, or left of what stands there. For the basin: by the bowl. */
+/* A place for a bowl: on the far side of the tower from the cats, beyond the tags there, or else close to the wheel, or on
+   the other side of what stands there. For the basin it is by the bowl, if that is up. */
 function nooks(thing) {
-  if (thing.kind === 'basin') return things.has('bowl') ? beside().find((x) => x === inside(thing, x) && clearOf(thing, x, true)) ?? null : null;
+  if (thing.kind === 'basin' && things.has('bowl')) return beside().find((x) => x === inside(thing, x) && clearOf(thing, x, true)) ?? null;
   const [wheel, tower] = [things.get('wheel'), things.get('tower')];
   const left = (each, by) => (each ? [each.x - (each.w + thing.w) / 2 - by] : []);
-  const spots = [...left(tower, TAGS), ...left(wheel, 8), ...left(tower, 40), ...(wheel || tower ? [] : [width() - FIRST - (SEATS - 1) * GAP - 260])];
+  const right = (each, by) => (each ? [each.x + each.w / 2 + Math.max(thing.w / 2 + by, thing.foot + thing.half)] : []); // whoever is about to go in sits left of it
+  const alone = (x) => (wheel || tower ? [] : [x]);
+  const edge = width() - FIRST - (SEATS - 1) * GAP - 260;
+  const spots = {
+    right: () => [...left(tower, TAGS), ...left(wheel, 8), ...left(tower, 40), ...alone(edge)],
+    left: () => [...right(tower, TAGS), ...right(wheel, 8), ...right(tower, 40), ...alone(width() - edge)],
+    center: () => [...right(wheel, 8), ...left(tower, TAGS), ...left(tower, 40), ...alone(width() - edge)],
+    wide: () => [width() / 2, ...left(wheel, 8), ...right(tower, 40)],
+  }[flank]();
   return spots.map(Math.round).find((x) => x === inside(thing, x) && clearOf(thing, x, true)) ?? null;
 }
 
@@ -146,12 +163,13 @@ function untangle() {
   follows();
 }
 
-/* The basin goes with the bowl: it is up while that is, unless it was put away by itself, and stands by it until it is
-   dragged somewhere else. Where the bowl went up by itself and there is no room for another one, it is not there. */
+/* The basin: until it was asked for or put away itself it is up while the bowl is, if there is room for another one by
+   that. It stands by the bowl until it is dragged somewhere else. */
 function follows() {
   const [bowl, basin] = ['bowl', 'basin'].map((kind) => things.get(kind));
-  const { up, at } = put.basin || {};
-  if (!PROPS['prop-bowl-small'] || !bowl || up === false || (at == null && !put.bowl.asked && put.bowl.at == null && nooks(basin || { kind: 'basin', ...MAKES.basin() }) == null)) {
+  const { up, at, asked } = put.basin || {};
+  const roomy = () => at != null || asked || put.bowl.asked || put.bowl.at != null || nooks(basin || { kind: 'basin', ...MAKES.basin() }) != null;
+  if (!PROPS['prop-bowl-small'] || up === false || !(asked || bowl) || !roomy()) {
     if (!basin) return;
     clear('basin');
     if (up !== false) delete put.basin.up;
@@ -381,22 +399,23 @@ function refit(kind, to) {
   tell();
 }
 
-/* The menu bar's menu was used, or the page has just come up: `kind` changes, or what was never taken away is put up.
+/* The menu bar's menu or the settings were used, or the page has just come up: `kind` changes, or what was never taken away is put up.
    A bowl that is put up now has a cat in it soon.
    The other side is told what is up, for the ticks in the menu, and how high over the ground the pointer is to be
    followed. */
 function furnish(kind) {
-  if (kind === 'tower-old' || kind === 'tower-new') return refit('tower', kind.slice(6));
+  const [, piece, shape] = /^(wheel|tower)-(\w+)$/.exec(kind || '') || [];
+  if (shape) return refit(piece, shape);
+  if (kind === 'bowl') put.basin = { ...put.basin, up: things.has('basin'), asked: true }; // from now on that one goes by itself
   if (kind) {
     (things.has(kind) ? clear : raise)(kind);
     put[kind].asked = true;
-    if (kind === 'bowl' && put.basin) delete put.basin.up; // one that was put away by itself comes back with it
   } else {
     for (const each of ['wheel', 'tower']) if (put[each]?.up !== false) raise(each);
     offers();
   }
   untangle();
-  if (kind === 'bowl') beckons(performance.now());
+  if (GLASS[kind]) invites(things.get(kind), performance.now());
   keepThings();
   yields(performance.now());
   tell();
@@ -416,27 +435,6 @@ function offers() {
 /* The menu of a piece, for the right button on it: what it can look like, each a small picture of itself, and putting it
    away. */
 const SIGHT = [104, 92]; // points, the room for a picture
-function sight(kind, each) {
-  const whole = PROPS[titled(DRAWN[kind], each)];
-  const stand = kind === 'wheel' && PROPS[titled('prop-wheel-stand', each)];
-  const under = stand ? stand.hub[1] - whole.hub[1] : 0;
-  const [w, h] = [whole.w, whole.h + under];
-  const by = Math.min(SIGHT[0] / w, SIGHT[1] / h);
-  const laid = [[titled(DRAWN[kind], each), 0, under]]; // the first is in front
-  if (stand) laid.unshift([titled('prop-wheel-stand', each), whole.hub[0] - stand.hub[0], 0]);
-  if (kind === 'wheel' && PROPS[titled('prop-wheel-floor', each)]) laid.push([titled('prop-wheel-floor', each), 0, under]);
-  const el = document.createElement('i');
-  el.className = 'sight';
-  const px = (v) => `${v.toFixed(1)}px`;
-  Object.assign(el.style, {
-    width: px(SIGHT[0]), height: px(SIGHT[1]),
-    backgroundImage: laid.map(([name]) => `url(sprites/${name}.webp)`).join(','),
-    backgroundSize: laid.map(([name]) => `${px(PROPS[name].w * by)} ${px(PROPS[name].h * by)}`).join(','),
-    backgroundPosition: laid.map(([name, left, up]) => `${px((SIGHT[0] - w * by) / 2 + left * by)} ${px(SIGHT[1] - (up + PROPS[name].h) * by)}`).join(','),
-  });
-  return el;
-}
-
 function showcase({ kind }, el) {
   const all = looks(kind).length > 1 ? looks(kind) : [];
   el.classList.add('looks');
@@ -446,7 +444,7 @@ function showcase({ kind }, el) {
     box.role = 'group';
     el.append(box);
     return group.map((each) => {
-      const made = each === 'away' ? choice('away', WORDS.away, null, icon()) : choice('look', WORDS[`${kind}-${each}`], each === look(kind), sight(kind, each));
+      const made = each === 'away' ? choice('away', WORDS.away, null, icon()) : choice('look', WORDS[`${kind}-${each}`], each === look(kind), sight(kind, each, SIGHT));
       box.append(made);
       return { kind: each, el: made };
     });
@@ -459,11 +457,7 @@ function alter(thing, to) {
   else refit(thing.kind, to);
 }
 
-/* The cat nearest to the bowl that rests and may go where it likes has a look at it at once, and so does the kitten
-   nearest to the basin. */
-function beckons(now) {
-  for (const kind of ['bowl', 'basin']) invites(things.get(kind), now);
-}
+/* The cat nearest to a bowl that rests and may go where it likes has a look at it at once; at the basin it is a kitten. */
 function invites(bowl, now) {
   const far = (cat) => Math.abs(cat.x - bowl.x);
   const near = bowl && [...cats.values()].filter((cat) => cat.state === 'rest' && !cat.perched && !cat.ashore && !cat.busy && !cat.sport && !cat.held && !cat.hung && !cat.arc && pours(cat.coat) && glassOf(cat.coat) === bowl).sort((a, b) => far(a) - far(b))[0];
@@ -474,7 +468,7 @@ function invites(bowl, now) {
 
 function tell() {
   const reach = Math.max(0, ...[...things.values()].map((thing) => thing.h + 100)); // a cat on top of it, and its tag
-  invoke('things', { wheel: things.has('wheel'), tower: things.has('tower'), bowl: things.has('bowl'), old: Boolean(put.tower?.old), reach });
+  invoke('things', { ...Object.fromEntries(KINDS.map((kind) => [kind, things.has(kind)])), ring: look('wheel'), old: look('tower') === 'old', reach });
   say({ things: [...things.values()].map(({ kind, x }) => [kind, Math.round(x)]) });
 }
 
@@ -570,14 +564,27 @@ function yields(now) {
 function replaceThings(first) {
   if (first) for (const kind of KINDS) if (put[kind]) delete put[kind].at;
   if (first) keepThings();
-  const had = things.has('bowl');
+  const had = [...things.keys()].join();
+  const stood = new Map([...things.values()].map((thing) => [thing, thing.x]));
   const back = (thing) => thing && shiftThing(thing, stands(thing));
   for (const kind of ['wheel', 'tower']) back(things.get(kind));
   unhook();
   offers();
   back(things.get('bowl'));
   untangle();
-  if (had !== things.has('bowl')) tell();
+  if (first) for (const [thing, x] of stood) if (things.get(thing.kind) === thing) comesAlong(thing, thing.x - x);
+  if (had !== [...things.keys()].join()) tell();
+}
+
+/* A piece is seen on its way to where it is already, with the cats on it. */
+const ALONG = 700; // ms
+function comesAlong(thing, by) {
+  if (!by || calm || paused) return;
+  const along = [...cats.values()].filter((cat) => cat.on?.thing === thing && !cat.arc);
+  for (const el of [thing.el, thing.back, ...along.map((cat) => cat.el)]) {
+    const to = el?.style.transform;
+    if (to) el.animate([{ transform: `translate3d(${-by}px,0,0) ${to}` }, { transform: to }], { duration: ALONG, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+  }
 }
 
 /* A cat needs its run and its jump for all this. A kitten goes up only when it is put there. */

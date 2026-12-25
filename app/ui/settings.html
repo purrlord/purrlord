@@ -11,6 +11,14 @@
   <main data-name="settings.title">
     <section class="sheet" data-name="name">
       <label class="row">
+        <span class="name" data-say="settings.language"></span>
+        <span class="one">
+          <select data-one="language">
+            <option value="system" data-say="settings.system"></option>
+          </select>
+        </span>
+      </label>
+      <label class="row">
         <span class="name" data-say="choices.show"></span>
         <input type="checkbox" role="switch" data-pick="toggle" data-is="shown">
       </label>
@@ -29,14 +37,6 @@
         <span class="name"><span data-say="choices.calm"></span><small data-say="settings.calm-why"></small></span>
         <input type="checkbox" role="switch" data-pick="motion" data-is="calm">
       </label>
-      <label class="row">
-        <span class="name" data-say="settings.language"></span>
-        <span class="one">
-          <select data-one="language">
-            <option value="system" data-say="settings.system"></option>
-          </select>
-        </span>
-      </label>
     </section>
 
     <section aria-labelledby="things">
@@ -46,19 +46,27 @@
           <span class="name" data-say="choices.wheel"></span>
           <input type="checkbox" role="switch" data-pick="wheel" data-is="wheel">
         </label>
-        <div class="row">
-          <label class="name" for="tower" data-say="choices.tower"></label>
-          <span class="one">
-            <select data-one="tower" data-name="choices.tower">
-              <option value="new" data-say="menu.tower-new"></option>
-              <option value="old" data-say="menu.tower-old"></option>
-            </select>
-          </span>
-          <input type="checkbox" role="switch" id="tower" data-pick="tower" data-is="tower">
+        <div class="looks" role="radiogroup" data-name="choices.wheel" data-when="wheel">
+          <label><input type="radio" name="wheel" data-one="wheel" value="new" data-name="menu.wheel-new"><span data-sight="wheel-new"></span></label>
+          <label><input type="radio" name="wheel" data-one="wheel" value="ears" data-name="menu.wheel-ears"><span data-sight="wheel-ears"></span></label>
+          <label><input type="radio" name="wheel" data-one="wheel" value="rope" data-name="menu.wheel-rope"><span data-sight="wheel-rope"></span></label>
+          <label><input type="radio" name="wheel" data-one="wheel" value="old" data-name="menu.wheel-old"><span data-sight="wheel-old"></span></label>
+        </div>
+        <label class="row">
+          <span class="name" data-say="choices.tower"></span>
+          <input type="checkbox" role="switch" data-pick="tower" data-is="tower">
+        </label>
+        <div class="looks" role="radiogroup" data-name="choices.tower" data-when="tower">
+          <label><input type="radio" name="tower" data-one="tower" value="new" data-name="menu.tower-new"><span data-sight="tower-new"></span></label>
+          <label><input type="radio" name="tower" data-one="tower" value="old" data-name="menu.tower-old"><span data-sight="tower-old"></span></label>
         </div>
         <label class="row">
           <span class="name" data-say="choices.bowl"></span>
           <input type="checkbox" role="switch" data-pick="bowl" data-is="bowl">
+        </label>
+        <label class="row">
+          <span class="name"><span data-say="choices.basin"></span><small data-say="settings.basin-why"></small></span>
+          <input type="checkbox" role="switch" data-pick="basin" data-is="basin">
         </label>
       </div>
     </section>
@@ -106,6 +114,9 @@
       <span><span data-say="settings.version"></span> <span data-version></span></span>
     </footer>
   </main>
+  <script src="sprites/moves.js"></script>
+  <script src="sight.js"></script>
+  <script src="looks.js"></script>
   <script src="pages.js"></script>
 </body>
 </html>

@@ -54,7 +54,8 @@
     "things": "猫の家具",
     "wheel": "キャットホイール",
     "tower": "キャットタワー",
-    "bowl": "金魚鉢"
+    "bowl": "大きい金魚鉢",
+    "basin": "小さい金魚鉢"
   },
   "tray": {
     "unread": "未読の報告 {n}件",
@@ -65,14 +66,15 @@
   "settings": {
     "title": "Purrlord 設定",
     "calm-why": "走らず、その場で過ごします",
-    "language": "言語",
+    "language": "言語 (Language)",
     "system": "システムに合わせる",
-    "seats": "猫の場所",
+    "basin-why": "子猫用",
+    "seats": "猫と家具の場所",
     "left": "左",
     "center": "中央",
     "right": "右",
     "wide": "広く",
-    "moved": "動かした猫",
+    "moved": "動かした猫と家具",
     "put-back": "元の場所へ",
     "tools": "猫を表示するツール",
     "no-records": "記録なし",

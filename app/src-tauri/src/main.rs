@@ -73,8 +73,10 @@ struct Shared {
     lean: AtomicBool,
     /// How many reports nobody has opened.
     unread: AtomicUsize,
-    /// Which furniture is up: the wheel, the tower and the bowl. The page keeps that between runs.
-    standing: [AtomicBool; 3],
+    /// Which furniture is up, in the order of `tray::THINGS`. The page keeps that between runs.
+    standing: [AtomicBool; tray::THINGS.len()],
+    /// Which of `settings::RINGS` the wheel looks like. The page keeps that between runs.
+    ring: AtomicUsize,
     /// The first tower was chosen in the settings, not the big one. The page keeps that between runs.
     old_tower: AtomicBool,
     /// How high the furniture that is up reaches with a cat on it, in screen points: the pointer is followed there too.
@@ -87,9 +89,9 @@ impl Shared {
         self.tongue.lock().unwrap().speaks()
     }
 
-    /// Which furniture is up: the wheel, the tower and the bowl.
-    fn things(&self) -> [bool; 3] {
-        [0, 1, 2].map(|i| self.standing[i].load(Ordering::Relaxed))
+    /// Which furniture is up, in the order of `tray::THINGS`.
+    fn things(&self) -> [bool; tray::THINGS.len()] {
+        std::array::from_fn(|i| self.standing[i].load(Ordering::Relaxed))
     }
 }
 
@@ -141,10 +143,12 @@ fn moving(app: AppHandle, shared: State<Arc<Shared>>, calm: bool) {
 /// The page says which furniture is up and how high it reaches. It keeps that between runs itself; this side only
 /// ticks the menu items and follows the pointer as high as that.
 #[tauri::command]
-fn things(app: AppHandle, shared: State<Arc<Shared>>, wheel: bool, tower: bool, bowl: bool, old: bool, reach: f64) {
+#[allow(clippy::too_many_arguments)] // they come by name
+fn things(app: AppHandle, shared: State<Arc<Shared>>, wheel: bool, tower: bool, bowl: bool, basin: bool, ring: String, old: bool, reach: f64) {
+    shared.ring.store(settings::RINGS.iter().position(|each| *each == ring).unwrap_or_default(), Ordering::Relaxed);
     shared.old_tower.store(old, Ordering::Relaxed);
     shared.reach.store(reach.clamp(0.0, STRIP) as u32, Ordering::Relaxed);
-    for (standing, up) in shared.standing.iter().zip([wheel, tower, bowl]) {
+    for (standing, up) in shared.standing.iter().zip([wheel, tower, bowl, basin]) {
         standing.store(up, Ordering::Relaxed);
     }
     tray::follow(&app, &shared);
@@ -581,7 +585,7 @@ fn main() {
                         let _ = strip.emit("seats", ());
                     }
                     // The page puts it up or takes it away, and says what is up then.
-                    kind @ ("wheel" | "tower" | "bowl" | "tower-new" | "tower-old") => {
+                    kind @ ("wheel" | "tower" | "bowl" | "basin" | "tower-new" | "tower-old" | "wheel-new" | "wheel-ears" | "wheel-rope" | "wheel-old") => {
                         let _ = strip.emit("thing", kind);
                     }
                     "settings" | "help" | "first" => settings::open(app, item),

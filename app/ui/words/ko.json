@@ -54,7 +54,8 @@
     "things": "고양이 가구",
     "wheel": "캣휠",
     "tower": "캣타워",
-    "bowl": "어항"
+    "bowl": "큰 어항",
+    "basin": "작은 어항"
   },
   "tray": {
     "unread": "안 본 보고 {n}개",
@@ -65,14 +66,15 @@
   "settings": {
     "title": "Purrlord 설정",
     "calm-why": "뛰지 않고 자리에서만 움직입니다",
-    "language": "언어",
+    "language": "언어 (Language)",
     "system": "시스템 설정 따름",
-    "seats": "고양이 자리",
+    "basin-why": "아기 고양이용",
+    "seats": "고양이와 가구 자리",
     "left": "왼쪽",
     "center": "가운데",
     "right": "오른쪽",
     "wide": "넓게",
-    "moved": "끌어서 옮긴 고양이",
+    "moved": "끌어서 옮긴 고양이와 가구",
     "put-back": "제자리로",
     "tools": "고양이로 볼 도구",
     "no-records": "기록 없음",

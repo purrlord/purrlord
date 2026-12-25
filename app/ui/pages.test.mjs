@@ -67,13 +67,13 @@ const settle = () => new Promise((done) => setImmediate(done));
 async function opens(name, lang, more = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
-    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, shape: 'old', spread: 'wide', claude: true, codex: false, opencode: true, gemini: false,
+    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', claude: true, codex: false, opencode: true, gemini: false,
     found: ['claude', 'opencode'], language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', ...more,
   };
   const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
   const strip = [];
   const context = vm.createContext({
-    document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), getElementById: (id) => root.querySelector(`#${id}`) },
+    document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), getElementById: (id) => root.querySelector(`#${id}`), createElement: (tag) => new El(tag) },
     __TAURI__: {
       core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : void asked.push(args?.what ?? what)) },
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
@@ -107,18 +107,20 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   const { $, $$, asked, heard, now, root } = await opens('settings', 'en');
   const on = () => $$('[data-is]').filter((box) => box.checked).map((box) => box.dataset.is);
   assert.deepEqual(on(), ['shown', 'wheel', 'bowl', 'claude', 'opencode']);
-  assert.deepEqual($$('select').map((one) => one.value), ['mine', 'system', 'old']);
-  assert.deepEqual($$('input[data-one]').filter((one) => one.checked).map((one) => one.value), ['wide']);
+  assert.deepEqual($$('select').map((one) => one.value), ['system', 'mine']);
+  assert.deepEqual($$('input[data-one]').filter((one) => one.checked).map((one) => `${one.attrs['data-one']} ${one.value}`), ['wheel rope', 'tower old', 'spread wide']);
+  assert.deepEqual($$('[data-when]').map((el) => el.hidden), [false, true], 'what a piece can look like is there while it is up');
   assert.deepEqual($$('[data-unless]').filter((el) => !el.hidden).map((el) => el.dataset.unless), ['codex', 'gemini'], 'whose records were not found');
   assert.equal($('[data-version]').textContent, '9.9.9');
+  assert.ok($$('[data-sight]').length === 6 && $$('[data-sight]').every((el) => /url\(sprites\/prop-(wheel|tower)/.test(el.kids[0].style.backgroundImage)), 'there is a picture of each');
   const languages = $('[data-one="language"]');
   assert.deepEqual(languages.options.map((each) => [each.value, each.textContent]), [['system', 'Same as system'], ['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文']]);
 
   for (const el of $$('[data-pick]')) el.fire(el.tag === 'button' ? 'click' : 'change');
-  assert.deepEqual(asked.splice(0), ['toggle', 'motion', 'wheel', 'tower', 'bowl', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'help']);
+  assert.deepEqual(asked.splice(0), ['toggle', 'motion', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'help']);
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
-  assert.deepEqual(asked, ['tags-mine', 'language-ja', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
+  assert.deepEqual(asked, ['language-ja', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
 
   heard.words(said('ja'));
   heard.settings({ ...now, language: 'ja', calm: true });
