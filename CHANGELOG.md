@@ -2,7 +2,7 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.1.0 (2026-12-26)
 
 - Take a photo of your cats, from the menu under the cat in the menu bar or with the right button on a cat. Only the cats and their furniture are on it, no speech bubbles and nothing else of your screen. It is saved in the folder `Purrlord` in your Pictures folder and copied to the clipboard
 - The app can open by itself when you log in. It is off until you turn on "Open at login" in the introduction or in the settings. If you put the app among the Login Items of your Mac yourself, the switch is on already
