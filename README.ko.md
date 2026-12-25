@@ -41,13 +41,13 @@ Purrlord는 도구들이 원래 디스크에 남기는 기록을 읽습니다. �
 | | 작업 중, 질문, 끝남 | 허락을 기다림 | 보고를 읽었는지 |
 |---|---|---|---|
 | Claude Code | 바로 | 바로 | Claude 데스크톱 앱에서만 |
-| Codex | 바로 | 기록 없음 | 기록 없음 |
+| Codex | 바로 | 15~35초 뒤 | 기록 없음 |
 | OpenCode | 바로 | 기록 없음 | 2.3 무렵 버전부터 |
 | Gemini CLI | 바로 | 기록 없음 | 기록 없음 |
 
 허락을 기다린다는 기록이 없는 도구는 부른 명령이 10분 동안 답이 없을 때 "권한 창 확인"이라는 노란 말풍선을 띄웁니다. 보고를 읽었는지 알 수 없는 세션은 10분이 지나면 기다리기를 그만둡니다.
 
-지금까지 실제로 써 본 도구는 Claude Code입니다. 나머지 셋은 공개된 소스와 예전 기록을 보고 만들어 가짜 기록으로 시험했습니다. 상태가 틀리게 나올 수 있으니 보이면 [알려 주세요](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex 세션은 2026년 8월 이후 버전부터 나옵니다. Cursor는 기록에 시각과 턴의 끝이 없어서 넣지 못했습니다. 이 기록들은 공개된 형식이 아니어서 도구가 업데이트되면 여기서 고칠 때까지 상태가 틀리게 나올 수 있습니다.
+지금까지 실제로 써 온 도구는 Claude Code입니다. Codex는 0.180 버전을 맥 터미널에서 진짜 세션으로 돌려 작업 중, 질문, 허락 대기, 끝남, 멈춤, 닫힘을 확인했습니다. Codex 앱 안에서 도는 작업과 에디터 확장은 아직 확인하지 못했습니다. OpenCode와 Gemini CLI는 공개된 소스와 예전 기록을 보고 만들어 가짜 기록으로만 시험했습니다. 상태가 틀리게 나올 수 있으니 보이면 [알려 주세요](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex 세션은 2026년 8월 이후 버전부터 나옵니다. Cursor는 기록에 시각과 턴의 끝이 없어서 넣지 못했습니다. 이 기록들은 공개된 형식이 아니어서 도구가 업데이트되면 여기서 고칠 때까지 상태가 틀리게 나올 수 있습니다.
 
 `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `XDG_DATA_HOME`으로 기록 폴더를 옮겼다면 앱에도 같은 변수가 있어야 찾습니다. 셸 설정에 적은 값은 Finder로 켠 앱에 전해지지 않습니다. `launchctl setenv CODEX_HOME /옮긴/폴더`로 정하면 맥을 다시 켤 때까지 전해집니다.
 
@@ -106,7 +106,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 - 리눅스에서는 돌아가지 않습니다.
 - 윈도우는 이제 막 됩니다. 윈도우 11에서 빌드와 시험은 통과했지만 하루라도 써 본 사람이 아직 없습니다. WSL 안에서 도는 세션은 기록이 다른 파일 시스템에 있어서 고양이로 나오지 않습니다. Windows Terminal은 제목이 같은 탭이 없을 때만 그 탭까지 골라 줍니다.
-- 눌러서 세션으로 가는 기능은 Claude 데스크톱 앱에서 써 봤습니다. Codex, OpenCode, Gemini CLI와 Terminal, iTerm, tmux의 탭은 가짜 프로세스 목록으로만 시험했습니다.
+- 눌러서 세션으로 가는 기능은 Claude 데스크톱 앱에서 써 왔고 맥의 Codex 앱과 tmux 안의 Codex에서도 눌러 봤습니다. OpenCode, Gemini CLI와 Terminal, iTerm의 탭은 가짜 프로세스 목록으로만 시험했습니다. 윈도우에서는 터미널에서 켠 Codex의 창을 못 찾을 수 있습니다. Codex가 그런 세션을 뒤에서 도는 서버에 맡기기도 하기 때문입니다.
 - 고양이는 주 모니터에만 나옵니다.
 
 ## 함께 만들기

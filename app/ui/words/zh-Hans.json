@@ -123,7 +123,7 @@
     "missing-tool": "在设置里开启对应的工具。",
     "missing-hour": "会话安静一小时后，猫咪会离开。再跟会话说句话，它就回来了。",
     "missing-six": "最多同时出现六只。需要你回答的会话优先。",
-    "missing-permit": "Codex、OpenCode 和 Gemini CLI 不记录授权提示，所以要过十分钟才会变黄。",
+    "missing-permit": "OpenCode 和 Gemini CLI 不记录授权提示，所以要过十分钟才会变黄。Codex 最多要等 35 秒左右。",
     "reads": "这个应用会读取什么",
     "reads-what": "只读取这台电脑上的会话记录，不会发送到任何地方。开启新版本提醒后，只会向 GitHub 查询最新的版本号。",
     "settings": "打开设置",

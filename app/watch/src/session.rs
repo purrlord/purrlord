@@ -53,7 +53,7 @@ impl Session {
                     return;
                 }
                 let (state, doing) = match pending {
-                    Some(call) if call.tool == PERMIT => busy("waiting", "permission", Some(&self.tail), silent),
+                    Some(call) if call.tool == PERMIT || self.tail.due.is_some_and(|due| now >= due) => busy("waiting", "permission", Some(&self.tail), silent),
                     _ => busy("busy", "", Some(&self.tail), silent),
                 };
                 let mins = if state == State::Work { 0 } else { pending.and_then(|call| call.at).map_or(silent, ago) };
@@ -128,6 +128,10 @@ mod tests {
         assert_eq!(shows(session(Turn::Open, "AskUserQuestion", 3, true)), shown(State::Wait, "ask", "it", 3));
         assert_eq!(shows(session(Turn::Open, PERMIT, 3, true)), shown(State::Wait, "permit", "it", 3));
         assert_eq!(shows(session(Turn::Open, "", 90, true)), shown(State::Work, "think", "", 0));
+        // One that would have answered by now has stopped to ask.
+        let due = |at: u64| { let one = session(Turn::Open, "Bash", 1, true); Session { tail: Tail { due: Some(at), ..one.tail.clone() }, ..one } };
+        assert_eq!(shows(due(1_000_000_000)), shown(State::Wait, "permit", "it", 1));
+        assert_eq!(shows(due(1_000_000_001)), shown(State::Work, "run", "it", 0));
         // Nobody knows whether it still runs: it is not kept at work for ever.
         assert_eq!(shows(session(Turn::Open, "", STUCK_MIN - 1, false)), shown(State::Work, "think", "", 0));
         assert_eq!(shows(session(Turn::Open, "", STUCK_MIN, false)), None);

@@ -6,8 +6,11 @@
 //! as that lasts, so only sessions with such a lock are looked at: Codex being open is not enough, and neither is a
 //! session that was closed. The lock is asked about and never taken, or Codex would find its own session in use.
 //!
-//! That Codex waits for a permission is not in the file. Such a call looks like one that takes long, and shows as
-//! stuck once it has taken ten minutes. A question it asks is a call like any other, so that is seen at once.
+//! That Codex waits for a permission is not in the file: such a call looks like one that takes long. But Codex lets no
+//! command keep it waiting. One that is not done after ten seconds, or thirty at the most, is answered for all the same
+//! and goes on in the background, and that time stands still while you are asked. So a call that has had no answer for
+//! longer than that waits for you. Other calls may take as long as they like, and show as stuck after ten minutes. A
+//! question it asks is a call like any other, so that is seen at once.
 
 use crate::session::{file, foremost, written, Session, Turn, PERMIT};
 use crate::system::held;
@@ -16,6 +19,13 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
+
+/// A command that is not done is answered for after this long, in ms, unless the call names a time of its own.
+const YIELD: u64 = 10_000;
+/// And after this long at the latest, as is a line of JavaScript that calls several tools.
+const LONGEST: u64 = 30_000;
+/// How much later than that an answer may be written down.
+const SLACK: u64 = 5_000;
 
 /// The first line of a session's file is read up to this length. It has the whole of Codex's instructions in it.
 const FIRST: u64 = 4 * 1024 * 1024;
@@ -90,15 +100,21 @@ impl Codex {
         Codex { root, files: HashMap::new(), records: HashMap::new(), names: HashMap::new(), named: None, looks: 0 }
     }
 
-    /// Finds the files of the sessions that have not been looked for.
+    /// Finds the files of the sessions that have none yet. A session gets its file with the first thing you ask of it,
+    /// so one that had none a moment ago is looked for again, but only where new files go: in the last two days.
     fn find(&mut self, sessions: &[String]) {
-        let lost: HashSet<&String> = sessions.iter().filter(|id| !self.files.contains_key(*id)).collect();
+        let lost: HashSet<&String> = sessions.iter().filter(|id| !self.files.get(*id).is_some_and(Option::is_some)).collect();
         if lost.is_empty() {
             return;
         }
         let mut found: HashMap<String, (SystemTime, PathBuf)> = HashMap::new();
         let inside = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
-        for path in inside(self.root.join("sessions")).flat_map(inside).flat_map(inside).flat_map(inside) {
+        let mut days: Vec<PathBuf> = inside(self.root.join("sessions")).flat_map(inside).flat_map(inside).collect();
+        if lost.iter().all(|id| self.files.contains_key(*id)) {
+            days.sort();
+            days.drain(..days.len().saturating_sub(2));
+        }
+        for path in days.into_iter().flat_map(inside) {
             let Some(id) = path.file_name().and_then(|name| name.to_str()).and_then(owner).filter(|id| lost.contains(id)) else { continue };
             // A session that was taken back to an earlier point goes on in another file.
             let Ok(time) = fs::metadata(&path).and_then(|meta| meta.modified()) else { continue };
@@ -167,7 +183,7 @@ impl Source for Codex {
             if meta.helper {
                 continue;
             }
-            let (cwd, born, host) = (meta.cwd.clone(), meta.born, format!("codex:{}", lock.display()));
+            let (cwd, born, host) = (meta.cwd.clone(), meta.born, format!("codex:{}\n{}", lock.display(), meta.cwd));
             Session { tool: Tool::Codex, id, name, cwd, born, turn: *turn, tail: tail.clone(), written, sure, looked: Looked::Unknown, pid: 0, host }.enter(now, &mut look);
         }
         let files = &self.files;
@@ -190,10 +206,11 @@ const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_comple
 /// there are: when none of them begins a turn, there has not been one. Otherwise the turn began before them and goes on,
 /// for its end would be among them. `alone` says that the session was not opened by you.
 fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
-    let mut open: Vec<(String, Call)> = Vec::new();
+    let mut open: Vec<(String, Call, Option<u64>)> = Vec::new(); // each with when it would have answered at the latest
     let mut tail = Tail::default();
     let mut turn = (!whole).then_some(Turn::Open);
     let mut free = false; // it never asks for permission, so a call that takes long just takes long
+    let mut yours = true; // it is you who is asked for one, and not a reviewer that Codex starts for it
     let whose = |trigger: Option<&str>| if alone || trigger.is_some_and(|by| by.starts_with("automation")) { "scheduled" } else { "human" };
     tail.origin = Some(whose(None).to_string());
     for line in text.lines().filter(|line| WORTH.iter().any(|mark| line.contains(mark))) {
@@ -201,7 +218,10 @@ fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
         let at = entry["timestamp"].as_str().and_then(stamp);
         let payload = &entry["payload"];
         match (entry["type"].as_str().unwrap_or(""), payload["type"].as_str().unwrap_or("")) {
-            ("turn_context", _) => free = payload["approval_policy"] == "never",
+            ("turn_context", _) => {
+                free = payload["approval_policy"] == "never";
+                yours = payload["approvals_reviewer"].as_str().is_none_or(|by| by == "user");
+            }
             ("event_msg", "task_started" | "turn_started") => {
                 turn = Some(Turn::Open);
                 open.clear();
@@ -226,41 +246,121 @@ fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
             ("response_item", "function_call" | "custom_tool_call" | "local_shell_call") => {
                 let call = Call { at, ..call(payload) };
                 tail.last = Some(call.clone());
-                open.push((payload["call_id"].as_str().unwrap_or("").to_string(), call));
+                let due = at.zip(within(payload)).map(|(at, most)| at + most + SLACK);
+                open.push((payload["call_id"].as_str().unwrap_or("").to_string(), call, due));
             }
             ("response_item", kind) if kind.ends_with("_call_output") => {
                 let id = payload["call_id"].as_str().unwrap_or("");
-                open.retain(|(call, _)| call != id);
+                open.retain(|(call, ..)| call != id);
             }
             _ => {}
         }
     }
     let asks = |call: &Call| call.tool == PERMIT || doing(&call.tool) == "ask";
-    tail.pending = foremost(open.into_iter().map(|(_, call)| call).collect()).map(|call| Call { started: free && !asks(&call), ..call });
+    let due = open.iter().filter_map(|(.., due)| *due).min();
+    tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: free && !asks(&call), ..call });
+    tail.due = due.filter(|_| !free && yours && !tail.pending.as_ref().is_some_and(asks));
     (turn, tail)
+}
+
+/// The line of JavaScript a call is, for one that is. The newer models call most tools like that, by a tool named
+/// `exec` that runs `const r = await tools.exec_command({cmd:"ls"}); text(r.output)`.
+fn script(payload: &Value) -> Option<&str> {
+    payload["input"].as_str().filter(|_| payload["name"] == "exec")
+}
+
+/// The tools that a line of JavaScript calls by their names, in their order.
+fn tools(code: &str) -> Vec<&str> {
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let after = code.match_indices("tools.").filter(|(at, _)| !code[..*at].ends_with(part)).map(|(at, mark)| &code[at + mark.len()..]);
+    after.filter_map(|rest| rest.split_once('(').map(|(name, _)| name)).filter(|name| !name.is_empty() && name.chars().all(part)).collect()
+}
+
+/// What a line of JavaScript gives a tool under this name: the first text or number that is written out there.
+fn given(code: &str, key: &str) -> Option<String> {
+    code.match_indices(key).filter(|(at, _)| !code[..*at].ends_with(|c: char| c.is_ascii_alphanumeric() || "_.$".contains(c))).find_map(|(at, _)| {
+        let value = code[at + key.len()..].trim_start_matches(['"', '\'']).trim_start().strip_prefix(':')?.trim_start();
+        let quote = value.chars().next()?;
+        if !"\"'`".contains(quote) {
+            let number: String = value.chars().take_while(char::is_ascii_digit).collect();
+            return Some(number).filter(|number| !number.is_empty());
+        }
+        let (mut text, mut rest) = (String::new(), value[1..].chars());
+        loop {
+            match rest.next()? {
+                end if end == quote => return Some(text),
+                '\\' => text.push(match rest.next()? { 'n' => '\n', 't' => '\t', plain => plain }),
+                plain => text.push(plain),
+            }
+        }
+    })
+}
+
+/// How long a call takes to answer at the most, in ms, when nobody is asked about it. `None` for one that may take as
+/// long as it likes.
+fn within(payload: &Value) -> Option<u64> {
+    let name = payload["name"].as_str().unwrap_or("");
+    let waits = |time: Option<u64>| Some(time.unwrap_or(YIELD).clamp(YIELD, LONGEST));
+    let Some(code) = script(payload) else {
+        let input = payload["arguments"].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
+        return match name {
+            "exec_command" => waits(input["yield_time_ms"].as_u64()),
+            "apply_patch" => Some(YIELD),
+            _ => None,
+        };
+    };
+    match tools(code)[..] {
+        _ if code.trim_start().starts_with("// @exec:") => None, // it may name a time of its own there
+        ["exec_command"] if code.contains("require_escalated") => waits(given(code, "yield_time_ms").and_then(|time| time.parse().ok())),
+        ["apply_patch"] => Some(YIELD),
+        _ => Some(LONGEST),
+    }
 }
 
 /// What a call of Codex's is, by the name Claude Code has for such a tool, and what it is on.
 fn call(payload: &Value) -> Call {
+    if let Some(code) = script(payload) {
+        // The tool that asks a question may have been looked up in the same line, and is then not called by its name.
+        // Looking it up asks nothing yet.
+        if let Some(question) = given(code, "question").filter(|_| code.contains("request_user_input")) {
+            return named("request_user_input", "", |_| question.clone());
+        }
+        let called = tools(code);
+        let first = called.iter().find(|name| name.ends_with(PERMIT)).or(called.first()).copied().unwrap_or("exec");
+        // A tool that is not a server's own may have the name of its group in front.
+        let (group, name) = first.rsplit_once("__").filter(|_| !first.starts_with("mcp__")).unwrap_or(("", first));
+        let group = if group.is_empty() { String::new() } else { format!("{group}__") };
+        return named(name, &group, |key| if key == "input" { code.replace("\\n", "\n") } else { given(code, key).unwrap_or_default() });
+    }
     let input = payload["arguments"].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok()).unwrap_or_default();
-    let text = |key: &str| input[key].as_str().unwrap_or("");
-    let name = payload["name"].as_str().unwrap_or("");
     // A command is a line, or a list of words whose last is the line.
-    let command = |value: &Value| value.as_str().or_else(|| value.as_array()?.last()?.as_str()).unwrap_or("").to_string();
+    let line = |value: &Value| value.as_str().or_else(|| value.as_array()?.last()?.as_str()).unwrap_or("").to_string();
+    if payload["type"] == "local_shell_call" {
+        return named("shell", "", |_| line(&payload["action"]["command"]));
+    }
+    // A tool of a server has the server's name beside its own.
+    named(payload["name"].as_str().unwrap_or(""), payload["namespace"].as_str().unwrap_or(""), |key| match key {
+        "question" => line(&input["questions"][0]["question"]),
+        "input" => line(if payload["input"].is_string() { &payload["input"] } else { &input["input"] }),
+        _ => line(&input[key]),
+    })
+}
+
+/// The same for a tool by its name. `group` is what belongs in front of a name that is not known here, and `text` gives
+/// what the call says under a key.
+fn named(name: &str, group: &str, text: impl Fn(&str) -> String) -> Call {
     let runs = |line: String| if line.trim_start().starts_with("apply_patch") { ("Edit", patched(&line)) } else { ("Bash", clip(&line, 40)) };
     let (tool, about) = match name {
-        "" if payload["type"] == "local_shell_call" => runs(command(&payload["action"]["command"])),
-        "exec_command" => runs(command(&input["cmd"])),
-        "shell" | "shell_command" => runs(command(&input["command"])),
+        "exec_command" => runs(text("cmd")),
+        "shell" | "shell_command" => runs(text("command")),
         "write_stdin" | "exec" | "wait" => ("Bash", String::new()),
-        "apply_patch" => ("Edit", patched(payload["input"].as_str().unwrap_or(text("input")))),
-        "view_image" => ("Read", file(text("path"))),
+        "apply_patch" => ("Edit", patched(&text("input"))),
+        "view_image" => ("Read", file(&text("path"))),
         "update_plan" => ("update_plan", String::new()),
-        "request_user_input" => ("AskUserQuestion", clip(input["questions"][0]["question"].as_str().unwrap_or(""), 40)),
-        "request_permissions" => (PERMIT, clip(text("reason"), 40)),
+        "request_user_input" => ("AskUserQuestion", clip(&text("question"), 40)),
+        "request_permissions" => (PERMIT, clip(&text("reason"), 40)),
         "spawn_agent" | "send_input" | "send_message" | "followup_task" | "resume_agent" | "wait_agent" | "close_agent" => ("Agent", clip(&text("task_name").replace('_', " "), 40)),
-        // A tool of a server has the server's name beside its own.
-        other => return Call { tool: format!("{}{other}", payload["namespace"].as_str().unwrap_or("")), ..Call::default() },
+        other => return Call { tool: format!("{group}{other}"), ..Call::default() },
     };
     Call { tool: tool.to_string(), about, ..Call::default() }
 }
@@ -357,6 +457,54 @@ mod tests {
         assert_eq!(doing(&served.tool), "browse");
     }
 
+    /// The way the newer models call most tools: with a line of JavaScript.
+    fn runs(at: u64, id: &str, code: &str) -> String {
+        line(at, "response_item", json!({"type": "custom_tool_call", "status": "completed", "call_id": id, "name": "exec", "input": code}))
+    }
+
+    #[test]
+    fn a_line_of_javascript_is_the_tool_it_calls() {
+        let on = |code: &str| {
+            let call = call(&json!({"type": "custom_tool_call", "name": "exec", "input": code}));
+            (doing(&call.tool), call.about)
+        };
+        let is = |doing: &'static str, about: &str| (doing, about.to_string());
+        assert_eq!(on(r#"const r = await tools.exec_command({cmd:"cargo test --all",yield_time_ms:30000}); text(r.output)"#), is("run", "cargo test --all"));
+        assert_eq!(on(r#"const r = await tools.exec_command({"cmd": 'echo "it\'s"', workdir: "/tmp"});"#), is("run", r#"echo "it's""#));
+        assert_eq!(on(r#"const r = await tools.apply_patch("*** Begin Patch\n*** Add File: src/hello.txt\n+hi\n*** End Patch"); text(r);"#), is("code", "hello.txt"));
+        assert_eq!(on("await tools.apply_patch(`*** Begin Patch\n*** Update File: a.rs\n@@\n-x\n+y\n*** End Patch`)"), is("code", "a.rs"));
+        assert_eq!(on(r#"const r = await tools.view_image({path:"/tmp/shot.png"}); image(r)"#), is("read", "shot.png"));
+        assert_eq!(on(r#"await tools.collaboration__spawn_agent({task_name:"check_edges"})"#), is("talk", "check edges"));
+        assert_eq!(on("text(await tools.mcp__chrome__navigate({url: u}))"), is("browse", ""));
+        assert_eq!(on("text(Object.keys(mytools.list))"), is("run", ""), "it calls no tool");
+        // The question's tool is called by its name, or by what it was found under.
+        let ask = r#"({questions:[{header:"Color",id:"color",question:"Red or \"blue\"?",options:[]}]})"#;
+        assert_eq!(on(&format!("const r = await tools.request_user_input{ask};")), is("ask", r#"Red or "blue"?"#));
+        assert_eq!(on(&format!("const t = ALL_TOOLS.find(x => /message_user__request_user_input/.test(x.name)); const r = await tools[t.name]{ask};")), is("ask", r#"Red or "blue"?"#));
+        assert_eq!(on("text(ALL_TOOLS.filter(x => /request_user_input/.test(x.name)))"), is("run", ""), "it is only looked for");
+    }
+
+    #[test]
+    fn a_call_that_should_have_answered_waits_for_a_permission() {
+        let policy = |to: &str, by: &str| line(1_500, "turn_context", json!({"approval_policy": to, "approvals_reviewer": by}));
+        let due = |policy: String, call: String| read(&[began(1_000), policy, call]).1.due;
+        let you = || policy("on-request", "user");
+        let outside = r#"await tools.exec_command({cmd:"touch a",sandbox_permissions:"require_escalated",justification:"May I?"})"#;
+        assert_eq!(due(you(), runs(2_000, "a", outside)), Some(17_000));
+        assert_eq!(due(you(), runs(2_000, "a", &outside.replace("cmd:", "yield_time_ms: 20000, cmd:"))), Some(27_000));
+        assert_eq!(due(you(), runs(2_000, "a", r#"await tools.apply_patch("*** Begin Patch\n*** Add File: a\n*** End Patch")"#)), Some(17_000));
+        assert_eq!(due(you(), runs(2_000, "a", r#"for (const f of all) await tools.exec_command({cmd:f})"#)), Some(37_000), "several take longer");
+        assert_eq!(due(you(), runs(2_000, "a", "// @exec: {\"yield_time_ms\": 120000}\nawait tools.mcp__a__b({})")), None);
+        assert_eq!(due(you(), calls(2_000, "a", "exec_command", json!({"cmd": "make", "yield_time_ms": 90_000}))), Some(37_000));
+        assert_eq!(due(you(), calls(2_000, "a", "wait", json!({"cell_id": "1"}))), None);
+        assert_eq!(due(you(), runs(2_000, "a", r#"await tools.request_user_input({questions:[{question:"?"}]})"#)), None, "that is a question");
+        // Nobody is asked, or not you.
+        assert_eq!(due(policy("never", "user"), runs(2_000, "a", outside)), None);
+        assert_eq!(due(policy("on-request", "auto_review"), runs(2_000, "a", outside)), None);
+        // It answered.
+        assert_eq!(read(&[began(1_000), you(), runs(2_000, "a", outside), line(3_000, "response_item", json!({"type": "custom_tool_call_output", "call_id": "a", "output": []}))]).1.due, None);
+    }
+
     #[test]
     fn a_session_that_never_asks_is_not_stuck() {
         let policy = |to: &str| line(1_500, "turn_context", json!({"approval_policy": to}));
@@ -445,7 +593,11 @@ mod tests {
         folder.session("25", "works", 1, json!({}), &[&work[..], &[answers(now, "a"), ended(now, "다 됐습니다. 올릴까요?")]].concat());
         let done = &watcher.scan().cats[0];
         assert_eq!((done.id.as_str(), done.state, done.doing, done.detail.as_str()), ("codex:works", State::Wait, "ask", "다 됐습니다. 올릴까요?"));
-        assert_eq!(done.host, format!("codex:{}", folder.root.join("thread-writer-locks").join("works.lock").display()));
+        assert_eq!(done.host, format!("codex:{}\n/tmp/my.proj", folder.root.join("thread-writer-locks").join("works.lock").display()));
+
+        // Its first question gives a session its file, and the cat is there with the next look.
+        folder.session("25", "nowhere", 8, json!({}), &work);
+        assert!(shown(&watcher.scan()).iter().any(|cat| cat.starts_with("codex:nowhere Work")));
 
         // Turned off, it is not looked at.
         watcher.watch(Tool::Codex, false);

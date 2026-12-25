@@ -79,7 +79,7 @@ pub struct Cat {
     pub pid: u32,
     /// How its window is found without a process: what the desktop app calls it, by which the app opens it, or the
     /// coding agent's name, a colon, and what `go.rs` in the app reads there. For a session of Claude Code in a
-    /// terminal that is its folder.
+    /// terminal that is its folder, and for one of Codex its lock and, on a line of its own, its folder.
     #[serde(skip)]
     pub host: String,
 }
@@ -125,6 +125,9 @@ pub struct Tail {
     pub opened: Option<u64>,
     /// The closing line of the last answer, when it is a question.
     pub question: Option<String>,
+    /// When the pending call would have answered at the latest, in milliseconds since 1970, had it not stopped to ask
+    /// you for a permission. `None` when nothing says how long it may take.
+    pub due: Option<u64>,
 }
 
 /// The first line of a text, cut to `most` characters.
