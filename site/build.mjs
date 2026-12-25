@@ -1,5 +1,5 @@
 // node site/build.mjs           puts the demo page into site/out, ready to be served from any folder
-// node site/build.mjs --serve   and shows it at http://localhost:8080
+// node site/build.mjs --serve   and shows it at http://localhost:8080, or the next port that is free
 //
 // The demo is the strip of the app itself, app/ui, with cats of made-up sessions. This gathers what the page needs of it.
 // Pictures are looked for in sprites/ beside the page, so everything lies flat in one folder.
@@ -53,12 +53,18 @@ console.log(`site/out is ready: ${fs.readdirSync(path.join(out, 'sprites')).leng
 if (process.argv.includes('--serve')) {
   const { createServer } = await import('node:http');
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-  const port = Number(process.env.PORT) || 8080;
-  createServer((request, answer) => {
+  let port = Number(process.env.PORT) || 8080;
+  const server = createServer((request, answer) => {
     const asked = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const file = path.join(out, asked.endsWith('/') ? `${asked}index.html` : asked);
     if (!file.startsWith(out + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return void answer.writeHead(404).end();
     answer.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(answer);
-  }).listen(port, '127.0.0.1', () => console.log(`http://localhost:${port}`));
+  });
+  server.on('listening', () => console.log(`http://localhost:${port}`));
+  server.on('error', (error) => {
+    if (error.code !== 'EADDRINUSE' || process.env.PORT) throw error; // the one that was asked for, or none
+    server.listen(++port, '127.0.0.1');
+  });
+  server.listen(port, '127.0.0.1');
 }
