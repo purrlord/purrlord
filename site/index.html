@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{lead}}">
+  <meta property="og:title" content="Purrlord">
+  <meta property="og:description" content="{{slogan.0}} {{slogan.1}}">
+  <meta name="theme-color" content="#f9f1e2">
+  <link rel="icon" href="art/icon.png">
+  <link rel="preload" href="fonts/SUITE-Heavy.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="cats.css">
+  <link rel="stylesheet" href="site.css">
+  <noscript><style>.play, .tongue { display: none; }</style></noscript>
+  <script src="said.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="top">
+      <p class="mark" role="img" aria-label="Purrlord"><span aria-hidden="true">Purrl<img src="art/patch.webp" alt="" width="128" height="125">rd</span></p>
+      <a href="https://github.com/purrlord/purrlord">GitHub</a>
+      <select class="tongue" aria-label="{{lang}}" data-label="lang"></select>
+    </header>
+    <main>
+      <h1><span data-says="slogan.0">{{slogan.0}}</span> <span data-says="slogan.1">{{slogan.1}}</span></h1>
+      <p class="lead" data-says="lead">{{lead}}</p>
+      <p class="get">
+        <a href="https://github.com/purrlord/purrlord/releases" data-says="get">{{get}}</a>
+        <span data-says="needs">{{needs}}</span>
+      </p>
+      <div class="play">
+        <p class="how for-mouse" data-says="mouse">{{mouse}}</p>
+        <p class="how for-finger" data-says="finger">{{finger}}</p>
+        <div class="toys" role="group" aria-label="{{toys}}" data-label="toys">
+          <button type="button" data-toy="pet"><i></i><span data-says="menu.pet">{{menu.pet}}</span></button>
+          <button type="button" data-toy="rod" aria-pressed="false"><i></i><span data-says="menu.rod">{{menu.rod}}</span></button>
+          <button type="button" data-toy="laser" aria-pressed="false"><i></i><span data-says="menu.laser">{{menu.laser}}</span></button>
+          <button type="button" data-toy="ball" aria-pressed="false"><i></i><span data-says="menu.ball">{{menu.ball}}</span></button>
+          <button type="button" data-toy="spray" aria-pressed="false"><i></i><span data-says="menu.spray">{{menu.spray}}</span></button>
+          <button type="button" data-toy="nip" aria-pressed="false"><i></i><span data-says="menu.nip">{{menu.nip}}</span></button>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="floor"></div>
+  <div id="stage" aria-hidden="true"></div>
+  <script src="demo.js"></script>
+  <!-- the strip -->
+</body>
+</html>
