@@ -1,0 +1,459 @@
+/* The page around the strip. cats.css comes first and is for a window that is nothing but the strip; what of it is not for
+   a page is taken back here. */
+@font-face {
+  font-family: SUITE;
+  font-weight: 900;
+  src: url(fonts/SUITE-Heavy.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: SUITE;
+  font-weight: 700;
+  src: url(fonts/SUITE-Bold.woff2) format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --wall: hsl(39 66% 93%);
+  --boards: hsl(39 53% 84%);
+  --text: hsl(24 30% 14%);
+  --soft: hsl(24 18% 34%);
+  --panel: hsl(39 80% 97%);
+  --picked: hsl(36 58% 86%);
+  --edge: hsl(34 32% 78%);
+  --dark-up: hsl(24 26% 22%); /* the dark button under the pointer */
+  --face: SUITE, var(--font);
+  --scale: 1; /* how large the strip is drawn: demo.js makes it smaller on a phone */
+  --base: 16px; /* from the bottom of the window up to the strip: the cats stand on the boards and not on their edge */
+  --strip: 192px; /* a cat, its tag, and some air */
+}
+
+html,
+body {
+  height: auto;
+  overflow: visible;
+  overflow-x: clip;
+  background: var(--wall);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+::selection {
+  background: var(--picked);
+}
+
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 32px 64px calc(var(--strip) * var(--scale) + var(--base));
+  color: var(--soft);
+  font: 400 18px/1.6 var(--font);
+}
+
+.page p,
+h1 {
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+:lang(ja) :is(.page p, h1),
+:lang(zh) :is(.page p, h1) {
+  word-break: normal;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  font-size: 16px;
+}
+
+.top .mark {
+  margin-right: auto;
+  color: var(--text);
+  font: 900 36px/1.2 var(--face);
+}
+
+/* The patch is the o: as wide as that would be, and it hangs a little below the line as a round letter does. */
+.mark img {
+  width: 24px;
+  height: auto;
+  margin: 0 1px 0 2px;
+  vertical-align: -2px;
+}
+
+.page a {
+  color: var(--text);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+.tongue {
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid var(--soft);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: 400 16px/1.2 var(--font);
+}
+
+main {
+  margin-top: 48px;
+}
+
+h1 {
+  max-width: 880px;
+  color: var(--text);
+  font: 900 72px/1.15 var(--face);
+  letter-spacing: -0.01em;
+}
+
+h1 span {
+  display: block;
+}
+
+h1:lang(ko),
+:lang(ko) h1 {
+  line-height: 1.25;
+}
+
+.lead {
+  max-width: 560px;
+}
+
+.page .lead {
+  margin-top: 24px;
+}
+
+.page .get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 24px;
+  font-size: 16px;
+}
+
+.get a {
+  padding: 12px 24px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--wall);
+  font: 700 18px/1.35 var(--face);
+  text-decoration: none;
+}
+
+.get a:hover {
+  background: var(--dark-up);
+}
+
+.play {
+  margin-top: 32px;
+}
+
+.how {
+  max-width: 560px;
+  font-size: 16px;
+}
+
+.for-finger {
+  display: none;
+}
+
+/* What there is to play with, as in a cat's menu. */
+.toys {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin: 12px 0 0 -12px;
+}
+
+.toys button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 80px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--soft);
+  font: 400 14px/1.35 var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.toys i {
+  --size: 48px;
+  width: var(--size);
+  height: var(--size);
+  background: url(menu.webp) calc(var(--nth) * -1 * var(--size)) 0 / calc(11 * var(--size)) var(--size);
+}
+
+[data-toy="pet"] { --nth: 0; }
+[data-toy="rod"] { --nth: 1; }
+[data-toy="laser"] { --nth: 2; }
+[data-toy="ball"] { --nth: 3; }
+[data-toy="spray"] { --nth: 4; }
+[data-toy="nip"] { --nth: 5; }
+
+@media (hover: hover) {
+  .toys button:hover {
+    background: var(--panel);
+  }
+}
+
+.toys button:active,
+.toys button[aria-pressed="true"] {
+  background: var(--picked);
+  color: var(--text);
+}
+
+.toys button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ring); /* as the coat a cat has is marked in its menu */
+}
+
+:is(a, button, select):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.floor {
+  position: fixed;
+  inset: auto 0 0;
+  height: calc(var(--base) + 40px * var(--scale));
+  background: var(--boards);
+  pointer-events: none;
+}
+
+/* The strip is the whole window, in front of the page. It takes the pointer only while that is on a cat or has a toy: demo.js
+   says when. On a phone it is laid out larger than the window is and drawn that much smaller. */
+#stage {
+  inset: 0 auto auto 0;
+  width: calc(100% / var(--scale));
+  height: calc((100% - var(--base)) / var(--scale));
+  transform: scale(var(--scale));
+  transform-origin: 0 0;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+}
+
+#stage.takes {
+  pointer-events: auto;
+}
+
+/* The app makes the tags narrower where six cats have little room. Here there are fewer, and what they say is to be read. */
+#stage .tag {
+  max-width: 216px;
+}
+
+#stage .tag:is(.small, .slim) {
+  max-width: 132px;
+}
+
+@media (max-width: 1160px), (max-height: 820px) {
+  .page {
+    padding-inline: 32px;
+    font-size: 16px;
+  }
+
+  main {
+    margin-top: 24px;
+  }
+
+  h1 {
+    font-size: 48px;
+  }
+
+  .lead {
+    max-width: 480px;
+  }
+
+  .how {
+    max-width: 440px;
+  }
+
+  .page .lead {
+    margin-top: 16px;
+  }
+
+  .play {
+    margin-top: 24px;
+  }
+}
+
+/* A low window, as a browser has on a small laptop. */
+@media (max-height: 760px) and (min-width: 641px) {
+  .page {
+    padding-top: 16px;
+  }
+
+  main {
+    margin-top: 16px;
+  }
+
+  h1 {
+    font-size: 36px;
+  }
+
+  .page .get,
+  .play {
+    margin-top: 16px;
+  }
+}
+
+/* A phone. */
+@media (max-width: 640px), (max-height: 480px) {
+  :root {
+    --base: 12px;
+  }
+
+  .page {
+    padding-top: 12px;
+  }
+
+  .top {
+    gap: 16px;
+  }
+
+  .top .mark {
+    font-size: 24px;
+  }
+
+  .mark img {
+    width: 16px;
+    margin: 0 1px;
+    vertical-align: -1px;
+  }
+
+  main {
+    margin-top: 16px;
+  }
+
+  h1 {
+    font-size: 30px;
+  }
+
+  .page .lead {
+    margin-top: 12px;
+  }
+
+  .page .get,
+  .play {
+    margin-top: 16px;
+  }
+
+  .how {
+    font-size: 14px;
+  }
+
+  /* The pictures say it, as in the menu of a cat, and the names are there for a screen reader. */
+  .toys {
+    justify-content: space-between;
+    gap: 0;
+    width: auto;
+    margin: 8px -4px 0;
+  }
+
+  .toys button {
+    min-width: 0;
+    padding: 4px;
+  }
+
+  .toys span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .toys i {
+    --size: 44px;
+  }
+
+  #stage .what {
+    font-size: 18px;
+  }
+
+  #stage .who {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --strip: 240px; /* the bubbles are larger, beside the cats */
+  }
+
+  .page {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 376px) {
+  h1 {
+    font-size: 24px;
+  }
+}
+
+/* And one on its side: the words are beside the toys. */
+@media (max-height: 480px) and (min-width: 641px) {
+  main {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 32px;
+    margin-top: 12px;
+  }
+
+  .page .lead {
+    grid-row: 2;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .page .get,
+  .play {
+    grid-column: 2;
+    margin-top: 0;
+  }
+
+  .play {
+    margin-top: 8px;
+  }
+
+  .toys {
+    margin-top: 4px;
+  }
+}
+
+@media (max-height: 480px) and (min-width: 641px) and (max-width: 760px) {
+  h1 {
+    font-size: 24px;
+  }
+}
+
+@media (hover: none) {
+  .for-mouse {
+    display: none;
+  }
+
+  .for-finger {
+    display: block;
+  }
+}
