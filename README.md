@@ -2,13 +2,13 @@
 
 My landlord said no cats. My computer didn't.
 
-[한국어](README.ko.md)
+English | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 Purrlord is a macOS app that shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you.
 
 ![Four cats and a kitten at work, one of them with a yellow speech bubble](docs/demo.gif)
 
-It knows Claude Code, Codex, OpenCode and Gemini CLI. While no session is running, or if you use none of them, two house cats live there.
+It knows Claude Code, Codex, OpenCode and Gemini CLI. While no session is running, or if you use none of them, two house cats live there. You can [play with the cats in your browser](https://purrlord.github.io/purrlord/) before you install anything.
 
 ## What you see
 

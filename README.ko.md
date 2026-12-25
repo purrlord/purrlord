@@ -2,13 +2,13 @@
 
 집에서는 못 키우니까, 컴퓨터에서라도 키우자.
 
-[English](README.md)
+[English](README.md) | 한국어 | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 코딩 에이전트 세션을 화면 맨 아래에 사는 고양이로 보여 주는 맥 앱입니다. 말풍선이 노랗게 바뀐 고양이가 있으면 그 세션이 나를 기다리고 있습니다.
 
 ![일하는 고양이 네 마리와 아기 고양이, 한 마리의 말풍선이 노란색](docs/demo.gif)
 
-Claude Code, Codex, OpenCode, Gemini CLI의 세션이 나옵니다. 도는 세션이 없거나 이 도구들을 안 쓰는 컴퓨터에서는 집고양이 두 마리가 삽니다.
+Claude Code, Codex, OpenCode, Gemini CLI의 세션이 나옵니다. 도는 세션이 없거나 이 도구들을 안 쓰는 컴퓨터에서는 집고양이 두 마리가 삽니다. 설치하기 전에 [브라우저에서 고양이를 만져 볼 수 있습니다](https://purrlord.github.io/purrlord/?lang=ko).
 
 ## 한눈에 보이는 것
 
@@ -100,7 +100,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 아직 안 되는 것
 
-- 윈도우와 리눅스에서는 돌아가지 않습니다. 윈도우 코드는 일부 써 두었지만 컴파일해 본 적이 없습니다.
+- 윈도우와 리눅스는 아직입니다. 윈도우 11에서 빌드와 시험은 통과했지만 윈도우 화면에서 써 본 적이 없습니다. WSL 안에서 도는 세션은 기록이 다른 파일 시스템에 있어서 고양이로 나오지 않습니다.
 - 눌러서 세션으로 가는 기능은 Claude 데스크톱 앱에서 써 봤습니다. Codex, OpenCode, Gemini CLI와 Terminal, iTerm, tmux의 탭은 가짜 프로세스 목록으로만 시험했습니다.
 - 고양이는 주 모니터에만 나옵니다.
 
