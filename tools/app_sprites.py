@@ -10,8 +10,8 @@ whose frames are not here (--drop writes it all the same, without them).
 
 A move becomes one strip of its frames side by side, already at the size the app shows it
 (twice that in pixels, for sharp screens), so the app never scales a picture. A strip holds eight frames unless
-moves.js says another number (`n`). Strips are WebP at quality 90, a quarter of what they weigh as PNG;
-those taken from a film are at 82. moves.js tells the app how big a frame is, how high the cat reaches in it,
+moves.js says another number (`n`). Strips are WebP at quality 86,
+those taken from a film at 78, and the haze round the cat is taken off first: clean(). moves.js tells the app how big a frame is, how high the cat reaches in it,
 and which frame is up at each tick. Without --strips the menu bar icon and the app icon are drawn from frames too.
 
 A move is handed over as a folder, art/staging/<move>/: its frames 00.png, 01.png ... in the order they are played, all
@@ -74,6 +74,15 @@ def even(n):
     return n + n % 2
 
 
+def clean(strip):
+    """Without the haze round the cat that was left when it was cut out: too thin to be seen, but its colours weigh a
+    tenth of the strip. What is all but solid is made solid."""
+    alpha = strip.getchannel("A").point(lambda a: 0 if a <= 10 else 255 if a >= 244 else a)
+    strip = strip.copy()
+    strip.putalpha(alpha)
+    return strip
+
+
 def band(name, frames, order, aloft=False, soft=SOFT, gauge=None):
     """One strip of frames that are already at picture size, and what moves.js says of it. `aloft`: the app moves the
     cat about in the air in these frames, so it has to know where in each the cat is."""
@@ -102,7 +111,7 @@ def band(name, frames, order, aloft=False, soft=SOFT, gauge=None):
         peak.append(round((sum(x * v for x, v in enumerate(top)) / sum(top) - fw / 2) / sharp))
     strip, moved = fur.even(strip, name, w, h, cols, gauge)
     # nobody sees the difference in a frame that is up for a twenty-fourth of a second
-    strip.save(OUT / f"{name}.webp", quality=82 if film else 90, alpha_quality=80 if film else 100, method=5)
+    clean(strip).save(OUT / f"{name}.webp", quality=78 if film else 86, alpha_quality=70 if film else 80, method=6)
     pw, ph = round(w / sharp), round(h / sharp)
     move = {"w": pw, "h": ph} | ({} if n == 8 else {"n": n}) | ({"cols": cols, "px": soft} if film else {}) | {"tall": tall, "order": order}
     if aloft or name.endswith(("-hang", "-fall")):
