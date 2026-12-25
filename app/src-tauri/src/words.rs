@@ -7,6 +7,8 @@
 //!    `pt.json`), and translate what is on the right.
 //! 2. Add a line for it to `LANGUAGES`.
 //!
+//! What has to be said in other words on Windows is there twice, the second time under a name that ends in `-windows`.
+//!
 //! That is all: it is in the settings and in the introduction then, and whoever has the system in it gets it at once.
 //! The tests fail when a word is missing or left over.
 
@@ -33,7 +35,21 @@ pub struct Language {
     pub words: Value,
 }
 
-static ALL: LazyLock<Vec<Language>> = LazyLock::new(|| LANGUAGES.iter().map(|(lang, words)| Language { lang, words: serde_json::from_str(words).expect("the words of a language are JSON") }).collect());
+static ALL: LazyLock<Vec<Language>> = LazyLock::new(|| {
+    let read = |words| fit(serde_json::from_str(words).expect("the words of a language are JSON"), cfg!(windows));
+    LANGUAGES.iter().map(|(lang, words)| Language { lang, words: read(words) }).collect()
+});
+
+/// The words for this system: on Windows `number-windows` is what `number` says, and elsewhere it is not there.
+fn fit(words: Value, windows: bool) -> Value {
+    let Value::Object(mut all) = words else { return words };
+    for name in all.keys().filter_map(|name| name.strip_suffix("-windows")).map(String::from).collect::<Vec<_>>() {
+        if let (Some(theirs), true) = (all.remove(&format!("{name}-windows")), windows) {
+            all.insert(name, theirs);
+        }
+    }
+    Value::Object(all.into_iter().map(|(name, words)| (name, fit(words, windows))).collect())
+}
 
 impl Language {
     /// The word at a place like `tray.quit`.
@@ -114,15 +130,15 @@ fn preferred() -> Vec<String> {
     objc2_foundation::NSLocale::preferredLanguages().iter().map(|each| each.to_string()).collect()
 }
 
+/// The languages Windows itself is shown in. How dates and numbers are written is chosen apart from that.
 #[cfg(windows)]
 fn preferred() -> Vec<String> {
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetUserDefaultLocaleName(name: *mut u16, most: i32) -> i32;
-    }
-    let mut name = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
-    let long = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
-    vec![String::from_utf16_lossy(&name[..(long.max(1) - 1) as usize])]
+    use windows_sys::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
+    let (mut many, mut long) = (0, 0);
+    unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, std::ptr::null_mut(), &mut long) };
+    let mut names = vec![0u16; long as usize];
+    let known = unsafe { GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut many, names.as_mut_ptr(), &mut long) } != 0;
+    names.split(|unit| *unit == 0).filter(|name| known && !name.is_empty()).map(String::from_utf16_lossy).collect()
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -161,6 +177,13 @@ mod tests {
     }
 
     #[test]
+    fn windows_has_words_of_its_own() {
+        let words = serde_json::json!({ "name": "Purrlord", "help": { "number": "in the menu bar", "number-windows": "in the taskbar", "rest": "It rests" } });
+        assert_eq!(fit(words.clone(), true), serde_json::json!({ "name": "Purrlord", "help": { "number": "in the taskbar", "rest": "It rests" } }));
+        assert_eq!(fit(words, false), serde_json::json!({ "name": "Purrlord", "help": { "number": "in the menu bar", "rest": "It rests" } }));
+    }
+
+    #[test]
     fn what_is_asked_for_is_there() {
         let source = [include_str!("main.rs"), include_str!("settings.rs"), include_str!("tray.rs")].concat();
         let asked: Vec<&str> = ["say(\"", "count(\""].iter().flat_map(|call| source.split(call).skip(1)).filter_map(|rest| rest.split('"').next()).collect();
@@ -184,6 +207,13 @@ mod tests {
         assert_eq!(of(&["fr-FR", "ja-JP", "en-US"]), "ja", "the first it knows of those that are read here");
         assert_eq!(of(&[]), "en");
         assert!(LANGUAGES.iter().any(|(lang, _)| *lang == Tongue::default().speaks().lang));
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", windows))]
+    fn the_system_says_which_languages_are_read_here() {
+        let names = preferred();
+        assert!(!names.is_empty() && names.iter().all(|name| name.split('-').next().is_some_and(|lang| (2..=3).contains(&lang.len()) && lang.bytes().all(|b| b.is_ascii_lowercase()))), "{names:?}");
     }
 
     #[test]

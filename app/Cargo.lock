@@ -2202,7 +2202,9 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
+ "webview2-com",
  "windows",
+ "windows-core",
  "windows-sys 0.59.0",
 ]
 
