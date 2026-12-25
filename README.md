@@ -22,7 +22,7 @@ Point at a cat to read all of its bubble: "Coding · cats.js", "Running · the t
 
 Click a cat and its session comes to the front, whichever of the four tools it belongs to. In the desktop apps of Claude and Codex that is the session itself, in Terminal and iTerm its tab, in tmux its pane, and in any other terminal the window. The number beside the cat in the menu bar counts the sessions that cannot go on until you answer. A kitten is a session that another session started, which only the Claude desktop app writes down. There are never more than six cats at once, and those that need your answer get their seats first.
 
-Clicks go to the app behind, except on a cat, its bubble, a toy or the furniture. Drag the furniture aside, or turn it off in the menu. While the wand, the laser or the spray is out, the whole strip takes clicks.
+Clicks go to the app behind, except on a cat, its bubble, a toy or the furniture. Drag the furniture aside, or turn off a piece in the menu. While the wand, the laser or the spray is out, the whole strip takes clicks.
 
 ## What cats do all day
 
