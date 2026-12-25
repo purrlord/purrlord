@@ -11,6 +11,8 @@
 mod go;
 mod settings;
 mod tray;
+#[cfg(windows)]
+mod win;
 mod words;
 
 use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
@@ -22,6 +24,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+#[cfg(windows)]
+use win::front;
 use words::{Language, Tongue};
 
 /// How tall the strip is, in screen points: a cat hanging from the hand at its full length, with room over it to
@@ -55,6 +59,9 @@ struct Shared {
     tools: Mutex<Tools>,
     /// The strip is on screen.
     up: AtomicBool,
+    /// A film or a game fills the screen, and the strip makes room for it.
+    #[cfg(windows)]
+    full: AtomicBool,
     /// The pointer is on a cat: the strip takes clicks instead of letting them through.
     held: AtomicBool,
     /// A cat is being carried.
@@ -229,9 +236,17 @@ fn logging() -> bool {
 
 /// Shows or hides the strip, and tells the page so that it stops its timers while hidden.
 fn show(window: &WebviewWindow, shared: &Shared, on: bool) {
+    #[cfg(windows)]
+    let on = on && !shared.full.load(Ordering::Relaxed);
     shared.up.store(on, Ordering::Relaxed);
     if window.is_visible().unwrap_or(false) != on {
+        #[cfg(windows)]
+        if on {
+            win::appear(window);
+        }
         let _ = if on { window.show() } else { window.hide() };
+        #[cfg(windows)]
+        win::rest(window, !on);
         let _ = window.emit("curtain", on);
     }
 }
@@ -309,7 +324,7 @@ mod front {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod front {
     pub fn remember() -> bool {
         false
@@ -337,6 +352,10 @@ fn unplugged() -> bool {
             return true;
         }
     }
+    #[cfg(windows)]
+    if win::unplugged() {
+        return true;
+    }
     std::env::var_os("PURRLORD_BATTERY").is_some()
 }
 
@@ -361,11 +380,19 @@ fn place(window: &WebviewWindow, shared: &Shared, last: Option<(i32, i32, u32, u
         }
         *shared.laid.lock().unwrap() = Some([left, top, wide, STRIP, 1.0]);
     } else {
+        #[cfg(windows)]
+        let scale = win::scale(window, scale);
         let tall = (STRIP * scale).round() as u32;
         let top = now.1 + now.3 as i32 - tall as i32;
-        if last != Some(now) {
-            let _ = window.set_size(PhysicalSize::new(now.2, tall));
-            let _ = window.set_position(PhysicalPosition::new(now.0, top));
+        #[cfg(windows)]
+        let top = top - win::lift();
+        let (at, size) = (PhysicalPosition::new(now.0, top), PhysicalSize::new(now.2, tall));
+        let as_laid = window.outer_size().is_ok_and(|is| is == size) && window.outer_position().is_ok_and(|is| is == at);
+        if last != Some(now) || !as_laid {
+            // Windows makes a window larger or smaller when it comes to a screen of another scale: it goes there first.
+            let _ = window.set_position(at);
+            let _ = window.set_size(size);
+            let _ = window.set_position(at);
         }
         *shared.laid.lock().unwrap() = Some([now.0 as f64, top as f64, now.2 as f64, tall as f64, scale]);
     }
@@ -404,7 +431,12 @@ fn cursor(_window: &WebviewWindow) -> Option<(f64, f64)> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn cursor(_window: &WebviewWindow) -> Option<(f64, f64)> {
+    win::cursor()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn cursor(window: &WebviewWindow) -> Option<(f64, f64)> {
     let at = window.cursor_position().ok()?;
     Some((at.x, at.y))
@@ -481,7 +513,27 @@ fn thrift(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn thrift(_window: &WebviewWindow) {}
 
+/// Watches whether something fills the main screen, and takes the strip away while it does. On a Mac that has a space of
+/// its own.
+#[cfg(windows)]
+fn make_room(window: WebviewWindow, shared: Arc<Shared>) {
+    thread::spawn(move || {
+        let mut screen = win::Full::new();
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            let full = screen.look();
+            if shared.full.swap(full, Ordering::Relaxed) != full {
+                let on = !shared.hidden.load(Ordering::Relaxed) && !shared.cats.lock().unwrap().is_empty();
+                show(&window, &shared, on);
+            }
+        }
+    });
+}
+
 fn main() {
+    // A Mac brings the app that runs to the front by itself. Here the second one would put its cats over the first.
+    #[cfg(windows)]
+    let Some(bell) = win::alone() else { return };
     let shared = Arc::new(Shared::default());
     let builder = tauri::Builder::default();
     // Starting up must not take the keyboard away from whatever the user is typing in.
@@ -528,10 +580,14 @@ fn main() {
                 .visible(false)
                 .build()?;
             thrift(&window);
+            #[cfg(windows)]
+            win::settle(window.hwnd()?.0);
             window.set_ignore_cursor_events(true)?;
             shared.lean.store(unplugged(), Ordering::Relaxed);
             let mut laid = place(&window, &shared, None);
             follow(window.clone(), shared.clone());
+            #[cfg(windows)]
+            make_room(window.clone(), shared.clone());
 
             let (strip, state) = (window.clone(), shared.clone());
             // What each item does. The windows have the same choices, and more, and ask for them by such names too.
@@ -604,15 +660,27 @@ fn main() {
             };
             app.manage(settings::Chosen(Box::new(chosen)));
             tray::follow(app.handle(), &shared);
-            // The menu bar takes the cat's outline and colours it itself; a taskbar gets the app icon.
+            // The menu bar takes the cat's outline and colours it itself; for the taskbar `win` does that.
             #[cfg(target_os = "macos")]
             let tray = TrayIconBuilder::with_id("purrlord").icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?);
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(windows)]
+            let tray = TrayIconBuilder::with_id("purrlord").icon(win::cat());
+            #[cfg(not(any(target_os = "macos", windows)))]
             let tray = TrayIconBuilder::with_id("purrlord").icon(tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?);
             tray.tooltip("Purrlord")
                 .menu(&app.state::<tray::Items>().menu)
                 .on_menu_event(|app, event| (app.state::<settings::Chosen>().0)(app, event.id.as_ref()))
                 .build(app)?;
+            // Whoever starts it once more is looking for it: the cat in the taskbar may be out of sight.
+            #[cfg(windows)]
+            {
+                let app = app.handle().clone();
+                thread::spawn(move || {
+                    while bell.rings() {
+                        settings::open(&app, "settings");
+                    }
+                });
+            }
 
             // PURRLORD_DEMO shows four made-up sessions going through every state instead of the real ones.
             let pretend = std::env::var_os("PURRLORD_DEMO").is_some();
@@ -626,6 +694,8 @@ fn main() {
                 let started = Instant::now();
                 let mut last: Option<Scan> = None;
                 let mut watched = [true; 4];
+                #[cfg(windows)]
+                let mut sign = win::Sign::new();
                 for round in 0u64.. {
                     // Chosen in the settings, or a coding agent has just left its first records.
                     let on = state.tools.lock().unwrap().on();
@@ -659,6 +729,10 @@ fn main() {
                             tray::follow(&handle, &state);
                         }
                         last = Some(now);
+                    }
+                    #[cfg(windows)]
+                    if let (Some(tray), Some(last)) = (handle.tray_by_id("purrlord"), &last) {
+                        sign.say(&tray, last.asking);
                     }
                     if round % 5 == 4 {
                         laid = place(&window, &state, laid); // a screen was plugged in or the Dock moved
