@@ -28,7 +28,16 @@ fn link(host: &str) -> Option<String> {
 /// coding agent `host` is that agent's name and what finds the session: see `Cat::host`.
 pub fn go(pid: u32, host: &str) -> Outcome {
     if let Some((agent @ ("codex" | "opencode" | "gemini"), at)) = host.split_once(':') {
-        return other(agent, at, pid);
+        let shown = other(agent, at, pid);
+        // Codex can run where there is no window, as behind the server its terminals share. Its desktop app shows such a
+        // session too.
+        #[cfg(target_os = "macos")]
+        if agent == "codex" && shown.is_err() {
+            if let Some(link) = thread(at) {
+                return shown.or_else(|why| desktop(&link).map_err(|error| format!("{why}; {error}")));
+            }
+        }
+        return shown;
     }
     match link(host) {
         Some(link) => app(&link, pid),
@@ -185,6 +194,21 @@ fn other(agent: &str, at: &str, pid: u32) -> Outcome {
         (Some(app), _) => terminal(pid, at).or_else(|_| run("/usr/bin/open", &["-a", &app]).map(|_| "window")),
         (None, _) => terminal(pid, at),
     }
+}
+
+/// Gives the link of a session to the desktop app of Codex, if that is open.
+#[cfg(target_os = "macos")]
+fn desktop(link: &str) -> Outcome {
+    let ps = run("/bin/ps", &["-axo", "comm="])?;
+    run("/usr/bin/open", &["-a", codex(&ps).ok_or("the Codex app is not open")?, link]).map(|_| "app")
+}
+
+/// The desktop app of Codex among the programs that run. It is known by the `codex` inside it: an older ChatGPT has none
+/// and takes no such links.
+#[cfg(any(target_os = "macos", test))]
+fn codex(ps: &str) -> Option<&str> {
+    let inside = ps.lines().map(str::trim).filter(|comm| comm.ends_with("/codex"));
+    inside.filter_map(|comm| comm.find(".app/Contents/").map(|end| &comm[..end + 4])).find(|app| ["/ChatGPT.app", "/Codex.app"].iter().any(|end| app.ends_with(end)))
 }
 
 /// The link that opens a session in the Codex app, by the session's lock. `None` unless that is plainly named after one.
@@ -663,6 +687,16 @@ mod tests {
   711   701 ttys012  /bin/zsh
   712   711 ttys012  claude
 ";
+
+    #[test]
+    fn the_desktop_app_of_codex_is_known_by_what_runs_in_it() {
+        let app = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
+        assert_eq!(codex(&format!("/sbin/launchd\n/Applications/ChatGPT.app/Contents/MacOS/ChatGPT\n{app}\ncodex\n")), Some("/Applications/ChatGPT.app"));
+        assert_eq!(codex("/Users/me/Applications/Codex.app/Contents/Resources/codex"), Some("/Users/me/Applications/Codex.app"));
+        for none in ["/Applications/ChatGPT.app/Contents/MacOS/ChatGPT", "codex", "/opt/homebrew/bin/codex", "/Users/me/.vscode/extensions/openai.chatgpt/bin/codex", "/Applications/Other.app/Contents/Resources/codex"] {
+            assert_eq!(codex(none), None, "{none}");
+        }
+    }
 
     #[test]
     fn a_session_in_a_terminal_is_traced_to_its_tab() {
