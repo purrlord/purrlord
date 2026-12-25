@@ -31,7 +31,7 @@ pub fn go(pid: u32, host: &str) -> Outcome {
         let shown = other(agent, at, pid);
         // Codex can run where there is no window, as behind the server its terminals share. Its desktop app shows such a
         // session too.
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         if agent == "codex" && shown.is_err() {
             if let Some(link) = thread(at) {
                 return shown.or_else(|why| desktop(&link).map_err(|error| format!("{why}; {error}")));
@@ -142,10 +142,8 @@ fn other(agent: &str, at: &str, pid: u32) -> Outcome {
     let with = purrlord_watch::openers(at.as_ref());
     if agent == "codex" {
         let pid = *with.first().ok_or("nobody has that session open")?;
-        // The app was called Codex before it became a part of ChatGPT. The terminal program is codex.exe.
-        let in_app = here::above(pid).iter().any(|(_, name)| ["ChatGPT.exe", "Codex.exe"].contains(&name.as_str()));
         return match thread(at) {
-            Some(link) if in_app => app(&link, pid),
+            Some(link) if in_app(pid) => app(&link, pid),
             _ => terminal(pid, ""),
         };
     }
@@ -196,7 +194,20 @@ fn other(agent: &str, at: &str, pid: u32) -> Outcome {
     }
 }
 
+/// Whether a process runs in the desktop app of Codex. That was called Codex before it became a part of ChatGPT; the
+/// terminal program is codex.exe.
+#[cfg(windows)]
+fn in_app(pid: u32) -> bool {
+    here::above(pid).iter().any(|(_, name)| ["ChatGPT.exe", "Codex.exe"].contains(&name.as_str()))
+}
+
 /// Gives the link of a session to the desktop app of Codex, if that is open.
+#[cfg(windows)]
+fn desktop(link: &str) -> Outcome {
+    let inside = here::clients("codex").into_iter().find(|pid| in_app(*pid)).ok_or("the Codex app is not open")?;
+    app(link, inside)
+}
+
 #[cfg(target_os = "macos")]
 fn desktop(link: &str) -> Outcome {
     let ps = run("/bin/ps", &["-axo", "comm="])?;
@@ -219,14 +230,14 @@ fn thread(lock: &str) -> Option<String> {
 }
 
 /// The processes that are this program and have a terminal, in what `ps` printed with their arguments. A program that
-/// is a script is the first argument of what runs it.
+/// is a script is the first argument of what runs it. OpenCode calls its program `opencode.exe` on a Mac too.
 #[cfg(any(target_os = "macos", test))]
 fn clients(ps: &str, program: &str) -> Vec<u32> {
     ps.lines()
         .filter_map(|line| {
             let mut words = line.split_whitespace();
             let (pid, tty) = (words.next()?.parse().ok()?, words.next()?);
-            let is = |word: &str| word.rsplit('/').next().unwrap_or(word).trim_start_matches('.').trim_end_matches(".js") == program;
+            let is = |word: &str| word.rsplit('/').next().unwrap_or(word).trim_start_matches('.').trim_end_matches(".js").trim_end_matches(".exe") == program;
             let first = words.next()?;
             let runs = is(first) || ["node", "bun"].contains(&first.rsplit('/').next()?) && words.find(|word| !word.starts_with('-')).is_some_and(is);
             (runs && tty.starts_with("ttys")).then_some(pid)
@@ -713,7 +724,7 @@ mod tests {
     #[ignore]
     fn a_real_one() {
         let pid = std::env::var("PURRLORD_GO").unwrap().parse().unwrap();
-        println!("{:?}", go(pid, ""));
+        println!("{:?}", go(pid, &std::env::var("PURRLORD_HOST").unwrap_or_default()));
     }
 
     #[test]
@@ -725,8 +736,9 @@ mod tests {
   903 ttys007  node --no-warnings=DEP0040 /opt/homebrew/bin/gemini
   904 ttys008  vim opencode
   905 ttys008  node server.js gemini
+  906 ttys009  /Users/me/Library/pnpm/global/5/node_modules/opencode-ai/bin/opencode.exe
 ";
-        assert_eq!(clients(ps, "opencode"), [900, 902]);
+        assert_eq!(clients(ps, "opencode"), [900, 902, 906]);
         assert_eq!(clients(ps, "gemini"), [903]);
         let folders = "p900\nfcwd\nn/Users/me/one\np902\nfcwd\nn/Users/me/one two\n";
         assert_eq!(inside(folders, "/Users/me/one two"), Some(902));

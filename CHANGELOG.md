@@ -4,7 +4,8 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 ## Unreleased
 
-- A click on a Codex cat whose session has no window of its own opens that session in the Codex desktop app, if the app is open. On a Mac
+- A click on a Codex cat whose session has no window of its own opens that session in the Codex desktop app, if the app is open
+- A click on an OpenCode cat finds the terminal of the newer versions too, whose program has another name
 
 ## 1.0.2 (2026-12-26)
 
