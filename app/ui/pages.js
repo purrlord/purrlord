@@ -23,7 +23,7 @@ function speaks(said) {
 let shown = () => {}; // and with the news
 function shows(now) {
   for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
-  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, language: now.language };
+  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, house: now.house, language: now.language };
   for (const one of all('select[data-one]')) {
     if (one.dataset.one === 'language') for (const [lang, name] of now.languages) if (![...one.options].some((each) => each.value === lang)) one.append(Object.assign(new Option(name, lang), { lang }));
     one.value = is[one.dataset.one];

@@ -9,10 +9,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod go;
+mod home;
 mod settings;
 mod tray;
 mod words;
 
+use home::{Home, House};
 use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
 use serde::Serialize;
 use settings::{Spread, Tags, Tools};
@@ -53,6 +55,8 @@ struct Shared {
     spread: Mutex<Spread>,
     /// Which coding agents' sessions get cats, kept between runs in the same way.
     tools: Mutex<Tools>,
+    /// How many cats live here while there is no session, kept between runs in the same way.
+    house: Mutex<House>,
     /// The strip is on screen.
     up: AtomicBool,
     /// The pointer is on a cat: the strip takes clicks instead of letting them through.
@@ -199,7 +203,7 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
 /// front a moment later is noted instead, for as long as the pointer stays on the cat.
 #[tauri::command]
 async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<bool, ()> {
-    let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id).map(|cat| (cat.pid, cat.host.clone()));
+    let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(&id)).map(|cat| (cat.pid, cat.host.clone()));
     let Some((pid, host)) = found else { return Ok(false) };
     keyboard(&window, Keyboard::Forget);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
@@ -496,10 +500,10 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, and the language.
-            const KEPT: [&str; 5] = ["motion", "tags", "spread", "tools", "language"];
+            // seats are, which coding agents were turned on or off, the language, and how many house cats there are.
+            const KEPT: [&str; 6] = ["motion", "tags", "spread", "tools", "language", "house"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -509,6 +513,7 @@ fn main() {
             *shared.spread.lock().unwrap() = kept_spread.as_deref().map(Spread::kept).unwrap_or_default();
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
+            *shared.house.lock().unwrap() = kept_house.as_deref().map(House::kept).unwrap_or_default();
 
             // Before the page: it says at once how much its cats move and which furniture is up.
             app.manage(tray::Items::new(app.handle())?);
@@ -581,6 +586,14 @@ fn main() {
                             now.keep(file);
                         }
                     }
+                    // They come or leave when the sessions are looked at next.
+                    "house-none" | "house-1" | "house-2" | "house-3" => {
+                        let Some(now) = House::asked(item) else { return };
+                        *state.house.lock().unwrap() = now;
+                        if let Some(file) = &kept_house {
+                            now.keep(file);
+                        }
+                    }
                     "seats" => {
                         let _ = strip.emit("seats", ());
                     }
@@ -623,6 +636,7 @@ fn main() {
             let handle = app.handle().clone();
             thread::spawn(move || {
                 let mut watcher = Watcher::new();
+                let mut home = Home::default();
                 let started = Instant::now();
                 let mut last: Option<Scan> = None;
                 let mut watched = [true; 4];
@@ -640,7 +654,8 @@ fn main() {
                         let cats = demo(started.elapsed().as_secs());
                         Scan { asking: asking(&cats), cats, unread: 0 }
                     } else {
-                        watcher.scan()
+                        let scan = watcher.scan();
+                        Scan { cats: home.with(scan.cats, *state.house.lock().unwrap(), Instant::now()), ..scan }
                     };
                     if last.as_ref() != Some(&now) {
                         if last.as_ref().map(|last| &last.cats) != Some(&now.cats) {

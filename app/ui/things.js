@@ -654,18 +654,19 @@ function light(place) {
 /* A cat was put on a piece by hand. */
 function settles(cat, place, now) {
   [cat.perched, cat.whirls, cat.soaks] = place.thing.ring ? [null, now + WHIRL, 0] : [place, 0, 0];
-  cat.ashore = false;
+  [cat.ashore, cat.whim] = [false, null];
 }
 
 /* Which kind of furniture a cat is to be on now. None for one that was put on the ground by hand: it stays there until
    its session does something else. */
 function calls(cat, now) {
-  if (!cat.state || cat.state === 'gone') return null;
+  if (!cat.state || cat.state === 'gone' || bored(cat, now)) return null;
   const bowl = glassOf(cat.coat);
   const free = bowl && (cat.place === bowl.places[0] || empty(bowl.places[0]));
   if (cat.perched && (!cat.perched.thing.glass || free)) return cat.perched.thing.kind;
   if (now < cat.whirls && !calm) return 'wheel';
   if (cat.ashore) return null;
+  if (housed(cat)) return cat.whim?.kind === 'bowl' ? free && bowl.kind : things.has(cat.whim?.kind) ? cat.whim.kind : null;
   if (cat.state !== 'work') return free && now < cat.soaks && (cat.state === 'rest' || cat.place === bowl.places[0]) ? bowl.kind : 'tower';
   const wheel = things.get('wheel');
   const runs = !calm && (cat.doing === 'run' || now - cat.ran < PANTS);
@@ -692,7 +693,7 @@ const seated = (coat) => WORKS[coat].filter(([move]) => SEATED.has(move));
 
 /* The place on the tower that a cat is to have by itself: the one it was put on, or else, if it waits for you, the
    highest that it can sit on and nobody has who waits too; if it rests, the highest that is free, or one of somebody
-   who works; and if it works, the lowest that is free and high enough for how it sits. */
+   who works, and if it lives here, any that is free; and if it works, the lowest that is free and high enough for how it sits. */
 function suits(cat, { places }) {
   if (cat.perched && places.includes(cat.perched) && (!cat.perched.cat || cat.perched.cat === cat || rank(cat.perched.cat) < 3)) return cat.perched;
   const mine = rank(cat);
@@ -701,6 +702,7 @@ function suits(cat, { places }) {
   const free = (each) => empty(each) || each.cat === cat;
   if (cat.state === 'wait') return down.find((each) => free(each) || (each.cat && rank(each.cat) < mine));
   if (cat.place) return cat.place;
+  if (housed(cat)) return any(down.filter(free));
   if (cat.state === 'rest') return down.find(free) || down.find((each) => each.cat && rank(each.cat) < mine);
   const tall = tallest(seated(cat.coat).map(([move]) => move)) + HEADS;
   return up.find((each) => free(each) && headroom(each) >= tall) || up.find(free);
@@ -1152,6 +1154,7 @@ function purrs(cat) {
 /* Whether one that rests goes into the bowl now: nobody is in there or has it for its own, and it was not in there lately. */
 function tempted(cat) {
   const now = performance.now();
+  if (housed(cat)) return !calm && bored(cat, now);
   const bowl = glassOf(cat.coat);
   if (!bowl || calm || cat.state !== 'rest' || cat.perched || cat.ashore || now < cat.dry || !pours(cat.coat)) return false;
   if (!empty(bowl.places[0]) || [...cats.values()].some((each) => each.perched === bowl.places[0]) || Math.random() > TEMPTED) return false;
@@ -1171,6 +1174,7 @@ function* does(cat) {
 /* On the furniture if there is a place for it, and else at its seat, as if there were none: until it is to change from
    the one to the other. */
 function* spell(cat) {
+  if (housed(cat)) muses(cat, performance.now());
   if (cat.on?.thing.glass && calls(cat, performance.now()) !== cat.on.thing.kind) yield* wells(cat);
   if (cat.state === 'gone') return; // while it poured itself out
   const kind = calls(cat, performance.now());

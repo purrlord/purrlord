@@ -67,7 +67,7 @@ const settle = () => new Promise((done) => setImmediate(done));
 async function opens(name, lang, more = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
-    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', claude: true, codex: false, opencode: true, gemini: false,
+    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', house: '3', claude: true, codex: false, opencode: true, gemini: false,
     found: ['claude', 'opencode'], language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', ...more,
   };
   const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
@@ -107,7 +107,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   const { $, $$, asked, heard, now, root } = await opens('settings', 'en');
   const on = () => $$('[data-is]').filter((box) => box.checked).map((box) => box.dataset.is);
   assert.deepEqual(on(), ['shown', 'wheel', 'bowl', 'claude', 'opencode']);
-  assert.deepEqual($$('select').map((one) => one.value), ['system', 'mine']);
+  assert.deepEqual($$('select').map((one) => one.value), ['system', '3', 'mine']);
   assert.deepEqual($$('input[data-one]').filter((one) => one.checked).map((one) => `${one.attrs['data-one']} ${one.value}`), ['wheel rope', 'tower old', 'spread wide']);
   assert.deepEqual($$('[data-when]').map((el) => el.hidden), [false, true], 'what a piece can look like is there while it is up');
   assert.deepEqual($$('[data-unless]').filter((el) => !el.hidden).map((el) => el.dataset.unless), ['codex', 'gemini'], 'whose records were not found');
@@ -120,7 +120,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual(asked.splice(0), ['toggle', 'motion', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'help']);
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
-  assert.deepEqual(asked, ['language-ja', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
+  assert.deepEqual(asked, ['language-ja', 'house-3', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
 
   heard.words(said('ja'));
   heard.settings({ ...now, language: 'ja', calm: true });
