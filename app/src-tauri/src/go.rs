@@ -55,6 +55,12 @@ fn app(link: &str, pid: u32) -> Outcome {
     }
 }
 
+/// Opens a page in the browser.
+#[cfg(windows)]
+pub fn browse(link: &str) -> Result<(), String> {
+    here::open(link)
+}
+
 #[cfg(target_os = "macos")]
 fn open(link: &str) -> Result<(), String> {
     run("/usr/bin/open", &["-b", "com.anthropic.claudefordesktop", link]).map(drop)

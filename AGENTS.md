@@ -90,5 +90,5 @@ Some things here are easy to get wrong:
 - Every word a person reads is in `app/ui/words`, in four languages. A test fails if one of them lacks a word.
 - `app/ui/sprites/moves.js` and the strips beside it are written by `tools/app_sprites.py`. Do not edit them by hand.
 - The Rust code is not formatted with `rustfmt`. Leave the lines alone that you do not change.
-- The app has no code that uses the network, and it stays that way.
+- The app has no network code of its own, and it stays that way. The one thing that asks the internet is `news.rs`: the system's `curl` asks GitHub which release is the newest, and only after the person turned that on. Do not turn it on for them.
 - Session records hold private conversations. Never copy them into a test, a log, an issue or a commit; make up the ids and names.

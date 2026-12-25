@@ -58,7 +58,7 @@ impl Language {
     }
 
     /// The same, with a number in it.
-    pub fn count(&self, at: &str, n: usize) -> String {
+    pub fn count(&self, at: &str, n: impl std::fmt::Display) -> String {
         self.say(at).replace("{n}", &n.to_string())
     }
 }
@@ -187,7 +187,7 @@ mod tests {
     fn what_is_asked_for_is_there() {
         let source = [include_str!("main.rs"), include_str!("settings.rs"), include_str!("tray.rs")].concat();
         let asked: Vec<&str> = ["say(\"", "count(\""].iter().flat_map(|call| source.split(call).skip(1)).filter_map(|rest| rest.split('"').next()).collect();
-        assert!(asked.contains(&"tray.quit") && asked.contains(&"tray.unread"), "{asked:?}");
+        assert!(asked.contains(&"tray.quit") && asked.contains(&"tray.unread") && asked.contains(&"tray.newer"), "{asked:?}");
         for at in asked {
             assert!(!ALL[0].say(at).is_empty(), "nothing is written for {at}");
         }

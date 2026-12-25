@@ -120,6 +120,17 @@
       </div>
     </section>
 
+    <section class="sheet" data-name="settings.version">
+      <label class="row">
+        <span class="name"><span data-say="settings.news"></span><small data-say="settings.news-why"></small></span>
+        <input type="checkbox" role="switch" data-pick="news" data-is="news">
+      </label>
+      <div class="row" data-when="newer">
+        <span class="name" id="newer" data-newer></span>
+        <button type="button" data-pick="newer" aria-describedby="newer" data-say="settings.newer-get"></button>
+      </div>
+    </section>
+
     <footer>
       <button type="button" data-pick="help" data-say="tray.help"></button>
       <span><span data-say="settings.version"></span> <span data-version></span></span>

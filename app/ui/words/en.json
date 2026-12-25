@@ -59,6 +59,7 @@
   },
   "tray": {
     "unread": "Unread reports: {n}",
+    "newer": "Get version {n}…",
     "settings": "Settings…",
     "help": "Help",
     "quit": "Quit"
@@ -84,7 +85,11 @@
     "put-back": "Put back",
     "tools": "Tools to watch",
     "no-records": "No records yet",
-    "version": "Version"
+    "version": "Version",
+    "news": "Tell me about new versions",
+    "news-why": "Checks the version number on GitHub once a day",
+    "newer": "Version {n} is out",
+    "newer-get": "Get it"
   },
   "samples": {
     "ask": "Deploy?",
@@ -120,7 +125,7 @@
     "missing-six": "Six cats at most. Sessions that need your answer come first.",
     "missing-permit": "Codex, OpenCode and Gemini CLI don’t record permission prompts, so those cats turn yellow after 10 minutes.",
     "reads": "What this app reads",
-    "reads-what": "Only the session records on this computer. Nothing is sent over the internet.",
+    "reads-what": "Only the session records on this computer, and it sends them nowhere. If you turn on news of new versions, it asks GitHub for the latest version number.",
     "settings": "Open Settings",
     "again": "Show the introduction again"
   },

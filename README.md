@@ -83,7 +83,11 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## Privacy
 
-Nothing leaves your computer. The app has no code that talks to a network, its page is not allowed to load anything from outside, and there is no telemetry. `cargo tree | grep -E "reqwest|hyper"` in `app` finds nothing. On Windows the installer fetches Microsoft's WebView2 if it is missing, which Windows 11 brings along. The app installs no hooks and changes no settings of your tools.
+Nothing about your sessions leaves your computer. The app has no network code of its own, its page is not allowed to load anything from outside, and there is no telemetry. `cargo tree | grep -E "reqwest|hyper"` in `app` finds nothing.
+
+One thing does ask the internet, and it is off until you turn it on: news of new versions. With it on, the app has your system's `curl` ask GitHub which release is the newest, when it starts and once a day. GitHub sees your IP address and that Purrlord is asking. The app downloads nothing by itself; it only shows that there is a newer version and opens its page when you click.
+
+On Windows the installer fetches Microsoft's WebView2 if it is missing, which Windows 11 brings along. The app installs no hooks and changes no settings of your tools.
 
 Every two seconds it looks at these records and only reads them:
 

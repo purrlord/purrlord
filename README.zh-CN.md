@@ -83,7 +83,11 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 隐私
 
-任何内容都不会离开你的电脑。应用里没有访问网络的代码，它的页面不允许加载任何外部内容，也没有遥测。进入 `app` 目录运行 `cargo tree | grep -E "reqwest|hyper"`，找不到任何结果。Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 Windows 11 自带 WebView2。应用不安装钩子（hook），也不改动这些工具的设置。
+与会话有关的任何内容都不会离开你的电脑。应用自身没有访问网络的代码，它的页面不允许加载任何外部内容，也没有遥测。进入 `app` 目录运行 `cargo tree | grep -E "reqwest|hyper"`，找不到任何结果。
+
+只有新版本提醒会访问网络，而且在你开启之前一直是关闭的。开启后，应用会在启动时以及每天一次，用系统自带的 `curl` 向 GitHub 查询最新版本。GitHub 只能看到你的 IP 地址，以及查询来自 Purrlord。应用不会自动下载，只会显示有新版本，点击后打开下载页面。
+
+Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 Windows 11 自带 WebView2。应用不安装钩子（hook），也不改动这些工具的设置。
 
 它每两秒查看一次下面这些记录，而且只读不写：
 

@@ -1,14 +1,16 @@
 //! The menu under the cat in the menu bar. It has what is wanted now and then; everything else is in the settings.
 
 use crate::settings::Tags;
-use crate::words;
-use crate::Shared;
+use crate::{news, words, Shared};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Manager, Wry};
 
 pub struct Items {
     pub menu: Menu<Wry>,
+    /// That there is a newer version, on top while there is one.
+    newer: MenuItem<Wry>,
+    offered: AtomicBool,
     /// How many reports nobody has opened. It is there while there are some.
     unread: MenuItem<Wry>,
     counted: AtomicBool,
@@ -48,7 +50,7 @@ impl Items {
         let (toggle, amounts, motion, furniture) = (item("toggle")?, under(&tags)?, ticked("motion")?, under(&things)?);
         let (settings, help, quit) = (item("settings")?, item("help")?, item("quit")?);
         let menu = Menu::with_items(app, &[&toggle, &amounts, &motion, &furniture, &languages, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
-        Ok(Items { menu, unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, languages, tongues, settings, help, quit })
+        Ok(Items { menu, newer: item("newer")?, offered: AtomicBool::new(false), unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, languages, tongues, settings, help, quit })
     }
 
     /// Makes the menu say what is so, in the language of now. A click has already turned the tick of what it was on, so
@@ -59,6 +61,7 @@ impl Items {
         let (tags, things) = (*shared.tags.lock().unwrap(), shared.things());
         let tongue = shared.tongue.lock().unwrap().name();
         let unread = shared.unread.load(Ordering::Relaxed);
+        let newer = shared.newer.lock().unwrap().map(news::written);
         self.toggle.set_text(words.say(if shared.hidden.load(Ordering::Relaxed) { "choices.show" } else { "choices.hide" }))?;
         self.amounts.set_text(words.say("choices.tags"))?;
         for (item, each) in self.tags.iter().zip(Tags::ALL) {
@@ -80,10 +83,20 @@ impl Items {
         self.settings.set_text(words.say("tray.settings"))?;
         self.help.set_text(words.say("tray.help"))?;
         self.quit.set_text(words.say("tray.quit"))?;
+        if let Some(newer) = &newer {
+            self.newer.set_text(words.count("tray.newer", newer))?;
+        }
+        if self.offered.swap(newer.is_some(), Ordering::Relaxed) != newer.is_some() {
+            if newer.is_some() {
+                self.menu.insert(&self.newer, 0)?;
+            } else {
+                self.menu.remove(&self.newer)?;
+            }
+        }
         self.unread.set_text(words.count("tray.unread", unread))?;
         if self.counted.swap(unread > 0, Ordering::Relaxed) != (unread > 0) {
             if unread > 0 {
-                self.menu.insert(&self.unread, 0)?;
+                self.menu.insert(&self.unread, usize::from(newer.is_some()))?;
             } else {
                 self.menu.remove(&self.unread)?;
             }
@@ -96,5 +109,35 @@ impl Items {
 pub fn follow(app: &AppHandle, shared: &Shared) {
     if let Some(items) = app.try_state::<Items>() {
         let _ = items.follow(shared);
+    }
+}
+
+/// What stands beside the cat in the menu bar.
+fn beside(asking: usize, newer: bool) -> Option<String> {
+    match asking {
+        0 => newer.then(|| "•".to_string()),
+        n => Some(n.to_string()),
+    }
+}
+
+/// Puts there how many sessions wait for an answer. While none does, a dot says that there is something new in the menu:
+/// a newer version. The words that come up over the cat say which.
+pub fn sign(app: &AppHandle, shared: &Shared) {
+    let Some(tray) = app.tray_by_id("purrlord") else { return };
+    let newer = shared.newer.lock().unwrap().map(news::written);
+    let _ = tray.set_title(beside(shared.asking.load(Ordering::Relaxed), newer.is_some()));
+    // The words over the one in the taskbar are up to `win`.
+    #[cfg(not(windows))]
+    let _ = tray.set_tooltip(Some(newer.map_or_else(|| "Purrlord".to_string(), |newer| shared.language().count("tray.newer", newer))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_comes_before_a_newer_version() {
+        assert_eq!((beside(0, false), beside(0, true)), (None, Some("•".into())));
+        assert_eq!((beside(2, false), beside(2, true)), (Some("2".into()), Some("2".into())));
     }
 }

@@ -4,7 +4,8 @@
 
    In a page `data-say` is where the words for an element are, and `data-name` where those for its accessible name are.
    `data-pick` is what a button or a switch asks for, and `data-is` what of the news says whether it is on. `data-one` is
-   what a choice of one is about: `tags` asks for `tags-` and the value. `data-when` is there only while that is on. */
+   what a choice of one is about: `tags` asks for `tags-` and the value. `data-when` is there only while that is on.
+   `data-newer` says which newer version there is. */
 const { core: { invoke }, event: { listen } } = window.__TAURI__;
 const all = (which) => document.querySelectorAll(which);
 const pick = (what) => invoke('choose', { what });
@@ -32,6 +33,7 @@ function shows(now) {
   for (const el of all('[data-when]')) el.hidden = !now[el.dataset.when];
   for (const el of all('[data-unless]')) el.hidden = now.found.includes(el.dataset.unless);
   for (const el of all('[data-version]')) el.textContent = now.version;
+  for (const el of all('[data-newer]')) el.textContent = say('settings.newer').replace('{n}', now.newer ?? '');
   still = now.calm;
   shown(now);
 }

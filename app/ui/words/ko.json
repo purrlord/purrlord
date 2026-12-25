@@ -59,6 +59,7 @@
   },
   "tray": {
     "unread": "안 본 보고 {n}개",
+    "newer": "새 버전 {n} 받기…",
     "settings": "설정…",
     "help": "도움말",
     "quit": "종료"
@@ -84,7 +85,11 @@
     "put-back": "제자리로",
     "tools": "고양이로 볼 도구",
     "no-records": "기록 없음",
-    "version": "버전"
+    "version": "버전",
+    "news": "새 버전 알려주기",
+    "news-why": "하루에 한 번 GitHub에서 버전 번호만 봅니다",
+    "newer": "새 버전 {n}",
+    "newer-get": "받기"
   },
   "samples": {
     "ask": "배포할까요?",
@@ -120,7 +125,7 @@
     "missing-six": "한 번에 여섯 마리까지 나옵니다. 내 답이 필요한 세션이 먼저입니다.",
     "missing-permit": "Codex, OpenCode, Gemini CLI는 허락을 기다려도 기록에 안 남아 10분 뒤에 노랗게 바뀝니다.",
     "reads": "이 앱이 읽는 것",
-    "reads-what": "이 컴퓨터에 남은 세션 기록만 읽습니다. 인터넷으로 아무것도 보내지 않습니다.",
+    "reads-what": "이 컴퓨터에 남은 세션 기록만 읽고, 어디에도 보내지 않습니다. 새 버전 알림을 켜면 GitHub에 최신 버전이 몇인지만 물어봅니다.",
     "settings": "설정 열기",
     "again": "처음 안내 다시 보기"
   },

@@ -10,6 +10,7 @@
 
 mod go;
 mod home;
+mod news;
 mod settings;
 mod tray;
 #[cfg(windows)]
@@ -21,7 +22,7 @@ use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
 use serde::Serialize;
 use settings::{Spread, Tags, Tools};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::tray::TrayIconBuilder;
@@ -66,6 +67,10 @@ struct Shared {
     tools: Mutex<Tools>,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
+    /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
+    news: AtomicBool,
+    /// The newer version there is.
+    newer: Mutex<Option<news::Version>>,
     /// The strip is on screen.
     up: AtomicBool,
     /// A film or a game fills the screen, and the strip makes room for it.
@@ -87,6 +92,8 @@ struct Shared {
     calmed: AtomicBool,
     /// The computer runs on its battery: the page shows half as many frames a second.
     lean: AtomicBool,
+    /// How many sessions cannot go on until they are answered.
+    asking: AtomicUsize,
     /// How many reports nobody has opened.
     unread: AtomicUsize,
     /// Which furniture is up, in the order of `tray::THINGS`. The page keeps that between runs.
@@ -654,10 +661,11 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, the language, and how many house cats there are.
-            const KEPT: [&str; 6] = ["motion", "tags", "spread", "tools", "language", "house"];
+            // seats are, which coding agents were turned on or off, the language, how many house cats there are, and "on" or "off" for news of a
+            // newer version.
+            const KEPT: [&str; 7] = ["motion", "tags", "spread", "tools", "language", "house", "news"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -668,6 +676,8 @@ fn main() {
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
             *shared.house.lock().unwrap() = kept_house.as_deref().map(House::kept).unwrap_or_default();
+            shared.news.store(kept_news.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|said| said.trim() == "on"), Ordering::Relaxed);
+            let (wakes, woken) = mpsc::channel();
 
             // Before the page: it says at once how much its cats move and which furniture is up.
             app.manage(tray::Items::new(app.handle())?);
@@ -753,6 +763,21 @@ fn main() {
                             now.keep(file);
                         }
                     }
+                    "news" => {
+                        let on = !state.news.load(Ordering::Relaxed);
+                        state.news.store(on, Ordering::Relaxed);
+                        if let Some(file) = &kept_news {
+                            let _ = file.parent().map(std::fs::create_dir_all);
+                            let _ = std::fs::write(file, if on { "on" } else { "off" });
+                        }
+                        if on {
+                            let _ = wakes.send(());
+                        } else {
+                            *state.newer.lock().unwrap() = None;
+                            tray::sign(app, &state);
+                        }
+                    }
+                    "newer" => news::open(),
                     "seats" => {
                         let _ = strip.emit("seats", ());
                     }
@@ -803,6 +828,10 @@ fn main() {
             if !pretend && dir.is_some_and(|dir| settings::first_time(&dir, &KEPT)) {
                 settings::open(app.handle(), "first");
             }
+            if !pretend {
+                let (app, state) = (app.handle().clone(), shared.clone());
+                thread::spawn(move || news::watch(app, state, woken));
+            }
             let state = shared.clone();
             let handle = app.handle().clone();
             thread::spawn(move || {
@@ -840,9 +869,8 @@ fn main() {
                         }
                         // Next to the menu bar icon: how many sessions cannot go on until you answer. Sessions
                         // that have no seat count too. A report does not; old ones nobody opened are in the menu.
-                        if let Some(tray) = handle.tray_by_id("purrlord") {
-                            let _ = tray.set_title((now.asking > 0).then(|| now.asking.to_string()));
-                        }
+                        state.asking.store(now.asking, Ordering::Relaxed);
+                        tray::sign(&handle, &state);
                         if state.unread.swap(now.unread, Ordering::Relaxed) != now.unread {
                             tray::follow(&handle, &state);
                         }

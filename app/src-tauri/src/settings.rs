@@ -3,7 +3,7 @@
 //! that changes.
 
 use crate::words::{self, Language, Tongue};
-use crate::Shared;
+use crate::{news, Shared};
 use purrlord_watch::Tool;
 use serde::Serialize;
 use std::path::Path;
@@ -13,9 +13,9 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 880.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 604.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 960.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 32] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3"];
+const CHOICES: [&str; 34] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "news", "newer"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -197,6 +197,9 @@ pub struct Now {
     /// Every language there is, by its short name and by its own.
     languages: Vec<(&'static str, &'static str)>,
     version: &'static str,
+    /// GitHub is asked once a day whether there is a newer version, and this is the one there is.
+    news: bool,
+    newer: Option<String>,
 }
 
 fn now(shared: &Shared) -> Now {
@@ -222,6 +225,8 @@ fn now(shared: &Shared) -> Now {
         language: shared.tongue.lock().unwrap().name(),
         languages: words::all().collect(),
         version: env!("CARGO_PKG_VERSION"),
+        news: shared.news.load(Ordering::Relaxed),
+        newer: shared.newer.lock().unwrap().map(news::written),
     }
 }
 
@@ -336,6 +341,14 @@ mod tests {
     fn the_window_may_ask_for_any_number_of_house_cats() {
         assert!(House::ALL.into_iter().all(|each| CHOICES.contains(&each.item())));
         assert_eq!(now(&Shared::default()).house, "2", "what the window hears at first");
+    }
+
+    #[test]
+    fn nobody_is_asked_for_news_before_that_is_turned_on() {
+        let shared = Shared::default();
+        assert_eq!((now(&shared).news, now(&shared).newer), (false, None));
+        *shared.newer.lock().unwrap() = Some([1, 2, 3]);
+        assert_eq!(now(&shared).newer.as_deref(), Some("1.2.3"));
     }
 
     #[test]

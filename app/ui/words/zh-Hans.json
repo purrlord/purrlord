@@ -59,6 +59,7 @@
   },
   "tray": {
     "unread": "未读汇报：{n}",
+    "newer": "获取新版本 {n}…",
     "settings": "设置…",
     "help": "帮助",
     "quit": "退出"
@@ -84,7 +85,11 @@
     "put-back": "放回原位",
     "tools": "显示哪些工具的会话",
     "no-records": "暂无记录",
-    "version": "版本"
+    "version": "版本",
+    "news": "有新版本时告诉我",
+    "news-why": "每天一次，只在 GitHub 上查看版本号",
+    "newer": "新版本 {n}",
+    "newer-get": "获取"
   },
   "samples": {
     "ask": "现在部署吗？",
@@ -120,7 +125,7 @@
     "missing-six": "最多同时出现六只。需要你回答的会话优先。",
     "missing-permit": "Codex、OpenCode 和 Gemini CLI 不记录授权提示，所以要过十分钟才会变黄。",
     "reads": "这个应用会读取什么",
-    "reads-what": "只读取这台电脑上的会话记录，不会通过网络发送任何内容。",
+    "reads-what": "只读取这台电脑上的会话记录，不会发送到任何地方。开启新版本提醒后，只会向 GitHub 查询最新的版本号。",
     "settings": "打开设置",
     "again": "再看一遍新手引导"
   },
