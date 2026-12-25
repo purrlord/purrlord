@@ -15,6 +15,8 @@ pub struct Items {
     unread: MenuItem<Wry>,
     counted: AtomicBool,
     toggle: MenuItem<Wry>,
+    /// A photo of the cats. It can be asked for while they are on the screen.
+    photo: MenuItem<Wry>,
     amounts: Submenu<Wry>,
     tags: Vec<CheckMenuItem<Wry>>,
     motion: CheckMenuItem<Wry>,
@@ -40,7 +42,7 @@ fn tongues() -> impl Iterator<Item = (&'static str, Option<&'static str>)> {
 impl Items {
     /// The menu, without a word in it yet.
     pub fn new(app: &AppHandle) -> tauri::Result<Items> {
-        let item = |id| MenuItem::with_id(app, id, "", id != "unread", None::<&str>);
+        let item = |id| MenuItem::with_id(app, id, "", !["unread", "photo"].contains(&id), None::<&str>);
         let ticked = |id: &str| CheckMenuItem::with_id(app, id, "", true, false, None::<&str>);
         let under = |items: &[CheckMenuItem<Wry>]| Submenu::with_items(app, "", true, &items.iter().map(|each| each as &dyn IsMenuItem<Wry>).collect::<Vec<_>>());
         let tags = Tags::ALL.into_iter().map(|each| ticked(each.item())).collect::<tauri::Result<Vec<_>>>()?;
@@ -48,9 +50,10 @@ impl Items {
         let tongues = tongues().map(|(lang, _)| ticked(&format!("language-{lang}"))).collect::<tauri::Result<Vec<_>>>()?;
         let languages = under(&tongues)?;
         let (toggle, amounts, motion, furniture) = (item("toggle")?, under(&tags)?, ticked("motion")?, under(&things)?);
+        let photo = item("photo")?;
         let (settings, help, quit) = (item("settings")?, item("help")?, item("quit")?);
-        let menu = Menu::with_items(app, &[&toggle, &amounts, &motion, &furniture, &languages, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
-        Ok(Items { menu, newer: item("newer")?, offered: AtomicBool::new(false), unread: item("unread")?, counted: AtomicBool::new(false), toggle, amounts, tags, motion, furniture, things, languages, tongues, settings, help, quit })
+        let menu = Menu::with_items(app, &[&toggle, &photo, &amounts, &motion, &furniture, &languages, &PredefinedMenuItem::separator(app)?, &settings, &help, &quit])?;
+        Ok(Items { menu, newer: item("newer")?, offered: AtomicBool::new(false), unread: item("unread")?, counted: AtomicBool::new(false), toggle, photo, amounts, tags, motion, furniture, things, languages, tongues, settings, help, quit })
     }
 
     /// Makes the menu say what is so, in the language of now. A click has already turned the tick of what it was on, so
@@ -63,6 +66,7 @@ impl Items {
         let unread = shared.unread.load(Ordering::Relaxed);
         let newer = shared.newer.lock().unwrap().map(news::written);
         self.toggle.set_text(words.say(if shared.hidden.load(Ordering::Relaxed) { "choices.show" } else { "choices.hide" }))?;
+        self.photo.set_text(words.say("menu.photo"))?;
         self.amounts.set_text(words.say("choices.tags"))?;
         for (item, each) in self.tags.iter().zip(Tags::ALL) {
             item.set_text(words.say(&format!("choices.{}", each.item())))?;
@@ -110,6 +114,17 @@ pub fn follow(app: &AppHandle, shared: &Shared) {
     if let Some(items) = app.try_state::<Items>() {
         let _ = items.follow(shared);
     }
+}
+
+/// The cats came on the screen or left it. Nobody waits here until the menu shows that: whoever asks may hold what the main
+/// thread is waiting for.
+pub fn poses(app: &AppHandle, on: bool) {
+    let items = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(items) = items.try_state::<Items>() {
+            let _ = items.photo.set_enabled(on);
+        }
+    });
 }
 
 /// What stands beside the cat in the menu bar.

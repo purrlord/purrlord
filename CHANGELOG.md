@@ -2,6 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Take a photo of your cats, from the menu under the cat in the menu bar or with the right button on a cat. Only the cats and their furniture are on it, no speech bubbles and nothing else of your screen. It is saved in the folder `Purrlord` in your Pictures folder and copied to the clipboard
+
 ## 1.0.2 (2026-12-26)
 
 - The app can tell you when there is a newer version. It is off until you turn it on, in the introduction or in the settings. It then asks GitHub for the newest version number once a day, and the menu under the cat has a link to it

@@ -113,6 +113,10 @@ dd.shot {
 .icon.go { --nth: 6; }
 .icon.calico { --nth: 8; }
 
+.icon.photo {
+  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+}
+
 ul {
   margin-bottom: 0;
   padding: 0;

@@ -18,7 +18,14 @@
     "now": "방금",
     "ago": "{n}분 전",
     "since": "{n}분째",
-    "lost": "창을 못 찾았어요"
+    "lost": "창을 못 찾았어요",
+    "photo-done": "사진을 저장했어요",
+    "photo-at": "그림 폴더의 Purrlord에 있어요",
+    "photo-at-windows": "사진 폴더의 Purrlord에 있어요",
+    "photo-copied": "그림 폴더의 Purrlord에 있고, 바로 붙여넣을 수도 있어요",
+    "photo-copied-windows": "사진 폴더의 Purrlord에 있고, 바로 붙여넣을 수도 있어요",
+    "photo-lost": "사진을 저장하지 못했어요",
+    "photo-none": "지금은 찍을 고양이가 없어요"
   },
   "menu": {
     "pet": "쓰다듬기",
@@ -28,6 +35,7 @@
     "spray": "물뿌리개",
     "nip": "캣잎",
     "go": "세션 열기",
+    "photo": "사진 찍기",
     "tabby": "고등어",
     "calico": "삼색이",
     "cheese": "치즈",
@@ -119,6 +127,8 @@
     "right-does": "쓰다듬기, 장난감, 털색과 나이를 고릅니다.",
     "rub": "문지르기",
     "rub-does": "쓰다듬습니다. 자주 하면 하트가 늘어납니다.",
+    "photo-does": "고양이와 가구만 나오고 말풍선은 빠집니다. 그림 폴더에 저장되고 클립보드에도 들어갑니다.",
+    "photo-does-windows": "고양이와 가구만 나오고 말풍선은 빠집니다. 사진 폴더에 저장되고 클립보드에도 들어갑니다.",
     "missing": "고양이가 안 보이거나 늦을 때",
     "missing-tool": "설정에서 그 도구를 켭니다.",
     "missing-hour": "한 시간 넘게 조용하면 나갑니다. 세션에 말을 걸면 돌아옵니다.",

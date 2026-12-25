@@ -103,8 +103,8 @@ const TOYS = ['rod', 'laser', 'ball', 'spray'];
 const FACES = ['tabby', 'calico', 'cheese', 'tuxedo']; // the cats there are, as they stand in a cat's menu: it may be another one
 // What a cat's menu offers, in the groups it is laid out in. To be petted, in a move drawn for every coat (<coat>-pet). To
 // be played with: a feather on a string, the dot of a laser, a ball of wool, a bottle that sprays water, or catnip. Its
-// session's window. And who it is: one of the coats, and a kitten or a grown one.
-const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go'], being: [...FACES, 'age'] };
+// session's window, and a photo of them all. And who it is: one of the coats, and a kitten or a grown one.
+const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'] };
 const CLICK = [180, 4]; // ms, points: a press that is over sooner and has moved less is a click, and nobody is picked up
 const SORRY = 2600; // ms: how long a tag says that its session's window was not found
 const LINGER = 1000; // ms: the pointer off the menu and off its cat this long puts the menu away
@@ -3241,7 +3241,8 @@ function offered(cat, all) {
     pet: () => [icon(), meter(cat.coat)],
     age: () => [icon(`${coat} ${baby}`.trim()), Object.assign(document.createElement('i'), { className: 'turns' }), icon(baby ? coat : `${coat} baby`)],
   };
-  return Object.entries(GROUPS).filter(([group]) => group !== 'opens' || !housed(cat)).flatMap(([group, kinds]) => {
+  const there = (kind) => (kind === 'go' ? !housed(cat) : kind !== 'photo' || snaps);
+  return Object.entries(GROUPS).map(([group, kinds]) => [group, kinds.filter(there)]).filter(([, kinds]) => kinds.length).flatMap(([group, kinds]) => {
     const el = document.createElement('div');
     el.className = `group ${group}`;
     el.role = 'group';
@@ -3306,6 +3307,7 @@ function choose(kind, now) {
   const { cat } = menu;
   if (!cat.coat) return void (shut(kind), alter(cat, kind));
   const here = cats.get(cat.id) === cat && cat.state !== 'gone' && !cat.held && !cat.hung; // or it went meanwhile
+  if (kind === 'photo') return void (shut(kind), photograph(cat)); // everybody goes on with what they are at
   if (here && kind !== 'go' && cat.arc) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high); // it was on its way down from somewhere
   const again_ = spraying() && kind === 'spray';
   if (spraying()) quit(again_ ? 'again' : 'other', now); // chosen once more it is put away
@@ -3711,6 +3713,7 @@ stage.addEventListener('contextmenu', (event) => {
   logging = said.log;
   speaks(said);
   chosen = said.calm ?? null;
+  snaps = Boolean(said.photo);
   frugal = Boolean(said.lean);
   if (SPREADS[said.spread]) flank = said.spread;
   fit();
@@ -3747,6 +3750,7 @@ stage.addEventListener('contextmenu', (event) => {
   await listen('words', (event) => speaks(event.payload));
   await listen('point', (event) => point(event.payload));
   await listen('lost', empties);
+  await listen('photo', () => photograph());
   await listen('calm', (event) => hush((chosen = event.payload)));
   await listen('thing', (event) => furnish(event.payload));
   await listen('spread', (event) => shifts(event.payload, performance.now()));

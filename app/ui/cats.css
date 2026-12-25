@@ -419,10 +419,34 @@ body {
   display: none;
 }
 
+/* That there is a photo, and where. It looks like a tag, but it is of no cat, goes by itself and is in nobody's way. */
+.note {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  max-width: min(420px, 100% - 16px);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--idle);
+  color: var(--ink-text);
+  box-shadow: 0 0 0 1px var(--rim), var(--lift);
+  font-family: var(--font);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: note 200ms ease-out;
+}
+
+@keyframes note {
+  from {
+    opacity: 0;
+  }
+}
+
 /* A cat's menu: what to do with it, in pictures. It is in front of everything on the strip. What belongs together stands
-   together, and a hairline is between that and the rest: petting, playing, its session's window, and who it is. Script
-   marks the choice the pointer is on, because the strip is never the window in front and is told where the pointer is by
-   the other side. */
+   together, and a hairline is between that and the rest: petting, playing, its session's window and a photo, and who it
+   is. Script marks the choice the pointer is on, because the strip is never the window in front and is told where the
+   pointer is by the other side. */
 .menu {
   position: absolute;
   z-index: 2;
@@ -545,10 +569,31 @@ body {
   --nth: 11;
 }
 
-/* The faces of the kittens and the box are in another picture; tools/menu_kits.py makes that. */
+.as-photo .icon {
+  --nth: 12;
+}
+
+/* The faces of the kittens, the box and the camera are in another picture; tools/menu_kits.py makes that. */
 .icon.baby,
-.as-away .icon {
-  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(5 * var(--size)) var(--size);
+.as-away .icon,
+.as-photo .icon {
+  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+}
+
+/* Both of them together are no wider than the petting over them. */
+.opens:has(.as-go + .as-photo) {
+  gap: 0;
+}
+
+.as-go:has(+ .as-photo),
+.as-go + .as-photo {
+  width: 48px;
+  height: 48px;
+}
+
+.as-go:has(+ .as-photo) .icon,
+.as-go + .as-photo .icon {
+  --size: 40px;
 }
 
 /* The four coats, and the one it is. */
@@ -917,7 +962,8 @@ body {
   animation-name: heart-still;
 }
 
-.calm .menu {
+.calm .menu,
+.calm .note {
   animation: none;
 }
 
@@ -944,7 +990,8 @@ body {
     animation-name: heart-still;
   }
 
-  #stage:not(.lively) .menu {
+  #stage:not(.lively) .menu,
+  #stage:not(.lively) .note {
     animation: none;
   }
 
