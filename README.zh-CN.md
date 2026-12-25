@@ -8,7 +8,7 @@ Purrlord 是一款 macOS 应用，把编程智能体的会话变成屏幕底部�
 
 ![四只猫和一只小猫在工作，其中一只的气泡是黄色的](docs/demo.gif)
 
-它支持 Claude Code、Codex、OpenCode 和 Gemini CLI。没有会话在运行，或者这些工具你一个都不用时，屏幕底部会住着两只家猫。
+它支持 Claude Code、Codex、OpenCode 和 Gemini CLI。没有会话在运行，或者这些工具你一个都不用时，屏幕底部会住着两只家猫。安装之前，可以先[在浏览器里和猫咪玩一会儿](https://purrlord.github.io/purrlord/?lang=zh-Hans)。
 
 ## 你会看到什么
 
