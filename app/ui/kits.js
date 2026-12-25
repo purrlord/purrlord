@@ -19,7 +19,8 @@ const LITTER = {
   calico: { sits: ['file'], hauls: 'report', calls: 0, slips: 'spill' },
 };
 
-/* What coat each session's cat has, the one that came last at the end. A session keeps its cat when the app starts again. */
+/* What coat each session's cat has, the one that came last at the end. A session keeps its cat when the app starts again,
+   and one that lives here stays who it is however many sessions there were. */
 const HAD = 300; // so many sessions are remembered
 const [coats, ages] = ['coats', 'ages'].map((name) => { // session -> coat; and those that were made a kitten (true) or grown up (false) by hand
   try {
@@ -31,7 +32,7 @@ const [coats, ages] = ['coats', 'ages'].map((name) => { // session -> coat; and 
 function wears(id, coat) {
   delete coats[id];
   coats[id] = grown(coat);
-  for (const old of Object.keys(coats).slice(0, -HAD)) delete coats[old];
+  for (const old of Object.keys(coats).filter((each) => !housed({ id: each })).slice(0, -HAD)) delete coats[old];
   for (const old of Object.keys(ages)) if (!coats[old]) delete ages[old];
   try {
     localStorage.setItem('coats', JSON.stringify(coats));

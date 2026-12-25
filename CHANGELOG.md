@@ -13,6 +13,7 @@ The first version.
 - Four coats, grown up or as kittens; a session that another one started has a kitten
 - Cats to pick up, throw and pet, with a feather wand, a laser, a ball, a water spray and catnip
 - A cat wheel, a cat tree and two fishbowls
-- Settings for the speech bubbles, movement, furniture, seats and the tools that are watched
+- House cats while there is no session, none to three of them
+- Settings for the speech bubbles, the house cats, movement, furniture, seats and the tools that are watched
 - An introduction the first time the app starts, and a page of help
 - Korean, English, Japanese and Simplified Chinese, by the language of the system or by choice

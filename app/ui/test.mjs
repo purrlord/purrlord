@@ -36,7 +36,7 @@ function advance(ms, each) {
 // Just enough of a page.
 let tagWide = 120;
 /* The choices of a menu, which stand in groups, and where each is, as cats.css has it. Of a cat: petting, and beside it the
-   toys; under these the session's window, and beside that the four coats and the age. Of a piece of furniture: its looks
+   toys; under these the session's window, if it has one, and beside that the four coats and the age. Of a piece of furniture: its looks
    side by side, and beside them putting it away. */
 const rows = (menu) => menu.children.flatMap((group) => group.children);
 const wide = (menu) => {
@@ -51,8 +51,9 @@ const placed = (el) => {
   if (menu.classList.contains('looks')) return el.classList.contains('as-away') ? [left + 8, left ? 34 : 8, 56, 56] : [8 + 116 * i, 8, 112, 108];
   if (nth === 0) return [8, 8, 96, 112];
   if (nth === 1) return [left + 8 + (i * (right - 16 - 56)) / (group.children.length - 1), 36, 56, 56];
-  if (nth === 2) return [28, 137, 56, 56];
-  return i < 4 ? [left + 8 + 52 * i, 141, 48, 48] : [left + 236, 141, 88, 48];
+  if (group.classList.contains('opens')) return [28, 137, 56, 56];
+  const from = nth === 2 ? (left + right - 332) / 2 : left; // a cat of the house has no window: these stand in the middle
+  return i < 4 ? [from + 8 + 52 * i, 141, 48, 48] : [from + 236, 141, 88, 48];
 };
 function element() {
   const classes = new Set();
@@ -145,6 +146,7 @@ vm.runInContext(read('kits.js'), context);
 vm.runInContext(read('water.js'), context);
 vm.runInContext(read('love.js'), context);
 vm.runInContext(read('cup.js'), context);
+vm.runInContext(read('home.js'), context);
 vm.runInContext(read('cats.js'), context);
 await new Promise((done) => setImmediate(done)); // the page's start-up awaits
 await new Promise((done) => setImmediate(done));
@@ -156,7 +158,7 @@ vm.runInContext('var keeps = wears', context);
 remembers(false);
 
 { // The files share one scope: of two functions with the same name only the last would be there.
-  const names = ['sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
+  const names = ['sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
   assert.deepEqual(names.filter((each, i) => names.indexOf(each) !== i), []);
 }
 const cats = vm.runInContext('cats', context);
@@ -6466,7 +6468,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const [all, TAKES_, things] = ['cats', 'TAKES', 'things'].map((name) => vm.runInContext(name, world));
   assert.ok(!vm.runInContext('calm', world) && things.has('tower') && things.has('wheel') && Object.keys(TAKES_).length > 60, 'it is all there');
@@ -6598,7 +6600,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const { MOVES, PROPS } = real;
   const [all, things, clawing, scratchAt] = ['cats', 'things', 'clawing', 'scratchAt'].map((name) => vm.runInContext(name, world));
@@ -6759,7 +6761,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page({ ...window, innerWidth: 3008 }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     const [all, mugs, things] = ['cats', 'mugs', 'things'].map((name) => vm.runInContext(name, world));
     let list = [];
@@ -6946,7 +6948,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -7146,6 +7148,248 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   }
   crowd();
   advance(60_000);
+  timers.clear();
+}
+
+{ // House cats: they live here while there is no session, with every film there is, as in the app.
+  timers.clear();
+  for (const each of Object.keys(heard)) delete heard[each];
+  for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+  Object.assign(kept, { things: JSON.stringify({ wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } }) });
+  [stage.children, tagWide, system.matches] = [[], 120, false];
+  const opened = async () => {
+    timers.clear();
+    stage.children = [];
+    const own = { ...window, innerWidth: 3000 };
+    const world = vm.createContext(page(own));
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    let points = 0; // how much is drawn: the size of every frame that comes up
+    world.drew = (move) => { const { w, h } = own.MOVES[move]; points += w * h; };
+    vm.runInContext('{ const { show } = Cat.prototype; Cat.prototype.show = function (move, frame, ...more) { if (move !== this.move || frame !== this.frame) drew(move); show.call(this, move, frame, ...more); }; }', world);
+    const draws = (ms, each) => { const was = points; advance(ms, each); return (points - was) / ms; }; // thousands of points a second
+    return { own, draws, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
+  };
+  let { own, draws, run, all } = await opened();
+  const at_home = (n) => heard.cats({ payload: Array.from({ length: n }, (_, i) => ({ ...session('rest', i), id: `house:${i + 1}`, title: '', born: i + 1 })) });
+  const work = (...states) => heard.cats({ payload: states.map((state, i) => session(state, i)) });
+  const [MINUTE, WAITS] = [60_000, 12 * 60_000];
+  const steady = () => {
+    for (const cat of all.values()) {
+      if (!cat.move) continue;
+      assert.ok(own.MOVES[cat.move] && cat.move.startsWith(`${cat.coat}-`) && cat.frame < (own.MOVES[cat.move].n || 8), `${cat.id} is shown in ${cat.move} ${cat.frame}`);
+      if (!cat.id.startsWith('house:')) continue;
+      assert.ok(cat.tag.classList.contains('none') && !cat.what.textContent && !cat.who.textContent && !cat.tagBox(), 'it has nothing to say');
+      assert.ok(!cat.up || cat.on || cat.arc || cat.stood || cat.held || cat.hung || cat.sport, `${cat.id} is not in the air`);
+      if (cat.state !== 'gone') for (const other of all.values()) if (other !== cat && other.state !== 'gone') assert.ok(other.slot !== cat.slot && (other.byHand || cat.byHand || Math.abs(other.home - cat.home) >= 119), `${cat.id} and ${other.id} have a seat each`);
+    }
+  };
+  const later = (ms) => advance(ms, steady);
+  const until = (what, ms, is) => { for (let t = 0; t < ms && !is(); t += 100) later(100); assert.ok(is(), what); };
+  const free = (cat) => !(cat.busy || cat.arc || cat.sport || cat.held || cat.hung || cat.pours) && run('under')(cat.where(now), floor - 8 - cat.up - 24, now) === cat;
+  const spot = (cat) => [cat.where(now), floor - 8 - cat.up - 24];
+  const moveTo = (cat, x, up) => { // carried there and let go
+    until('it can be taken up', 3 * MINUTE, () => free(cat));
+    const from = [cat.where(now), cat.up + 30];
+    cat.pick(now, ...from);
+    run('carried = cat_', { cat_: cat });
+    later(200);
+    const h = cat.hung;
+    const to = [x + h.neck[0] - h.by, up + h.tall - h.over];
+    for (let i = 1; i <= 12; i++) {
+      stage.heard.pointermove({ clientX: from[0] + ((to[0] - from[0]) * i) / 12, clientY: floor - 8 - from[1] - ((to[1] - from[1]) * i) / 12, buttons: 1 });
+      later(40);
+    }
+    later(500);
+    stage.heard.pointerup({});
+    heard.point({ payload: null });
+    later(4_000);
+  };
+
+  // They go about by themselves for as long as nobody comes: on the furniture and off it, every one of them.
+  work('rest', 'rest', 'rest', 'rest');
+  advance(MINUTE);
+  const four = draws(60 * MINUTE);
+  work();
+  advance(MINUTE);
+  at_home(2);
+  later(MINUTE);
+  const [one, two] = all.values();
+  assert.ok(one.coat !== two.coat);
+  const where = (cat) => cat.on?.thing.kind || (cat.arc || cat.up || cat.pours ? null : cat.step?.to != null ? 'way' : 'floor');
+  const [been, still, homes] = [new Map(), new Map([one, two].map((cat) => [cat, [now, 0, '']])), new Set()];
+  const sees = () => {
+    steady();
+    for (const cat of [one, two]) {
+      const at = where(cat);
+      if (at) been.set(at, (been.get(at) || new Set()).add(cat));
+      if (at === 'floor' && !cat.place) homes.add(Math.round(cat.home));
+      const s = still.get(cat);
+      if (at && at !== s[2]) [s[0], s[2]] = [now, at];
+      s[1] = Math.max(s[1], now - s[0]);
+    }
+  };
+  const both = draws(180 * MINUTE, sees);
+  for (const kind of ['floor', 'way', 'wheel', 'tower', 'bowl']) assert.equal(been.get(kind)?.size, 2, `both of them were there: ${kind}`);
+  assert.ok(homes.size > 2, 'they do not always lie down in the same place');
+  for (const [cat, [, most]] of still) assert.ok(most < 25 * MINUTE, `${cat.id} did not move for ${Math.round(most / MINUTE)} minutes`);
+  at_home(3);
+  later(MINUTE);
+  const three = draws(60 * MINUTE, steady);
+  console.log(`thousands of points drawn a second: 4 resting ${four.toFixed(0)}, 2 at home ${both.toFixed(0)}, 3 at home ${three.toFixed(0)}`);
+  assert.ok(both < 0.75 * four && three < 1.1 * four, 'they are no more work than four cats at rest');
+  at_home(2);
+  later(MINUTE);
+  assert.deepEqual([...all.values()], [one, two], 'one of them was sent away');
+
+  // Whatever the tags are to say, it has none, and none comes up under the pointer. A click pets it, and nobody looks for a
+  // window; its menu has everything but that.
+  for (const how of ['full', 'mine', 'none', 'brief']) {
+    heard.tags({ payload: how });
+    until('it can be seen', 3 * MINUTE, () => free(one));
+    heard.point({ payload: { x: spot(one)[0], y: spot(one)[1] } });
+    later(500);
+    assert.ok(!one.peeks);
+    heard.point({ payload: null });
+  }
+  until('it can be seen', 3 * MINUTE, () => free(one));
+  const [went, gave] = [calls.go.length, calls.back.length];
+  heard.point({ payload: { x: spot(one)[0], y: spot(one)[1] } });
+  stage.heard.pointerdown(press(...spot(one)));
+  later(90);
+  stage.heard.pointerup({ type: 'pointerup' });
+  assert.deepEqual([one.busy, calls.go.length, calls.back.length], ['pet', went, gave + 1]);
+  until('it had enough', MINUTE, () => !one.busy);
+  assert.equal(JSON.parse(kept.fond)[one.coat], 1, 'and it is fonder of you');
+  until('it can be seen', 3 * MINUTE, () => free(one));
+  stage.heard.pointerdown(right(...spot(one)));
+  assert.deepEqual(rows(menus()[0]).map((el) => el.tagClasses[1]), ['as-pet', 'as-rod', 'as-laser', 'as-ball', 'as-spray', 'as-nip', 'as-tabby', 'as-calico', 'as-cheese', 'as-tuxedo', 'as-age']);
+  const [x, y] = rowAt(rows(menus()[0]).findIndex((el) => el.classList.contains('as-tuxedo')));
+  heard.point({ payload: { x, y } });
+  stage.heard.pointerdown(press(x, y));
+  heard.point({ payload: null });
+  assert.equal(one.coat, 'tuxedo');
+  later(20_000);
+
+  // Put somewhere by hand it stays, but not for ever.
+  const tower = run('things').get('tower');
+  const top = tower.places.at(-1);
+  if (top.cat) moveTo(top.cat, 2500, 0);
+  moveTo(one, tower.x + top.dx, top.up);
+  assert.equal(one.perched, top);
+  later(4 * MINUTE);
+  assert.equal(one.on, top);
+  until('it has had enough of that', 20 * MINUTE, () => one.on !== top);
+  moveTo(one, 1900, 0);
+  const put = Math.round(one.home);
+  assert.ok(Math.abs(put - 1900) < 150 && one.byHand);
+  for (let t = 0; t < 4 * MINUTE; t += 1000) later(1000), assert.ok(!one.place, 'it is not to be on the furniture now');
+  until('it goes up again', 60 * MINUTE, () => one.on);
+  until('and comes back to where it was put', 60 * MINUTE, () => !one.place && !one.up && Math.abs(one.where(now) - put) <= 1);
+
+  // Somebody begins a session: they go, its cat has the first seat and what it says, and so has the next one. When all of
+  // that is over they are back, the same as they were.
+  work('work');
+  assert.ok([one, two].every((cat) => cat.state === 'gone'));
+  const first = all.get('s0');
+  assert.deepEqual([first.slot, first.home, first.what.textContent], [0, run('seatX')(0), 'ì½”ë”© ì¤‘ Â· cats.js']);
+  until('they have left', MINUTE, () => all.size === 1);
+  work('work', 'wait');
+  assert.equal(all.get('s1').slot, 1);
+  later(MINUTE);
+  work();
+  later(MINUTE);
+  assert.equal(all.size, 0);
+  assert.equal(calls.curtain.at(-1).on, false);
+  at_home(2);
+  const again = [...all.values()];
+  assert.deepEqual(again.map((cat) => cat.coat), [one.coat, two.coat]);
+  assert.equal(again[0].home, put, 'also where it was put');
+  // One is called back on its way out.
+  later(30_000);
+  work('work');
+  later(1_000);
+  at_home(2);
+  later(MINUTE);
+  assert.deepEqual([[...all.values()], again[0].home, again[1].slot != null], [again, put, true]);
+
+  // Nobody is taken away in the middle of a game: it goes when the toy is put away.
+  until('they can play', 5 * MINUTE, () => again.every(free));
+  run('bait')(again[1], now, 'rod');
+  const swings = (n) => { for (let i = 0; i < n; i++) heard.point({ payload: { x: 1900 + 200 * Math.sin(i / 4), y: floor - 40 - 40 * Math.abs(Math.sin(i / 3)) } }), later(250); };
+  swings(20);
+  work('work');
+  swings(20);
+  assert.ok(run('rod') && again[1].sport && all.has(again[1].id), 'it still plays');
+  run("quit('escape', now_)", { now_: now });
+  heard.point({ payload: null });
+  until('and then it leaves', 2 * MINUTE, () => all.size === 1);
+  work();
+  later(MINUTE);
+
+  // With less movement they are there and hold still.
+  heard.calm({ payload: true });
+  at_home(2);
+  later(5_000);
+  const spots = [...all.values()].map((cat) => cat.where(now));
+  for (let i = 0; i < 40; i++) later(MINUTE), assert.deepEqual([...all.values()].map((cat) => cat.where(now)), spots);
+  heard.calm({ payload: false });
+  until('and then they go on', 20 * MINUTE, () => [...all.values()].some((cat) => cat.step?.to != null));
+
+  // A kitten that lives here has the floor and its own bowl.
+  run('swap')(all.get('house:2'), two.coat, now, true);
+  const small = all.get('house:2');
+  const bathed = new Set();
+  advance(180 * MINUTE, () => { steady(); if (small.on) bathed.add(small.on.thing.kind); });
+  assert.deepEqual([small.coat, [...bathed]], [`${two.coat}kit`, ['basin']]);
+
+  // Started again after many sessions and more than a week they are as they were, however long ago that is.
+  const coats = Object.fromEntries(Object.entries(JSON.parse(kept.coats)).filter(([id]) => id.startsWith('house:')));
+  assert.deepEqual(Object.keys(coats).sort(), ['house:1', 'house:2', 'house:3']);
+  kept.coats = JSON.stringify({ ...coats, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`t${i}`, 'tabby'])) });
+  kept.seats = JSON.stringify({ ...JSON.parse(kept.seats), 'house:1': [3000 - put, Date.now() - 5 * WEEK] });
+  ({ own, draws, run, all } = await opened());
+  work('work');
+  later(MINUTE);
+  work();
+  later(MINUTE);
+  ({ own, draws, run, all } = await opened());
+  assert.ok(Object.keys(JSON.parse(kept.coats)).length <= 303);
+  at_home(2);
+  later(30_000);
+  const old = [...all.values()];
+  assert.deepEqual(old.map((cat) => cat.coat), [one.coat, `${two.coat}kit`]);
+  assert.equal(old[0].home, put);
+
+  // Everything that can be done to them, at any moment, while sessions come and go.
+  const chance = run('Math.random');
+  const pick_ = (list) => list[Math.floor(chance() * list.length)];
+  for (let i = 0; i < 90; i++) {
+    pick_([() => at_home(1 + Math.floor(chance() * 3)), () => at_home(2), () => at_home(2), () => work('work', 'rest'), () => work()])();
+    advance(300 + chance() * 25_000, steady);
+    const cat = pick_([...all.values()]);
+    if (!cat || cat.state === 'gone' || cat.arc || cat.held || cat.hung || cat.sport?.air || !free(cat)) continue;
+    const kind = pick_(['pet', 'rod', 'ball', 'nip', 'spray', 'age', 'carry', 'tuxedo', 'cheese']);
+    if (kind === 'carry') { moveTo(cat, 300 + chance() * 2400, chance() * 250); continue; }
+    if (kind === 'pet') run('fuss')(cat, now);
+    else if (kind === 'nip') run('strew')(cat, now);
+    else if (kind === 'age') run('swap')(cat, run('grown')(cat.coat), now, !run('young')(cat.coat));
+    else if (['tuxedo', 'cheese'].includes(kind)) run('swap')(cat, kind, now);
+    else {
+      run('bait')(cat, now, kind);
+      swings(16);
+      if (chance() < 0.5) pick_([() => work('work'), () => at_home(2)])();
+      swings(8);
+      if (run('rod')) run("quit('escape', now_)", { now_: now });
+      heard.point({ payload: null });
+    }
+    run('poke')();
+  }
+  work();
+  later(2 * MINUTE);
+  assert.equal(all.size, 0, 'everybody has left');
   timers.clear();
 }
 

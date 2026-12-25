@@ -228,6 +228,7 @@ function named(s) {
    none, as its parent is right there. What has just become your turn, or could not find its window, is all there for a
    moment. While the pointer is on a cat its tag is not cut down: it would go from under it. */
 function amount(cat, now) {
+  if (housed(cat)) return 'none';
   const [kitten, all] = little(cat) ? [true, 'small'] : [false, 'whole'];
   if (level === 'none') return 'none';
   if (cat.sorry || now < cat.news || (cat.form === 'whole' && looked(cat))) return 'whole';
@@ -242,12 +243,12 @@ const within = (x) => Math.min(Math.max(x, NEAR), Math.max(NEAR, width() - NEAR)
 /* Seats that were moved by hand, of the cats that are here: seat number -> points from the right edge. */
 const moved = {};
 /* And where the cat of each session was put, which outlives the app: session -> [points from the right edge, when that
-   cat was last here]. A session that has not been here for a week is forgotten. */
+   cat was last here]. A session that has not been here for a week is forgotten, but not a cat of the house. */
 const FORGOTTEN = 7 * 24 * 60 * 60 * 1000;
 const lairs = (() => {
   try {
     const all = Object.entries(JSON.parse(localStorage.getItem('seats')) || {});
-    return Object.fromEntries(all.filter(([, lair]) => Array.isArray(lair) && Number.isFinite(lair[0]) && Date.now() - lair[1] < FORGOTTEN));
+    return Object.fromEntries(all.filter(([id, lair]) => Array.isArray(lair) && Number.isFinite(lair[0]) && (housed({ id }) || Date.now() - lair[1] < FORGOTTEN)));
   } catch {
     return {};
   }
@@ -255,7 +256,7 @@ const lairs = (() => {
 function keep() {
   const today = Date.now();
   for (const [id, lair] of Object.entries(lairs)) {
-    if (cats.has(id)) lair[1] = today;
+    if (cats.has(id) || housed({ id })) lair[1] = today;
     else if (today - lair[1] >= FORGOTTEN) delete lairs[id];
   }
   try {
@@ -669,7 +670,7 @@ function* sleeps(cat) {
     yield shots(lying, seq.slice(0, seq.indexOf(SHUT[lying]) + 1), calmly(lying));
     yield poised(lying, SHUT[lying], rand(3, 6), calmly(lying));
   } else if (!TAKES[move] || calm) yield play(`${cat.coat}-loaf`, NODS, calmly(`${cat.coat}-loaf`));
-  for (let left = rand(180, 420), dream = null; left > 0 && !calm; ) {
+  for (let left = spends(cat, 'sleep', 180, 420), dream = null; left > 0 && !calm; ) {
     const film = take(move);
     if (film) {
       const s = rolls(film, calmly(film));
@@ -695,14 +696,14 @@ function* rests(cat) {
   for (;;) {
     while (calm) yield still(drawn(loaf) ? loaf : TAKES[loaf][0], 1, 30);
     const doze = () => cat.did !== nap[0] && kin(cat).some((each) => each.move && each.move.includes('-sleep'));
-    yield* loafs(cat.curl, doze() ? rand(6, 15) : rand(25, 70));
+    yield* loafs(cat.curl, doze() ? rand(6, 15) : spends(cat, 'loaf', 25, 70));
     if (!calm && doze()) { // one of its kin sleeps: so does it
       cat.did = nap[0];
       yield* nap[1](cat);
       if (itches(cat)) yield* limbers(cat);
       continue;
     }
-    if (tempted(cat)) return; // into the bowl
+    if (tempted(cat)) return; // into the bowl, or wherever a cat of the house feels like going
     const { on } = cat;
     if (!calm && on && ARM[cat.coat] && dangling(on) && Math.random() < 0.6) {
       yield* pats(cat);
@@ -2123,6 +2124,7 @@ class Cat {
     this.asked = 0;
     this.stood = null; // the place it was on last
     this.since = 0; // when it got there
+    this.whim = null; // what a cat of the house feels like, and until when: see muses()
     this.perched = null; // the place it was put on by hand: there it stays
     this.whirls = 0; // put into the wheel by hand, it runs in it until then
     this.soaks = this.dry = 0; // it is to be in the bowl until then, and does not go in by itself before then
@@ -2192,14 +2194,13 @@ class Cat {
   /* Writes the tag. A cat whose turn it is to be answered gets the yellow tag, and the tag hops once. */
   label(s) {
     this.session = s;
-    this.said = saying(s);
-    this.brief = WORDS[s.doing];
+    [this.said, this.brief] = housed(this) ? ['', ''] : [saying(s), WORDS[s.doing]];
     if (s.doing === 'run' || this.doing === 'run') this.ran = performance.now();
     this.doing = s.doing;
     this.told = s.state;
     begs(this, s, performance.now());
     crowded = true; // it may be wider now
-    const who = named(s);
+    const who = housed(this) ? '' : named(s);
     if (who !== this.who.textContent) this.who.textContent = who;
     if (s.state !== this.tagged) {
       this.tagged = s.state;
@@ -2262,7 +2263,7 @@ class Cat {
   /* How much of its tag is to be there now, and whether all of it is because of the pointer. */
   meant(now) {
     const form = amount(this, now);
-    return [form, form !== 'whole' && level !== 'none' && looked(this)];
+    return [form, form !== 'whole' && level !== 'none' && !housed(this) && looked(this)];
   }
 
   /* Where the tag is: left and right on the strip, low and high over the ground. Null when there is none. */
@@ -2588,7 +2589,7 @@ class Cat {
       else if (Math.abs(this.x - this.taken) > 4) {
         this.home = aside(this.x);
         moved[this.slot] = Math.round(width() - this.home);
-        [this.byHand, this.ashore] = [true, true];
+        [this.byHand, this.ashore, this.whim] = [true, true, null];
         lairs[this.id] = [moved[this.slot], Date.now()];
         keep();
         followed(this, now);
@@ -3021,11 +3022,13 @@ function flight() {
 /* The sessions changed: new ones get a cat, the others change what they do, and the missing ones leave. */
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
+  departs(here);
   coming = list.filter((s) => lairs[s.id] && !cats.has(s.id)).map(({ id }) => ({ id, coat: '', home: aside(within(width() - lairs[id][0])) }));
   for (const s of together(list)) {
     if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
     const cat = cats.get(s.id);
     [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
+    remains(cat);
     cat.label(s);
   }
   coming = [];
@@ -3035,8 +3038,8 @@ function apply(list) {
   }
   for (const [id, cat] of cats) if (!here.has(id)) cat.set('gone');
   if (menu && menu.cat.state === 'gone') shut('gone');
-  if (rod && rod.cat.state === 'gone') quit('gone', performance.now());
-  for (const cat of [...pack]) if (cat.state === 'gone') retire(cat, performance.now()); // it leaves from where it is
+  if (rod && rod.cat.state === 'gone' && !housed(rod.cat)) quit('gone', performance.now()); // a cat of the house plays to the end
+  for (const cat of [...pack]) if (cat.state === 'gone' && !housed(cat)) retire(cat, performance.now()); // it leaves from where it is
   poke();
 }
 
@@ -3207,7 +3210,7 @@ function offered(cat, all) {
     pet: () => [icon(), meter(cat.coat)],
     age: () => [icon(`${coat} ${baby}`.trim()), Object.assign(document.createElement('i'), { className: 'turns' }), icon(baby ? coat : `${coat} baby`)],
   };
-  return Object.entries(GROUPS).flatMap(([group, kinds]) => {
+  return Object.entries(GROUPS).filter(([group]) => group !== 'opens' || !housed(cat)).flatMap(([group, kinds]) => {
     const el = document.createElement('div');
     el.className = `group ${group}`;
     el.role = 'group';
@@ -3567,8 +3570,9 @@ function lift() {
 }
 
 /* A click on a cat: the window its session runs in comes to the front. If there is none to be found, its tag says
-   so for a moment. */
+   so for a moment. A cat of the house has no session: it is petted, and the keyboard goes back to whoever had it. */
 async function visit(cat) {
+  if (housed(cat)) return fuss(cat, performance.now()), void invoke('back');
   say({ go: cat.id });
   if (await invoke('go', { id: cat.id })) return;
   clearTimeout(cat.sorry);

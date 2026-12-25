@@ -8,7 +8,7 @@ Purrlord is a macOS app that shows your coding-agent sessions as cats at the bot
 
 ![Four cats and a kitten at work, one of them with a yellow speech bubble](docs/demo.gif)
 
-It knows Claude Code, Codex, OpenCode and Gemini CLI.
+It knows Claude Code, Codex, OpenCode and Gemini CLI. While no session is running, or if you use none of them, two house cats live there.
 
 ## What you see
 
@@ -31,6 +31,8 @@ They type at a small desk, carry papers in, stamp them, explain a plan at the bo
 Leave a question unanswered for five minutes and the cat has a mug beside it. It gives the mug a shove every minute, looking at you, and after ten minutes the mug goes over the edge. A kitten does the same and gets a fright when it falls.
 
 You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger or a tuxedo, grown up or a kitten. If all that is too much, "Reduce motion" keeps every cat in its seat.
+
+When there is no session the house cats come out, two of them unless you choose one, three or none in the settings. They wander between the floor, the tree, the wheel and the fishbowl, have no speech bubbles and count for nothing in the menu bar, and a click pets them. They leave when a session starts and are back a little after the last one has gone, with the same coat, age and seat.
 
 ## What each tool lets it know
 
@@ -73,7 +75,7 @@ pnpm tauri build
 open "target/release/bundle/macos/Purrlord.app"
 ```
 
-To see the cats without any session, quit the app and start it as a demo with four made-up ones:
+To see cats at work without any session, quit the app and start it as a demo with four made-up ones:
 
 ```bash
 PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlord"
@@ -90,7 +92,7 @@ Every two seconds it looks at these records and only reads them:
 - OpenCode: its database in `~/.local/share/opencode`, while OpenCode is running
 - Gemini CLI: `~/.gemini/tmp`
 
-What it writes stays in its own settings: your choices, how fond each coat is of you, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
+What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. It keeps no titles and nothing of what was said. When you click a cat it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
 
 ## What it costs
 

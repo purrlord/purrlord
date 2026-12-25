@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 /// the 32 points of its title bar. Its page is the file of the same name.
 const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 880.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 604.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 28] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini"];
+const CHOICES: [&str; 32] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -183,6 +183,8 @@ pub struct Now {
     shape: &'static str,
     /// Where the cats have their seats.
     spread: &'static str,
+    /// How many cats live here while there is no session.
+    house: &'static str,
     /// Which coding agents' sessions get cats.
     claude: bool,
     codex: bool,
@@ -211,6 +213,7 @@ fn now(shared: &Shared) -> Now {
         ring: RINGS[shared.ring.load(Ordering::Relaxed)],
         shape: if shared.old_tower.load(Ordering::Relaxed) { "old" } else { "new" },
         spread: shared.spread.lock().unwrap().name(),
+        house: shared.house.lock().unwrap().name(),
         claude,
         codex,
         opencode,
@@ -294,6 +297,7 @@ pub fn choose(app: AppHandle, chosen: State<Chosen>, what: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::home::House;
 
     #[test]
     fn the_tags_say_the_same_after_a_restart() {
@@ -326,6 +330,12 @@ mod tests {
         assert_eq!(Spread::kept(&file), Spread::Right, "a word nobody knows");
         std::fs::remove_dir_all(dir).unwrap();
         assert_eq!(now(&Shared::default()).spread, "right", "what the window hears at first");
+    }
+
+    #[test]
+    fn the_window_may_ask_for_any_number_of_house_cats() {
+        assert!(House::ALL.into_iter().all(|each| CHOICES.contains(&each.item())));
+        assert_eq!(now(&Shared::default()).house, "2", "what the window hears at first");
     }
 
     #[test]

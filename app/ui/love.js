@@ -104,6 +104,9 @@ function rub(cat, x, now) {
   r.turns = r.turns.filter((t) => now - t < RUB.within);
   if (r.turns.length < RUB.turns) return;
   r.turns = [];
+  fuss(cat, now);
+}
+function fuss(cat, now) {
   if (cat.busy === 'pet') return pop(cat, [0]);
   if (cat.busy || cat.sport || cat.held || cat.hung || cat.arc || cat.state === 'gone') return;
   cat.treat('pet', now);
