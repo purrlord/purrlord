@@ -265,6 +265,15 @@ h1:lang(ko),
   max-width: 132px;
 }
 
+/* However small the cats are drawn, this can be read. */
+#stage .what {
+  font-size: max(14px, calc(12px / max(var(--scale), 0.67)));
+}
+
+#stage .who {
+  font-size: max(12px, calc(11px / max(var(--scale), 0.67)));
+}
+
 @media (max-width: 1160px), (max-height: 820px) {
   .page {
     padding-inline: 32px;
@@ -385,14 +394,6 @@ h1:lang(ko),
 
   .toys i {
     --size: 44px;
-  }
-
-  #stage .what {
-    font-size: 18px;
-  }
-
-  #stage .who {
-    font-size: 16px;
   }
 }
 

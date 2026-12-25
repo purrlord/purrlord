@@ -3,7 +3,7 @@
    what is kept only until the page is closed. On top of that the page has buttons for the toys and is used with a finger.
 
    Of the scripts of the app this uses, by name (site/build.mjs looks whether they are still there):
-   global cats, begins, rod, nip, menu, pressed, hauled, calm, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, spraying, stirs, eases, LINE, GROUND */
+   global cats, rod, nip, menu, pressed, hauled, calm, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, LINE, GROUND */
 (() => {
   const root = document.documentElement;
   const stage = document.getElementById('stage');
@@ -12,9 +12,9 @@
 
   /* --- The size of the strip ---------------------------------------------------------------------------------- */
 
-  /* On a phone the cats are drawn smaller, so that three of them have room beside each other. The strip goes by the size of
-     the window, and is told that of the stage instead: this many points of its own. */
-  const ROOMY = [560, 640]; // points: a window as wide and as high as this shows the cats in their full size
+  /* In a window that is not wide enough for all of the furniture and the cats beside it they are drawn smaller. The strip
+     goes by the size of the window, and is told that of the stage instead: this many points of its own. */
+  const ROOMY = [1280, 640]; // points: a window as wide and as high as this shows the cats in their full size
   const SMALLEST = 0.64;
   let scale = 1;
   let size = [0, 0];
@@ -26,55 +26,50 @@
   fits();
   addEventListener('resize', fits); // before the strip hears of it
   for (const [i, name] of ['innerWidth', 'innerHeight'].entries()) Object.defineProperty(window, name, { get: () => size[i], configurable: true });
-  /* How much there is room for: 'all' of it, 'some', or 'few' cats and at most the tower. */
-  function room() {
-    const [w, h] = [root.clientWidth, root.clientHeight];
-    return w >= 1360 && h >= 700 ? 'all' : w >= 900 && h >= 640 ? 'some' : 'few';
-  }
   const narrow = () => root.clientWidth < 640;
 
   /* --- What the strip keeps ----------------------------------------------------------------------------------- */
 
   const kept = {
     coats: JSON.stringify({ login: 'tuxedo', payment: 'cheese', docs: 'tabby', search: 'calico', tests: 'cheese' }),
-    things: JSON.stringify(furniture()),
-    seats: JSON.stringify(seats()),
+    get things() { // asked for when the pictures of the furniture are known, and the words are there
+      return JSON.stringify(furniture());
+    },
   };
-  const own = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => void (kept[key] = value) };
+  const own = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => void Object.defineProperty(kept, key, { value, configurable: true }) };
   Object.defineProperty(window, 'localStorage', { value: own, configurable: true });
 
-  /* What stands where, in points from the right edge: beside the words, or under them where there is room for that. */
+  /* What is up and where, in points from the right edge: all of it, as in the app, one piece beside the other from the right,
+     but for what would stand behind the words. For each its picture, how much room there is to be above it for whoever is on it,
+     and how much between it and the last one: before the bowl one sits and works. */
+  const PIECES = { tower: ['prop-tower', 150, 16], wheel: ['prop-wheel-ring', 8, 12], bowl: ['prop-bowl', 64, 12], basin: ['prop-bowl-small', 40, 240] };
   function furniture() {
-    const none = { up: false };
-    if (room() === 'all') return { tower: { up: true, at: 220 }, wheel: { up: true, at: 560 }, bowl: { up: true, at: 750 }, basin: none };
-    if (room() === 'some') return { tower: { up: true, at: 208 }, wheel: none, bowl: none, basin: none };
-    return { tower: roomy() ? { up: true, at: 206 } : none, wheel: none, bowl: none, basin: none };
-  }
-  function roomy() {
-    return size[1] - document.querySelector('main').getBoundingClientRect().bottom / scale > 470;
-  }
-  /* And where some of the cats sit. The app would leave room for six of them, too close together for the few there are here. */
-  function seats() {
-    const at = room() !== 'few' ? { payment: 150, tests: 274, search: 400 } : roomy() ? { payment: 124, tests: 236 } : { login: 124, payment: 300, tests: 430 };
-    return Object.fromEntries(Object.entries(at).map(([id, x]) => [id, [size[0] - x, Date.now()]]));
+    const range = document.createRange();
+    const words = all('h1 span, .lead, .get, .how, .toys button').flatMap((el) => (range.selectNodeContents(el), [...range.getClientRects()]));
+    let from = 0;
+    return Object.fromEntries(Object.entries(PIECES).map(([kind, [prop, over, by]]) => {
+      const { w, h } = window.PROPS[prop];
+      const [left, top] = [(size[0] - from - by - w) * scale, (size[1] - h - over) * scale];
+      if (left < 0 || words.some((each) => each.right > left && each.left < left + w * scale && each.bottom > top)) return [kind, { up: false }];
+      from += by + w;
+      return [kind, { up: true, at: from - w / 2 }];
+    }));
   }
 
   /* The window has another size now, or a phone was turned: what there is no longer room for goes, and what there is comes. */
+  function arranges() {
+    if (!up) return;
+    for (const [kind, { up, at }] of Object.entries(furniture())) {
+      if (up !== things.has(kind)) tells('thing', kind);
+      if (up) put[kind].at = at;
+    }
+    replaceThings();
+    acts();
+  }
   let settling = 0;
   addEventListener('resize', () => {
     clearTimeout(settling);
-    settling = setTimeout(() => {
-      if (!up) return;
-      const wanted = furniture();
-      if (Object.entries(wanted).every(([kind, { up }]) => up === things.has(kind))) return acts();
-      for (const [kind, { up, at }] of Object.entries(wanted)) {
-        if (up !== things.has(kind)) tells('thing', kind);
-        if (up) put[kind].at = at;
-      }
-      replaceThings();
-      tells('tags', level());
-      acts();
-    }, 200);
+    settling = setTimeout(arranges, 200);
   });
 
   /* --- The words ---------------------------------------------------------------------------------------------- */
@@ -121,7 +116,8 @@
   /* --- The sessions ------------------------------------------------------------------------------------------- */
 
   /* What each does, one after the other and round again: [state, doing, on what, for so many seconds]. One that waits goes on
-     when its bubble is pressed, or after that time, as if it had been answered elsewhere. */
+     when its bubble is pressed, or after that time, as if it had been answered elsewhere. One that is over leaves, and comes
+     back when somebody takes it up again. */
   const code = (on, secs) => ['work', 'code', on, secs];
   const run = (on, secs) => ['work', 'run', on, secs];
   const reads = (on, secs) => ['work', 'read', on, secs];
@@ -130,16 +126,17 @@
   const ask = (secs) => ['wait', 'ask', 'samples.ask', secs];
   const report = (secs) => ['wait', 'report', '', secs];
   const rest = (secs) => ['rest', 'rest', '', secs];
+  const done = (secs) => ['over', '', '', secs];
   const WAITED = 9.6; // min: so long the first one has been waiting already. At ten the mug goes over
   const MOST = 2; // no more than this wait at a time
   const plays = [
-    { id: 'login', title: 'samples.ask-name', mins: WAITED, steps: [ask(80), run('deploy.sh', 16), think(9), code('login.ts', 30), report(30), rest(20), plan(18), code('session.ts', 24)] },
-    { id: 'payment', title: 'samples.work-name', kin: 'payment', steps: [code('checkout.ts', 26), run('pnpm test', 18), think(10), code('refund.ts', 26), report(28), rest(18), reads('invoice.ts', 16)] },
-    { id: 'docs', title: 'samples.rest-name', steps: [rest(22), reads('README.md', 20), code('install.md', 28), think(9), report(26), rest(30), plan(16)] },
-    { id: 'search', title: 'samples.report-name', steps: [reads('index.ts', 18), plan(16), code('search.ts', 28), run('pnpm bench', 18), ask(50), code('rank.ts', 24), rest(16)] },
-    { id: 'tests', title: 'samples.tests', kin: 'payment', child: true, steps: [code('cart.test.ts', 34), think(10), run('pnpm test', 14), code('tax.test.ts', 30), report(20), reads('cart.ts', 16)] },
+    { id: 'login', title: 'samples.ask-name', mins: WAITED, steps: [ask(80), code('login.ts', 40), run('deploy.sh', 20), report(50), rest(90), plan(20), code('session.ts', 40)] },
+    { id: 'payment', title: 'samples.work-name', kin: 'payment', steps: [run('pnpm test', 26), code('checkout.ts', 60), report(50), rest(80), reads('invoice.ts', 20), code('refund.ts', 40)] },
+    { id: 'docs', title: 'samples.rest-name', steps: [code('install.md', 45), reads('README.md', 20), report(40), rest(100)] },
+    { id: 'search', title: 'samples.report-name', steps: [rest(60), done(8), reads('index.ts', 20), code('search.ts', 30), run('pnpm bench', 24), ask(50), code('rank.ts', 40)] },
+    { id: 'tests', title: 'samples.tests', kin: 'payment', child: true, steps: [code('cart.test.ts', 50), run('pnpm test', 20), code('tax.test.ts', 40), rest(60), done(8)] },
   ];
-  const here = () => plays.filter(({ id }) => room() !== 'few' || !(narrow() ? ['search', 'docs'] : ['search']).includes(id));
+  const here = () => plays.filter((one) => state(one) !== 'over' && !(narrow() && one.id === 'docs'));
   for (const one of plays) Object.assign(one, { at: 0, spent: 0 });
 
   const state = (one) => one.steps[one.at][0];
@@ -152,11 +149,7 @@
       };
     });
   }
-  function acts() {
-    // One that was seated on the ground stays there. But who runs a command is to run in the wheel.
-    for (const one of here()) if (one.steps[one.at][1] === 'run' && cats.has(one.id)) cats.get(one.id).ashore = false;
-    tells('cats', sessions());
-  }
+  const acts = () => tells('cats', sessions());
   function goesOn(one) {
     const waiting = here().filter((each) => each !== one && state(each) === 'wait').length;
     do one.at = (one.at + 1) % one.steps.length; while (state(one) === 'wait' && waiting >= MOST);
@@ -165,32 +158,28 @@
   setInterval(() => {
     if (!up || document.hidden) return;
     const minute = plays.some((one) => state(one) === 'wait' && one.spent % 60 === 59);
-    const done = plays.filter((one) => ++one.spent >= one.steps[one.at][3]);
-    done.forEach(goesOn);
-    if (done.length || minute) acts();
+    const next = plays.filter((one) => ++one.spent >= one.steps[one.at][3]);
+    next.forEach(goesOn);
+    if (next.length || minute) acts();
   }, 1000);
 
   /* --- The other side ----------------------------------------------------------------------------------------- */
 
   const heard = {};
-  const level = () => (narrow() ? 'brief' : 'full'); // how much the bubbles say
   const tells = (name, payload) => heard[name]?.({ payload });
   let wants = false; // the strip takes clicks where the pointer is now
   const does = {
-    hello: () => ({ log: true, tags: level(), spread: 'left', calm: null, ...spoken() }), // with `log` it says what it does, see `note`
+    hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: null, ...spoken() }), // with `log` it says what it does, see `note`
     cats() {
       up = true;
-      // Whoever works does so on the ground, where there is more to see and to take hold of. The tower is for those that wait or rest.
-      const { begins } = window;
-      window.begins = (cat, now) => {
-        begins(cat, now);
-        [cat.lofty, cat.until] = [false, Infinity];
-      };
       return sessions();
     },
     go({ id }) { // a cat or its bubble was clicked
       const one = plays.find((each) => each.id === id);
-      if (state(one) !== 'wait') return false; // there is no window to open here, and its bubble says so
+      if (state(one) !== 'wait') { // there is no window to open here, and its bubble says so. The cat is petted instead
+        fuss(cats.get(id), performance.now());
+        return false;
+      }
       goesOn(one);
       acts();
       return true;
@@ -339,12 +328,13 @@
     tells('point', null);
     settles();
   });
-  // A cat may walk up to a mouse that holds still, or away from it, and a menu goes when that has left it for a while.
+  // A cat may walk up to a mouse that holds still, or away from it. So it is told of as often as in the app: see POINTER in main.rs.
+  let beat = 0;
   setInterval(() => {
-    if (!up || !mouse || held || hands !== 'mouse' || document.hidden) return;
+    if (!up || !mouse || held || hands !== 'mouse' || document.hidden || (!wants && !rod && ++beat % 6)) return;
     tells('point', local(mouse));
     settles();
-  }, 250);
+  }, 40);
 
   /* --- The toys ----------------------------------------------------------------------------------------------- */
 
