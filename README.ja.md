@@ -65,10 +65,10 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 初めて起動すると短い案内が開き、見守るツールを選んだり、猫にさわってみたりできます。MacではDockにアイコンは出ません。設定とヘルプは、メニューバーの猫にあります。Macの起動と同時に開くには、「システム設定」のログイン項目に追加してください。アンインストールするときは、メニューから終了して、アプリをゴミ箱に入れます。アプリの設定は、`~/Library/Application Support`、`~/Library/WebKit`、`~/Library/Caches`の中の`io.github.purrlord.purrlord`フォルダにあります。Windowsでは「インストールされているアプリ」から削除します。同じ名前のフォルダは`%APPDATA%`と`%LOCALAPPDATA%`にあります。
 
-自分でビルドするには、[Rust](https://rustup.rs) 1.92以降、Node.js 20以降、[pnpm](https://pnpm.io) 10以降と、Appleのコマンドラインツール（`xcode-select --install`）が必要です。クローンは約100MBで、そのほとんどが画像です。
+自分でビルドするには、[Rust](https://rustup.rs) 1.92以降、Node.js 20以降、[pnpm](https://pnpm.io) 10以降と、Appleのコマンドラインツール（`xcode-select --install`）が必要です。クローンは約60MBで、そのほとんどが画像です。
 
 ```bash
-git clone https://github.com/purrlord/purrlord.git
+git clone --depth 1 https://github.com/purrlord/purrlord.git
 cd purrlord/app
 pnpm install
 pnpm tauri build
@@ -96,7 +96,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 負荷と容量
 
-猫6匹、キャットホイール、キャットタワーを表示した状態で、アプリとWebビューを合わせて1コアの約5%、メモリ214〜222MBを使いました。2026年12月にAppleシリコンのMacで測った値です。全画面のアプリに隠れているあいだは止まり、ほとんど何も使いません。バッテリー駆動中は、猫の動きのフレーム数が半分になります。アプリは約90MBで、ほぼすべてが画像です。
+猫6匹、キャットホイール、キャットタワーを表示した状態で、アプリとWebビューを合わせて1コアの約5%、メモリ214〜222MBを使いました。2026年12月にAppleシリコンのMacで測った値です。全画面のアプリに隠れているあいだは止まり、ほとんど何も使いません。バッテリー駆動中は、猫の動きのフレーム数が半分になります。アプリは約60MBで、ほぼすべてが画像です。
 
 ## まだできないこと
 

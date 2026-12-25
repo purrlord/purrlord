@@ -2,6 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- The download is a third smaller, about 60 MB. The cats look the same
+
 ## 1.0.0 (2026-12-25)
 
 The first version.

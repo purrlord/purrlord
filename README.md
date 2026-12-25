@@ -65,10 +65,10 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar. To have it from the start, add it to Login Items in the System Settings. To be rid of it, quit it from its menu and put the app into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`.
 
-To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 100 MB, most of it pictures.
+To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 60 MB, most of it pictures.
 
 ```bash
-git clone https://github.com/purrlord/purrlord.git
+git clone --depth 1 https://github.com/purrlord/purrlord.git
 cd purrlord/app
 pnpm install
 pnpm tauri build
@@ -96,7 +96,7 @@ What it writes stays in its own settings: your choices, how fond each coat is of
 
 ## What it costs
 
-With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 90 MB, nearly all of it pictures.
+With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 60 MB, nearly all of it pictures.
 
 ## Not there yet
 

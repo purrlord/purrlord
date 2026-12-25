@@ -59,7 +59,7 @@ The version for Windows is an early one, for Windows 11 on a 64-bit Intel or AMD
 This takes Rust 1.92 or later, Node.js 20 or later, pnpm 10 or later and Apple's command line tools, or on Windows the Visual Studio Build Tools with C++. Ask before you install any of them.
 
 ```bash
-git clone https://github.com/purrlord/purrlord.git
+git clone --depth 1 https://github.com/purrlord/purrlord.git
 cd purrlord/app
 pnpm install
 pnpm tauri build
