@@ -316,8 +316,8 @@ impl Source for Claude {
                     None => continue,
                 },
             };
-            present.insert(name);
             if alive(entry.pid, entry.born) {
+                present.insert(name);
                 live.push(entry);
             }
         }
@@ -391,7 +391,12 @@ impl Source for Claude {
                 host: if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() },
             });
         }
+        // Nothing is kept of a session that ended.
         self.owed.retain(|session, _| live.iter().any(|entry| &entry.session == session));
+        self.transcripts.retain(|(session, _), _| live.iter().any(|entry| &entry.session == session));
+        self.tails.retain(|path, _| self.transcripts.values().flatten().any(|found| found == path));
+        self.hosts.retain(|host, _| live.iter().any(|entry| &entry.host == host));
+        self.metas.retain(|path, _| self.hosts.values().flatten().any(|found| found == path));
         Look { cats, unread }
     }
 }
@@ -796,6 +801,34 @@ mod tests {
         let mut watcher = Watcher::at(folder.root.clone());
         assert_eq!(shown(&watcher.scan()), ["claude:nightly Rest rest [my.proj] [] 1", "claude:mine Wait report [my.proj] [] 1"]);
         assert_eq!(find_opener(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl")), Some(("scheduled".to_string(), Some(1798074000000))));
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_kept_of_sessions_that_ended() {
+        let folder = Folder::new("ended");
+        let mut claude = Claude::at(folder.root.clone());
+        let kept = |claude: &Claude| [claude.entries.len(), claude.transcripts.len(), claude.tails.len(), claude.hosts.len(), claude.metas.len(), claude.owed.len()];
+        for day in 0..5 {
+            let id = format!("day-{day}");
+            folder.app_session(&id, "idle", 1, 1, &folder.focused(3));
+            folder.transcript(&id, &[opens("human", "2026-12-24T01:00:00.000Z"), says("끝났습니다.")]);
+            assert_eq!(claude.look(now_ms()).cats.len(), 1);
+            // Its transcript and the app's file stay on the disk, and what it said of itself does if it crashed.
+            let file = folder.root.join(format!("sessions/{id}.json"));
+            if day % 2 == 0 {
+                fs::remove_file(file).unwrap();
+            } else {
+                let mut left: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+                left["pid"] = u32::MAX.into();
+                fs::write(file, left.to_string()).unwrap();
+            }
+            assert!(claude.look(now_ms()).cats.is_empty());
+        }
+        for _ in 0..RETRY {
+            claude.look(now_ms());
+        }
+        assert_eq!(kept(&claude), [0; 6]);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }
