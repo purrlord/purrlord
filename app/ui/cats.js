@@ -314,7 +314,7 @@ const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat
    lodged(). Where there is no such place, it is the nearest to its kin, or else wherever there is most room. */
 function seat(cat) {
   if (little(cat)) return nestles(cat);
-  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && (each.state !== 'gone' || (housed(each) && each.slot != null))); // one that lives here and has a seat again only just turned back, see remains()
   const mates = kin(cat).filter((each) => each.home != null);
   const others = there.filter((each) => !mates.includes(each));
   if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
