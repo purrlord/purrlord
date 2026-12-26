@@ -8029,6 +8029,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       for (const next of ['then', 'after']) assert.equal(dyed[next], m[next] && its(coat, m[next]));
     }
   }
+  const strips = Object.keys(own.MOVES).filter((name) => /^tuxedo(kit)?-/.test(name) && fs.existsSync(new URL(`sprites/${name}.webp`, here)));
+  const bare_ = strips.filter((name) => !fs.existsSync(new URL(`keeps/${name}.webp`, here)));
+  assert.ok(strips.length > 80 && !bare_.length, `without it a dyed cat would be a tuxedo there, tools/keeps.py makes it: ${bare_}`);
   const own_ = new Set(['SHY', 'DYES', 'MOVES']); // only the tuxedo is that shy
   let tables = 0;
   for (const name of SCRIPTS_.slice(1).flatMap((name) => [...read(name).matchAll(/^const (\w+) = /gm)].map(([, each]) => each))) {
