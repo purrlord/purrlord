@@ -2,7 +2,7 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.1.1 (2026-12-26)
 
 - A cat that walks to a pointer that holds still and sits down there can be clicked. Before, the click went to the app behind it. The same goes for a pointer that holds still while Purrlord starts
 - On a narrower screen, cats you put somewhere no longer end up in one heap, and they go back to their places when the screen is wide again
