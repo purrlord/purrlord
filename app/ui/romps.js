@@ -37,7 +37,7 @@ function nestled(cat) {
 }
 /* How far it can go to one side: at the edge of the screen it would walk on the spot. */
 const headway = (cat, side) => (Math.abs(within(cat.x + side * STRIDES) - cat.x) < STRIDES ? 0 : leeway(cat, side));
-const groomed = (cat) => nestled(cat) && parent(cat).move.includes('-groom');
+const groomed = (cat) => nestled(cat) && parent(cat).move?.includes('-groom');
 
 for (const [romp, how] of Object.entries(ROMPS)) {
   how.does ??= function* (cat) {
@@ -56,7 +56,7 @@ for (const [romp, how] of Object.entries(ROMPS)) {
 
 /* Whether it is at one, or about to be: the pictures may still have to be read. */
 const romping = (cat) => Object.keys(ROMPS).some((romp) => [cat.move, cat.queued?.move].some((move) => move?.startsWith(`${cat.coat}-${romp}-flow`)));
-const pranking = (cat) => cat === rogue && cat.move.includes(`-${cat.antic}`); // those of kits.js
+const pranking = (cat) => cat === rogue && [cat.move, cat.queued?.move].some((move) => move?.includes(`-${cat.antic}`)); // those of kits.js
 /* What this one has pictures of for the state it is in, and how much it is inclined to that just now. */
 const known = (cat) => Object.keys(ROMPS).filter((romp) => TAKES[`${cat.coat}-${romp}`] && ROMPS[romp].in.includes(cat.state));
 function inclination(cat, romp) {
@@ -64,9 +64,9 @@ function inclination(cat, romp) {
   return Math.max(0, (typeof often === 'function' ? often(cat) : often) * ROMPING.taste(cat, romp));
 }
 
-/* What this one could do where it is now: nothing while it is in hand, at a toy, on the furniture, on its way or asleep. */
+/* What this one could do where it is now: nothing while it is in hand or asked what to do, at a toy, on the furniture, on its way or asleep. */
 function rompable(cat) {
-  if (!young(cat.coat) || cat.held || cat.hung || cat.busy || cat.arc || cat.sport || cat.up || cat.place || cat.queued || cat.comes || cat.body.classList.contains('out')) return [];
+  if (!young(cat.coat) || cat.held || cat.hung || cat.busy || cat.arc || cat.sport || cat.up || cat.place || cat.queued || cat.comes || cat.body.classList.contains('out') || menu?.cat === cat) return [];
   if (!cat.step?.seq || cat.step.to != null || Math.abs(cat.x - cat.home) > 3 || cat.move.includes('-sleep') || romping(cat)) return [];
   return known(cat).filter((romp) => {
     const { from = 'loaf' } = ROMPS[romp];
@@ -87,10 +87,13 @@ function whim(cat) {
 /* One of them does one of these, if it is time. Returns when to look again. */
 function gambol(now) {
   const kits = [...cats.values()].filter((cat) => young(cat.coat));
-  if (calm) for (const cat of kits) if (romping(cat)) again(cat, now); // less movement was asked for meanwhile
+  if (calm) for (const cat of kits) if (cat.romps && cat.script === cat.romps && cat.state !== 'gone') again(cat, now); // less movement was asked for meanwhile
   if (!kits.length || calm) return (lull = true) && Infinity;
   const { whiles } = ROMPING;
-  if (lull) [lull, romped] = [false, Math.max(romped, now + rand(SOONEST, whiles[1]) * 1000)]; // what was still to come is kept to
+  if (lull) { // what was still to come is kept to, and nothing brings one on any sooner
+    [lull, romped] = [false, Math.max(romped, now + rand(SOONEST, whiles[1]) * 1000)];
+    began = Math.max(began, now + (SOONEST - whiles[0]) * 1000);
+  }
   if (!kits.some((cat) => known(cat).length)) return Infinity; // a cat that gets into another state comes by here
   if (now < romped) { // something brings one on before its time, but never sooner after the last
     const brought = now - began >= whiles[0] * 1000 && romped - now > SOON[1] * 1000 && kits.find((cat) => rompable(cat).some((romp) => ROMPS[romp].brings?.(cat)));
@@ -103,7 +106,7 @@ function gambol(now) {
   const way = whim(cat);
   [romped, began, romper, cat.romp] = [now + rand(...whiles) * 1000, now, cat, way];
   cat.step = null;
-  cat.script = (function* () {
+  cat.script = cat.romps = (function* () {
     yield* ROMPS[way].does(cat);
     yield* does(cat);
   })();

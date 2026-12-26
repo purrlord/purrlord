@@ -5617,13 +5617,44 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     starts(kit);
     advance(3_000, look);
     heard.calm({ payload: true });
+    advance(1_500, look);
+    assert.ok(!romping(kit), `with less movement it stops at once: ${kit.move}`);
     advance(60_000, look);
-    assert.deepEqual([part(kit), kit.frame], ['loaf', 0], 'with less movement it lies still');
+    assert.deepEqual([part(kit), kit.frame], ['loaf', 0], 'and lies still');
     for (let t = 0; t < 900_000; t += 500) {
       advance(500, look);
       assert.ok(!romping(kit));
     }
     heard.calm({ payload: false });
+
+    // One that is asked what to do has its menu over it and lies there until that is away.
+    kit = first('rest');
+    for (let t = 0; t < 60_000 && !(kit.step?.to == null && part(kit) === 'loaf'); t += 500) advance(500, look);
+    vm.runInContext("menu = { cat: cats.get('r') }", context);
+    assert.equal(vm.runInContext("rompable(cats.get('r')).length", context), 0, 'under its menu it does nothing of the kind');
+    vm.runInContext('menu = null', context);
+    assert.equal(vm.runInContext("rompable(cats.get('r')).length", context), 1);
+    // Its session ends at the very moment less movement is asked for: it goes like any other.
+    starts(kit);
+    advance(3_000, look);
+    heard.calm({ payload: true });
+    come();
+    advance(5_000, look);
+    assert.ok(!cats.has('r'), 'and is not kept');
+    heard.calm({ payload: false });
+    // The parent has only just come and has no picture yet.
+    clear();
+    vm.runInContext("ages.a = false; coats.a = 'tabby'", context);
+    come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
+    advance(12_000, look);
+    const was_ = cats.get('a').move;
+    cats.get('a').move = undefined;
+    assert.equal(vm.runInContext("groomed(cats.get('r'))", context) || false, false);
+    cats.get('a').move = was_;
+    // Nor does a parent that washes itself bring one on in the first seconds.
+    vm.runInContext('[lull, began, romped] = [true, -Infinity, 0]; gambol(performance.now())', context);
+    assert.ok(vm.runInContext("began + ROMPING.whiles[0] * 1000 - performance.now()", context) >= 44_000);
+    vm.runInContext('delete ages.a; delete coats.a', context);
     only();
     vm.runInContext('ROMPING.taste = () => 1', context);
     vm.runInContext("for (const id of ['r', 'nod-1', 'nod-2', 'nod-3']) { delete ages[id]; delete coats[id]; }", context);
