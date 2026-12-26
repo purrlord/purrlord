@@ -515,11 +515,25 @@ fn pick(titles: &[&str], folder: &str) -> usize {
     folder.rsplit(['/', '\\']).filter(|name| !name.is_empty()).find_map(|name| titles.iter().position(|title| has(title, name))).unwrap_or(0)
 }
 
-/// Whether two titles are the same but for the sign in front, which turns while the agent works.
+/// Which of a window's tabs has this title. A tool puts a sign and a space in front of its own, which changes while it
+/// works, so that is left out; what a title itself begins with, as in "#deploy", is not. Of several that are the same but
+/// for the sign it is the one that has the same sign too, where the dots of one that turns are all one sign. `None` if
+/// there is not exactly one.
 #[cfg(any(windows, test))]
-fn same(one: &str, other: &str) -> bool {
-    let bare = |title: &str| title.trim_start_matches(|c: char| !c.is_alphanumeric()).trim_end().to_string();
-    !bare(one).is_empty() && bare(one) == bare(other)
+fn which(tabs: &[String], title: &str) -> Option<usize> {
+    let parts = |title: &str| {
+        let title = title.trim();
+        let (sign, rest) = title.split_once(char::is_whitespace).filter(|(sign, _)| !sign.contains(char::is_alphanumeric)).unwrap_or(("", title));
+        let turns = |c: char| ('\u{2800}'..='\u{28ff}').contains(&c);
+        (if sign.contains(turns) { "\u{2800}".to_string() } else { sign.to_string() }, rest.trim_start().to_string())
+    };
+    let (sign, name) = parts(title);
+    if !name.contains(char::is_alphanumeric) {
+        return None;
+    }
+    let alike: Vec<(usize, String)> = tabs.iter().enumerate().map(|(at, tab)| (at, parts(tab))).filter(|(_, (_, other))| *other == name).map(|(at, (sign, _))| (at, sign)).collect();
+    let mut same = alike.iter().filter(|(_, other)| alike.len() == 1 || *other == sign);
+    same.next().filter(|_| same.next().is_none()).map(|(at, _)| *at)
 }
 
 /// Whether a command line on Windows is one of this program. A program that is a script is the first argument of what
@@ -544,7 +558,7 @@ fn runs(command: &str, program: &str) -> bool {
 /// What Windows is asked and told about windows, consoles and processes.
 #[cfg(windows)]
 mod here {
-    use super::{line, pick, runs, same};
+    use super::{line, pick, runs, which};
     use purrlord_watch::began;
     use std::collections::HashMap;
     use std::mem::{size_of, zeroed};
@@ -742,7 +756,7 @@ mod here {
         Err("Windows did not let that window come to the front".into())
     }
 
-    /// Goes to the tab with this title. Returns whether there is exactly one.
+    /// Goes to the tab with this title: see `which`. Returns whether there is exactly one.
     pub fn tab(window: HWND, title: &str) -> bool {
         use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
         use windows::Win32::UI::Accessibility::*;
@@ -750,17 +764,15 @@ mod here {
             let screen: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
             let tabs = screen.CreatePropertyCondition(UIA_ControlTypePropertyId, &UIA_TabItemControlTypeId.0.into())?;
             let tabs = screen.ElementFromHandle(windows::Win32::Foundation::HWND(window))?.FindAll(TreeScope_Descendants, &tabs)?;
-            let mut found = Vec::new();
+            let mut names = Vec::new();
             for at in 0..tabs.Length()? {
-                let tab = tabs.GetElement(at)?;
-                if same(&tab.CurrentName()?.to_string(), title) {
-                    found.push(tab);
-                }
+                names.push(tabs.GetElement(at)?.CurrentName()?.to_string());
             }
-            if let [tab] = &found[..] {
-                tab.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?.Select()?;
+            let found = which(&names, title);
+            if let Some(at) = found {
+                tabs.GetElement(at as i32)?.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)?.Select()?;
             }
-            windows::core::Result::Ok(found.len() == 1)
+            windows::core::Result::Ok(found.is_some())
         };
         with_com(|| choose().unwrap_or(false))
     }
@@ -957,10 +969,21 @@ mod tests {
 
     #[test]
     fn a_tab_is_known_by_its_title_while_the_sign_in_it_turns() {
-        assert!(same("\u{2733} Tidy the README", "\u{2802} Tidy the README"));
-        assert!(same("고양이 집 ", "\u{2733} 고양이 집"));
-        assert!(!same("\u{2733} Tidy", "\u{2733} Tidy up"));
-        assert!(!same("\u{2733}", "\u{2802}") && !same("", ""));
+        let found = |tabs: &[&str], title: &str| which(&tabs.iter().map(|tab| tab.to_string()).collect::<Vec<_>>(), title);
+        assert_eq!(found(&["PowerShell", "\u{2802} Tidy the README"], "\u{2733} Tidy the README"), Some(1));
+        assert_eq!(found(&["\u{2733} 고양이 집"], "고양이 집 "), Some(0));
+        assert_eq!(found(&["\u{270b}  Action Required (house)"], "\u{25c7}  Ready (house)"), None);
+        assert_eq!(found(&["\u{2733} Tidy up"], "\u{2733} Tidy"), None);
+        assert_eq!([found(&["\u{2802}"], "\u{2733}"), found(&[""], ""), found(&[], "x")], [None; 3]);
+        // A sign that belongs to the title.
+        assert_eq!(found(&["#deploy", "\u{ff20}deploy"], "\u{ff20}deploy"), Some(1));
+        assert_eq!(found(&["\u{2802} #deploy", "\u{2802} @deploy"], "\u{2810} @deploy"), Some(1));
+        assert_eq!(found(&["#deploy"], "@deploy"), None);
+        assert_eq!(found(&["# deploy", "@ deploy"], "@ deploy"), Some(1));
+        // Two sessions of the same name: one works and one does not, or nobody can tell them apart.
+        assert_eq!(found(&["\u{2733} Tidy", "\u{2810} Tidy"], "\u{2802} Tidy"), Some(1));
+        assert_eq!(found(&["\u{2802} Tidy", "\u{2810} Tidy"], "\u{2802} Tidy"), None, "both turn, so the same dots now say nothing");
+        assert_eq!(found(&["Tidy", "Tidy"], "Tidy"), None);
     }
 
     #[test]
@@ -1162,7 +1185,7 @@ mod tests {
             }
             use windows_sys::Win32::UI::Controls::{TCIF_TEXT, TCITEMW, TCM_GETCURSEL, TCM_INSERTITEMW};
             let shown = Shown::new("tabs", Some("SysTabControl32"));
-            for (at, title) in ["\u{2733} first", "twin", "\u{2802} Tidy the README", "twin"].iter().enumerate() {
+            for (at, title) in ["\u{2733} first", "twin", "\u{2802} Tidy the README", "twin", "#deploy", "\u{ff20}deploy"].iter().enumerate() {
                 let mut title = wide(title);
                 let tab = TCITEMW { mask: TCIF_TEXT, pszText: title.as_mut_ptr(), ..unsafe { std::mem::zeroed() } };
                 assert_eq!(unsafe { SendMessageW(shown.inside, TCM_INSERTITEMW, at as WPARAM, &raw const tab as LPARAM) }, at as isize);
@@ -1174,6 +1197,8 @@ mod tests {
             assert!(!here::tab(shown.window, "twin"), "nobody knows which of the two");
             assert!(!here::tab(shown.window, "gone"));
             assert_eq!(chosen(), 2);
+            assert!(here::tab(shown.window, "\u{ff20}deploy"));
+            assert_eq!(chosen(), 5);
         }
 
         #[test]
