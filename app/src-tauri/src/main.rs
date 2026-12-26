@@ -246,7 +246,7 @@ fn curtain(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool) {
 fn grab(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool, carrying: bool) {
     let put_down = shared.carrying.swap(carrying, Ordering::Relaxed) && !carrying;
     if put_down && on && shared.held.load(Ordering::Relaxed) {
-        keyboard(&window, Keyboard::GiveBack); // now, not when the pointer leaves the cat
+        keyboard(window.app_handle(), Keyboard::GiveBack); // now, not when the pointer leaves the cat
     }
     hold(&window, &shared, on);
 }
@@ -256,7 +256,7 @@ fn grab(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool, carrying: b
 #[tauri::command]
 fn back(window: WebviewWindow, shared: State<Arc<Shared>>) {
     if shared.held.load(Ordering::Relaxed) {
-        keyboard(&window, Keyboard::GiveBack);
+        keyboard(window.app_handle(), Keyboard::GiveBack);
     }
 }
 
@@ -271,42 +271,42 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
 /// The page says a cat was clicked: the window its session runs in comes to the front. Returns nothing then, and else
 /// the word for what the cat says: that the window was not found, or that the session runs without one.
 #[tauri::command]
-async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
-    Ok(visit(window, shared.inner().clone(), &id).await)
+async fn go(app: AppHandle, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
+    Ok(visit(app, shared.inner().clone(), &id).await)
 }
 
 /// Does that for a cat that was clicked, and for a session that was chosen in the menu, which may have no cat. Who was in
 /// front before the click no longer matters then, so the keyboard is not given back to them; whoever is in front a
 /// moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found they
 /// get the keyboard back.
-async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static str {
-    let at = |cat: &Cat| (cat.pid, cat.host.clone());
+async fn visit(app: AppHandle, shared: Arc<Shared>, id: &str) -> &'static str {
+    let at = |cat: &Cat| (cat.pid, cat.host.clone(), waits::whose(cat).to_string());
     let seated = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(id)).map(at);
     let found = seated.or_else(|| shared.waits.lock().unwrap().find(id).map(at));
-    let Some((pid, host)) = found else {
-        keyboard(&window, Keyboard::GiveBack);
+    let Some((pid, host, whose)) = found else {
+        keyboard(&app, Keyboard::GiveBack);
         return "lost";
     };
-    shared.waits.lock().unwrap().asks(id);
-    keyboard(&window, Keyboard::SetAside);
+    shared.waits.lock().unwrap().asks(&whose);
+    keyboard(&app, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
     if logging() {
         println!("{{\"go\":{done:?}}}");
     }
     if done.is_err() {
-        keyboard(&window, Keyboard::TakeBack);
+        keyboard(&app, Keyboard::TakeBack);
     }
     let word = match done {
         Ok(_) => "",
         Err(why) if go::unseen(&why) => "bare",
         Err(_) => "lost",
     };
-    shared.waits.lock().unwrap().asked(id, word);
-    tray::lead(window.app_handle());
+    shared.waits.lock().unwrap().asked(&whose, word);
+    tray::lead(&app);
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(800));
         if shared.held.load(Ordering::Relaxed) {
-            keyboard(&window, Keyboard::Note);
+            keyboard(&app, Keyboard::Note);
         }
     });
     word
@@ -314,12 +314,12 @@ async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static
 
 /// The same for one that was chosen in the menu, or that the keys lead to. If its window does not come, its cat says so
 /// as if it had been clicked, and so does its line in the menu, as it may have no cat.
-fn send(window: &WebviewWindow, shared: &Arc<Shared>, id: String) {
-    let (window, shared) = (window.clone(), shared.clone());
+fn send(app: &AppHandle, shared: &Arc<Shared>, id: String) {
+    let (app, shared) = (app.clone(), shared.clone());
     tauri::async_runtime::spawn(async move {
-        let word = visit(window.clone(), shared, &id).await;
+        let word = visit(app.clone(), shared, &id).await;
         if !word.is_empty() {
-            let _ = window.emit("sorry", (id, word));
+            let _ = app.emit("sorry", (id, word));
         }
     });
 }
@@ -358,7 +358,7 @@ fn show(window: &WebviewWindow, shared: &Shared, on: bool) {
 fn hold(window: &WebviewWindow, shared: &Shared, on: bool) {
     if shared.held.swap(on, Ordering::Relaxed) != on {
         let _ = window.set_ignore_cursor_events(!on);
-        keyboard(window, if on { Keyboard::Note } else { Keyboard::Leave });
+        keyboard(window.app_handle(), if on { Keyboard::Note } else { Keyboard::Leave });
     }
 }
 
@@ -380,8 +380,8 @@ enum Keyboard {
     TakeBack,
 }
 
-fn keyboard(window: &WebviewWindow, turn: Keyboard) {
-    let asked = window.run_on_main_thread(move || {
+fn keyboard(app: &AppHandle, turn: Keyboard) {
+    let asked = app.run_on_main_thread(move || {
         let done = match turn {
             Keyboard::Note => front::remember(),
             Keyboard::GiveBack => front::give_back(),
@@ -664,7 +664,7 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
             }
             if held && !carrying && noted.elapsed() > IN_FRONT {
                 noted = Instant::now();
-                keyboard(&window, Keyboard::Again);
+                keyboard(&app, Keyboard::Again);
             }
             // While the pointer is on a cat the page hears every time: the cat may walk out from under it. A page that has just
             // loaded has missed what was said before, and a pointer that holds still would not be heard of again.
@@ -922,9 +922,8 @@ fn main() {
                     }
                     // Pressed, from wherever: see `keys`.
                     "next" => {
-                        let Some(strip) = app.get_webview_window(STRIP_NAME) else { return }; // it is being made anew
                         let next = state.waits.lock().unwrap().next();
-                        return next.into_iter().for_each(|id| send(&strip, &state, id));
+                        return next.into_iter().for_each(|id| send(app, &state, id));
                     }
                     _ if item.starts_with("keys-") => state.keys.lock().unwrap().choose(app, item),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
@@ -942,10 +941,7 @@ fn main() {
                     }
                     "settings" | "help" | "first" => settings::open(app, item),
                     "quit" => app.exit(0),
-                    _ if item.starts_with(tray::GO) => {
-                        let Some(strip) = app.get_webview_window(STRIP_NAME) else { return };
-                        return send(&strip, &state, item[tray::GO.len()..].to_string());
-                    }
+                    _ if item.starts_with(tray::GO) => return send(app, &state, item[tray::GO.len()..].to_string()),
                     _ => {
                         let Some(now) = Tongue::asked(item) else { return };
                         *state.tongue.lock().unwrap() = now;

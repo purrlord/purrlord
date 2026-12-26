@@ -202,11 +202,17 @@ impl Codex {
             let mut text = read_tail(path, far)?;
             // One answer may be longer than that. What was called with it, and may still wait, is before it.
             while far < info.len() && far < u64::from(FAR) * PIECE && !text.lines().any(|line| WORTH.iter().any(|mark| *mark != ANSWER && line.contains(mark))) {
+                if wsl::going(&self.system) {
+                    return None;
+                }
                 far *= 4;
                 text = read_tail(path, far)?;
             }
             // A long turn began before what is read now: that was read before, or is somewhere in between.
             let (floor, known) = last.filter(|last| last.size <= info.len()).map(|last| (last.size, last.start.clone())).unwrap_or_default();
+            if wsl::going(&self.system) {
+                return None;
+            }
             let mut start = Start::default();
             let mut learn = |line: &str| start.learn(line, alone);
             if text.lines().rev().find_map(&mut learn).is_none() && floor + far <= info.len() {

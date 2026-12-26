@@ -155,7 +155,10 @@ fn linux(system: &str, title: &str, folder: &str) -> Outcome {
 #[cfg(any(windows, test))]
 fn only(windows: &[(usize, Option<&str>)], title: &str) -> Option<usize> {
     let short = title.trim_end_matches('…'); // a long one was cut off
-    let named = |console: &str| which(&[console.to_string()], title).is_some() || short != title && console.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with(short);
+    // A console may have a sign and a space in front. What a session is called has none: a "#" there belongs to its name.
+    let bare = |console: &str| console.trim().split_once(char::is_whitespace).filter(|(sign, _)| !sign.contains(char::is_alphanumeric)).map_or(String::new(), |(_, rest)| rest.trim_start().to_string());
+    let is = |name: &str| name == title.trim() || short != title && name.starts_with(short);
+    let named = |console: &str| title.contains(char::is_alphanumeric) && (is(console.trim()) || is(&bare(console)));
     let found: Vec<usize> = (0..windows.len()).filter(|at| windows[*at].1.is_some_and(named)).collect();
     match found[..] {
         [one] => Some(one),
@@ -978,6 +981,8 @@ mod tests {
         assert_eq!(only(&windows[..1], "release notes"), Some(0), "there is only this one");
         assert_eq!(only(&[windows[1], windows[1]], "fix the login bug"), None, "two of the same name");
         assert_eq!(only(&[], "fix the login bug"), None);
+        let alike = [(1, Some("✳ # deploy")), (1, Some("✳ deploy"))];
+        assert_eq!([only(&alike, "# deploy"), only(&alike, "deploy")], [Some(0), Some(1)], "the sign belongs to the name of the first");
     }
 
     #[test]

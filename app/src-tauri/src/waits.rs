@@ -88,6 +88,11 @@ impl Waits {
     }
 }
 
+/// The session that a cat stands for: its own, or for an agent the one that sent it off, as that has the window.
+pub fn whose(cat: &Cat) -> &str {
+    cat.id.rsplit_once(':').filter(|_| cat.aide).map_or(&cat.id, |(of, _)| of)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,6 +146,15 @@ mod tests {
         waits.follow(&[cat("a", "ask", 0, 1), cat("c", "report", 31, 3), cat("d", "ask", 0, 4)]);
         waits.asks("d");
         assert_eq!(goes(&mut waits), "c", "somebody clicked the cat of the other one");
+    }
+
+    #[test]
+    fn a_click_on_an_agent_shows_its_session() {
+        let mut waits = Waits::default();
+        waits.follow(&[cat("claude:a", "ask", 2, 1), cat("claude:b", "ask", 1, 2)]);
+        waits.asks(whose(&Cat { aide: true, ..cat("claude:a:1", "code", 0, 1) }));
+        assert_eq!(waits.next().unwrap(), "claude:b", "the window of the first one was there");
+        assert_eq!(whose(&cat("claude:b", "ask", 1, 2)), "claude:b");
     }
 
     #[test]

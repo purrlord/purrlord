@@ -371,6 +371,9 @@ impl Claude {
         let has = |seats: &[Option<String>; AIDES], name: &str| seats.iter().position(|seat| seat.as_deref() == Some(name));
         open.sort_by_key(|agent| (has(seats, &agent.name).is_none(), agent.began));
         let at_work: Vec<_> = open.iter_mut().take_while(|_| !wsl::going(system)).filter_map(|agent| agent.works(&folder, now).map(|(does, about)| (agent.name.clone(), agent.title.clone(), does, about))).take(AIDES).collect();
+        if wsl::going(system) {
+            return Vec::new(); // those that were not looked at keep their numbers
+        }
         for seat in seats.iter_mut() {
             seat.take_if(|name| !at_work.iter().any(|(each, ..)| each == name));
         }
@@ -509,7 +512,7 @@ impl Source for Claude {
             let kin = if entry.host.is_empty() { id.clone() } else { eldest(&entry.host, &parents).to_string() };
             let host = if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() };
             // Those of a session that is a kitten itself have no room beside it.
-            for (n, title, doing, detail) in if entry.marks && !child { self.aides(entry, now) } else { Vec::new() } {
+            for (n, title, doing, detail) in if entry.marks && !child && !wsl::going(&self.system) { self.aides(entry, now) } else { Vec::new() } {
                 cats.push(Cat { id: format!("{id}:{n}"), state: State::Work, doing, title, detail, mins: 0, born: entry.born, child: true, aide: true, kin: kin.clone(), pid: entry.pid, host: host.clone() });
             }
             cats.push(Cat {
