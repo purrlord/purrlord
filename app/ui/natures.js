@@ -142,11 +142,8 @@ const AIRS = {
   wash: { after: { pet: ODDS, play: ODDS } },
   blink: { after: { pet: ODDS } }, // looks at you and slowly shuts its eyes
   phone: { stays: [4, 11] }, // a telephone comes up, and it listens for a while
-  tilt: {}, // looks at you, its head on one side and then on the other
-  teddy: { after: { nap: ODDS }, stays: [1.5, 4] }, // falls on its bottom, sits there like a teddy bear and has a look at its toes
 };
 const ALIKE = ['blink', 'phone']; // every grown cat does these, some more often, and rather one of its own if there is one for that moment
-const SMALL = ['tilt', 'teddy']; // and every kitten this
 const SELDOM = [90, 180]; // s from one to the next: it does the next when it is done with what it is at, which makes it two to four minutes
 const STALE = 90000; // ms: and the same one never sooner than this, whoever it is that does it
 const aired = {}; // which -> when it was last done
@@ -183,16 +180,19 @@ function airs(cat, move) {
   return !cat.up && (w <= WIDE || Math.min(left, right) >= (w + BODY) / 2) && (!by || marks || Math.max(space(cat, -1, by), space(cat, 1, by)) >= by);
 }
 
-/* One of the things only it does, if this is the time for that: `after` something, or by itself. For what kittens do there
-   is a file of its own, which says how. `mine`: only what its nature has. Says whether it did. */
+/* One of the things only it does, if this is the time for that: `after` something, or by itself. What a kitten does by
+   itself is in a file of its own, romps.js, which also says how. `mine`: only what its nature has. Says whether it did. */
 function* flaunts(cat, after, mine = false) {
   const now = performance.now();
   cat.airy ??= now + rand(0, SELDOM[1]) * 1000; // not all of them at the same time
+  const kit = young(cat.coat);
+  if (kit && !after && !mine) return false;
+  if ([...cats.values()].some(romping)) return false; // one at a time, whoever it is
   if (calm || paused || cat.state !== 'rest' || (!after && now < cat.airy) || airing() || menu?.cat === cat) return false;
-  const { airs: own, kit } = NATURES[cat.nature];
-  const fit = (list) => list.filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) * taste(cat, move) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move));
-  let could = fit(young(cat.coat) ? kit : own);
-  if (!mine && (!could.length || (!after && Math.random() < ODDS))) could = [fit(young(cat.coat) ? SMALL : ALIKE), could].find((list) => list.length) || [];
+  const { airs: own, kit: small } = NATURES[cat.nature];
+  const fit = (list) => list.filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) * taste(cat, move) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move) && (!kit || inclination(cat, move) > 0));
+  let could = fit(kit ? small : own);
+  if (!mine && !kit && (!could.length || (!after && Math.random() < ODDS))) could = [fit(ALIKE), could].find((list) => list.length) || [];
   if (!could.length) return false;
   yield* enacts(cat, inclined(cat, could.length > 1 ? could.filter((move) => move !== cat.air) : could));
   return true;
@@ -205,7 +205,7 @@ function* enacts(cat, move) {
   say({ cat: cat.id, nature: cat.nature, air: move });
   const name = `${cat.coat}-${move}`;
   const [film] = TAKES[name];
-  const how = young(cat.coat) && typeof ROMPS === 'object' ? ROMPS[move] : null;
+  const how = young(cat.coat) ? ROMPS[move] : null;
   if (how) yield* how.does(cat);
   else if (goesBy(film)) {
     const by = goesBy(film);
@@ -242,3 +242,14 @@ function tempers(cat, kind, now) {
   })();
   cat.next(now);
 }
+
+/* What a kitten does by itself is much the same for all of them, only that each has its own thing, which the others do now
+   and then or, where it is not for them, not at all. */
+const OWN = 3;
+const OTHERS = 0.4;
+const HIS = ['meer', 'rump'];
+ROMPING.taste = (cat, romp) => {
+  if (NATURES[cat.nature].kit.includes(romp)) return OWN;
+  if (HIS.includes(romp)) return 0;
+  return Object.values(NATURES).some(({ kit }) => kit.includes(romp)) ? OTHERS : taste(cat, romp);
+};

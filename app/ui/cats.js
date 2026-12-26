@@ -3192,7 +3192,7 @@ const OOPS = 1000; // ms
 
 function everybody() {
   const now = performance.now();
-  let soon = frolic(now);
+  let soon = Math.min(frolic(now), gambol(now));
   filming = [...cats.values()].some((cat) => cat.pic.film);
   for (const cat of [...cats.values()]) {
     if (cat.wake <= now + 2) cat.tick(now);

@@ -155,6 +155,7 @@ vm.runInContext(read('things.js'), context);
 vm.runInContext(read('ball.js'), context);
 vm.runInContext(read('nip.js'), context);
 vm.runInContext(read('kits.js'), context);
+vm.runInContext(read('romps.js'), context);
 vm.runInContext(read('natures.js'), context);
 vm.runInContext(read('family.js'), context);
 vm.runInContext(read('water.js'), context);
@@ -181,7 +182,7 @@ vm.runInContext('natured = (coat) => KINDRED[coat]', context); // so that each i
 remembers(false);
 
 { // The files share one scope: of two functions with the same name only the last would be there.
-  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
+  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
   assert.deepEqual(names.filter((each, i) => names.indexOf(each) !== i), []);
 }
 const cats = vm.runInContext('cats', context);
@@ -4935,12 +4936,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
         continue;
       }
       if (cat.step?.to != null && cat.dur > 0 && !cat.busy) assert.ok(Math.abs(cat.step.to - cat.from) / cat.dur < 0.04, `${cat.coat} goes at its own pace: ${Math.abs(cat.step.to - cat.from) / cat.dur} in ${cat.move}`);
-      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|carry|report)$/, 'and on its own legs');
+      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|carry|report|crab)$/, 'and on its own legs');
     }
   };
   const calm = () => vm.runInContext('calm', context);
   const SLIPS = /^(code-doze|watch-doze|type-catch|spill)$/;
-  const PLAYS = /^(flub|topple|tail|blank|peek|poke)$/;
+  const PLAYS = new RegExp(`^(flub|topple|tail|blank|peek|poke|${vm.runInContext('Object.keys(ROMPS)', context).join('|')})$`);
   const antic = (cat) => !cat.busy && !cat.sport && (PLAYS.test(part(cat)) || SLIPS.test(part(cat)));
   const clear = () => {
     come();
@@ -5202,6 +5203,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const crew = (last) => [of('a', 'a', 'work'), of('k', 'a', 'work'), of('l', 'a', 'rest'), of('m', 'a', 'wait'), of('b', 'b', 'rest'), of('n', 'b', 'work'), of('o', 'b', last)];
   come(...crew('work'));
   advance(10_000, look);
+  vm.runInContext('ROMPING.taste = () => 0', context); // these are for the pranks alone; what else kittens do has a test of its own
   const pranks = []; // who, what and when
   const doing = new Map();
   for (let t = 0; t < 3_600_000; t += 250) {
@@ -5226,12 +5228,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(pranks.some(({ what }) => SLIPS.test(what)) && pranks.every(({ what, state }) => state === 'work' || (state === 'rest' && PLAYS.test(what))), 'and at work it goes wrong');
   assert.ok(['k', 'l', 'n', 'o'].every((id) => pranks.some((each) => each.id === id)) && !pranks.some(({ id }) => id === 'm'));
 
+  vm.runInContext('ROMPING.taste = () => 1', context);
+
   clear(); // one that has room does everything
   come(of('a', 'a', 'work'), of('k', 'a', 'rest'));
   const done = new Set();
   for (let t = 0; t < 14_400_000 && done.size < 6; t += 500) {
     advance(500, look);
-    for (const cat of kits()) if (antic(cat)) done.add(part(cat));
+    for (const cat of kits()) if (antic(cat) && !vm.runInContext('ROMPS', context)[part(cat)]) done.add(part(cat));
   }
   assert.equal(done.size, 6, [...done].join());
   clear();
@@ -5781,6 +5785,225 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     vm.runInContext('room(0)', context);
     assert.ok(vm.runInContext('total(warmed.keys())', context) <= Math.max(CAP, stays), `and afterwards they are let go of: ${held}`);
     heard.point({ payload: { x: 5, y: 5 } });
+  }
+
+  { // What only kittens do, by themselves: every few minutes one of them, which goes nowhere and comes back to how it lay.
+    const [ROMPS, romping] = ['ROMPS', 'romping'].map((name) => vm.runInContext(name, context));
+    const due = () => vm.runInContext('romped = performance.now() + 1', context);
+    const quiet = () => vm.runInContext('frolics = performance.now() + 600_000', context);
+    const only = (...romps) => { // whoever wants a say in it has it: nothing but these
+      context.wanted = romps;
+      vm.runInContext('ROMPING.taste = (cat, romp) => (wanted.length === 0 || wanted.includes(romp) ? 1 : 0)', context);
+    };
+    const made = (coat) => Object.keys(ROMPS).filter((romp) => MOVES[`${coat}-${romp}-flow`]);
+    const littered = ['a', 'b', 'c', 'd'].map((id) => of(id, id, 'work'));
+    const first = (state) => { // a kitten of the first coat, tabby, and its parent
+      clear();
+      vm.runInContext("ages.r = true; coats.r = 'tabby'", context);
+      come(of('r', 'r', state, false));
+      advance(12_000, look);
+      return cats.get('r');
+    };
+    const starts = (cat) => {
+      for (let t = 0; t < 600_000 && !romping(cat); t += 40) {
+        quiet();
+        if (cat.step?.to == null && cat.move.includes('-loaf')) due();
+        advance(40, look);
+      }
+      assert.ok(romping(cat), `${cat.coat} does something of its own: ${cat.move}`);
+    };
+    for (const coat of ['tabbykit', 'cheesekit', 'calicokit', 'tuxedokit']) for (const romp of made(coat)) {
+      const m = MOVES[`${coat}-${romp}-flow`];
+      assert.ok(m.per > 0.0416 && m.per < 0.0417 && m.loop === false, `${coat}-${romp} is a film, played once`);
+    }
+
+    only('nod');
+    let kit = first('rest');
+    starts(kit);
+    let ends = 0;
+    let shown_ = kit.frame;
+    for (; romping(kit) && ends < 120_000; ends += 20) {
+      quiet();
+      advance(20, look);
+      assert.ok(kit.where(now) === kit.home, 'it stays where it is');
+      if (romping(kit)) shown_ = kit.frame;
+    }
+    assert.ok(ends > 20_000 && ends < 70_000, `it sleeps a while and wakes: ${ends}`);
+    assert.equal(shown_, MOVES['tabbykit-nod-flow'].order.at(-1), 'the last that is seen is the end of it');
+    assert.match(part(kit), /^loaf$/, 'and it lies as before');
+
+    // Each of the others too: it is over after a while, near its seat, and then the kitten lies there as before. Those of any coat.
+    for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const romp of made(`${coat}kit`)) {
+      only(romp);
+      clear();
+      vm.runInContext(`ages.r = true; coats.r = '${coat}'`, context);
+      const family = romp === 'snug' ? [of('r', 'r', 'rest', false)] : [];
+      if (family.length) { // towards its parent, and not without one
+        come(...family);
+        advance(12_000, look);
+        for (let t = 0; t < 400_000; t += 500) { quiet(); due(); advance(500, look); assert.ok(!romping(cats.get('r')), 'there is nobody to knead'); }
+        clear();
+        vm.runInContext(`ages.a = false; coats.a = '${coat}'`, context);
+        come(of('a', 'a', 'work'), of('r', 'a', 'rest'));
+      } else come(of('r', 'r', 'rest', false));
+      advance(12_000, look);
+      const one = cats.get('r');
+      assert.equal(one.coat, `${coat}kit`);
+      starts(one);
+      assert.equal(part(one), romp, 'what it is inclined to');
+      const m = MOVES[`${coat}kit-${romp}-flow`];
+      if (romp === 'snug') assert.equal(one.flip, cats.get('a').home < one.home, 'it faces its parent');
+      let last = one.frame;
+      let far = 0;
+      let took = 0;
+      for (; romping(one) && took < 90_000; took += 20) {
+        quiet();
+        advance(20, look);
+        far = Math.max(far, Math.abs(one.where(now) - one.home));
+        if (romping(one)) last = one.frame;
+      }
+      assert.ok(took > 3_000 && took < 75_000, `${coat} ${romp}: ${took} ms`);
+      assert.equal(last, m.order.at(-1), `${coat} ${romp} to its end`);
+      assert.equal(m.order.at(-1), m.order[0], 'which is how it began');
+      assert.ok(m.paces ? far > 15 && far < 40 : far === 0, `${coat} ${romp}: ${far} from its seat`);
+      for (let t = 0; t < 8_000 && part(one) !== 'loaf'; t += 20) { quiet(); advance(20, look); }
+      assert.ok(part(one) === 'loaf' && one.where(now) === one.home && !one.flip, `and it lies as before: ${one.move}`);
+    }
+    vm.runInContext('delete ages.a; delete coats.a', context);
+
+    // When its parent washes itself a kitten soon does too, but no sooner after the last of these than ever.
+    if (made('tabbykit').includes('wash')) {
+      only('wash');
+      clear();
+      vm.runInContext("ages.a = false; coats.a = 'tabby'", context);
+      come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
+      advance(12_000, look);
+      const could = () => !romping(cats.get('r')) && vm.runInContext("rompable(cats.get('r')).length > 0 && nestled(cats.get('r')) && !groomed(cats.get('r')) && performance.now() - began > 130_000 && cats.get('a').step?.to == null", context);
+      for (let t = 0; t < 7_200_000 && !could(); t += 100) { quiet(); advance(100, look); }
+      assert.ok(could(), 'it lies beside its parent and has done nothing for a while');
+      vm.runInContext("{ romped = performance.now() + 200_000; const a = cats.get('a'); a.step = null; a.script = (function* () { yield rounds('tabby-groom', 14); yield* does(a); })(); a.next(performance.now()); }", context);
+      let after = 0;
+      for (; after < 20_000 && !romping(cats.get('r')); after += 100) { quiet(); advance(100, look); }
+      assert.ok(after >= 1_000 && after < 6_000, `a little later: ${after}`);
+      vm.runInContext('delete ages.a; delete coats.a', context);
+    }
+
+    only(); // as they like
+    const seenAt = [];
+    let was = false;
+    come(...littered, of('r', 'r', 'rest', false), of('k', 'a', 'rest'), of('l', 'b', 'wait'), of('p', 'c', 'work'));
+    for (let t = 0; t < 3_600_000; t += 500) {
+      advance(500, look);
+      const at = kits().filter(romping);
+      const up = kits().filter((cat) => romping(cat) || antic(cat));
+      assert.ok(up.length < 2, `one at a time, pranks and all: ${up.map((cat) => cat.move)}`);
+      for (const cat of at) assert.ok(ROMPS[part(cat)].in.includes(cat.state), `${cat.coat} does not do that at ${cat.state}`);
+      if (at.length && !was) seenAt.push(now);
+      was = at.length > 0;
+    }
+    assert.ok(seenAt.length > 4 && seenAt.length < 31, `${seenAt.length} times in an hour`);
+    for (let i = 1; i < seenAt.length; i++) assert.ok(seenAt[i] - seenAt[i - 1] > 119_000, 'never twice in two minutes');
+
+    only('nod');
+    // Three that could: hidden for a while in the middle of it, there is still only one at it.
+    clear();
+    vm.runInContext("for (const id of ['r', 'nod-1', 'nod-2']) [ages[id], coats[id]] = [true, 'tabby']", context);
+    come(...['r', 'nod-1', 'nod-2'].map((id) => of(id, id, 'rest', false)));
+    advance(15_000, look);
+    due();
+    for (let t = 0; t < 60_000 && !kits().some(romping); t += 40) advance(40, look);
+    advance(2_000, look);
+    heard.curtain({ payload: false });
+    advance(301_000);
+    heard.curtain({ payload: true });
+    for (let t = 0; t < 120_000; t += 100) {
+      advance(100, look);
+      assert.ok(kits().filter(romping).length < 2, 'one at a time after that too');
+    }
+
+    // Less movement and back is no way to have it sooner, and a kitten without the pictures wakes nobody.
+    kit = first('rest');
+    starts(kit);
+    const from = vm.runInContext('romped', context);
+    heard.calm({ payload: true });
+    advance(1_000, look);
+    heard.calm({ payload: false });
+    advance(100, look);
+    assert.ok(vm.runInContext('romped', context) >= from, 'what was agreed stays');
+    clear();
+    vm.runInContext("[ages['nod-3'], coats['nod-3']] = [true, 'tabby']", context);
+    come(of('nod-3', 'nod-3', 'wait', false));
+    advance(12_000, look);
+    assert.equal(vm.runInContext('gambol(performance.now())', context), Infinity, 'nothing it could do while it waits');
+
+    // Whatever comes, it is not in the way of that.
+    kit = first('rest');
+    starts(kit);
+    advance(9_000, look);
+    come(of('r', 'r', 'wait', false));
+    advance(200, look);
+    assert.match(part(kit), /^(call|bell|walk)$/, `it waits for you at once: ${kit.move}`);
+    kit = first('rest');
+    starts(kit);
+    advance(3_000, look);
+    kit.treat('pet', now);
+    advance(200, look);
+    assert.equal(part(kit), 'pet', 'petted');
+    advance(60_000, look);
+    kit = first('rest');
+    starts(kit);
+    advance(3_000, look);
+    stage.heard.pointerdown(press(kit.where(now), floor - 24));
+    heard.point({ payload: { x: kit.where(now) + 60, y: floor - 160 } });
+    advance(400, look);
+    assert.ok(/^(hang|fall)$/.test(part(kit)), `taken up: ${kit.move}`);
+    stage.heard.pointerup({});
+    advance(20_000, look);
+    kit = first('rest');
+    starts(kit);
+    advance(3_000, look);
+    heard.calm({ payload: true });
+    advance(1_500, look);
+    assert.ok(!romping(kit), `with less movement it stops at once: ${kit.move}`);
+    advance(60_000, look);
+    assert.deepEqual([part(kit), kit.frame], ['loaf', 0], 'and lies still');
+    for (let t = 0; t < 900_000; t += 500) {
+      advance(500, look);
+      assert.ok(!romping(kit));
+    }
+    heard.calm({ payload: false });
+
+    // One that is asked what to do has its menu over it and lies there until that is away.
+    kit = first('rest');
+    for (let t = 0; t < 60_000 && !(kit.step?.to == null && part(kit) === 'loaf'); t += 500) advance(500, look);
+    vm.runInContext("menu = { cat: cats.get('r') }", context);
+    assert.equal(vm.runInContext("rompable(cats.get('r')).length", context), 0, 'under its menu it does nothing of the kind');
+    vm.runInContext('menu = null', context);
+    assert.equal(vm.runInContext("rompable(cats.get('r')).length", context), 1);
+    // Its session ends at the very moment less movement is asked for: it goes like any other.
+    starts(kit);
+    advance(3_000, look);
+    heard.calm({ payload: true });
+    come();
+    advance(5_000, look);
+    assert.ok(!cats.has('r'), 'and is not kept');
+    heard.calm({ payload: false });
+    // The parent has only just come and has no picture yet.
+    clear();
+    vm.runInContext("ages.a = false; coats.a = 'tabby'", context);
+    come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
+    advance(12_000, look);
+    const was_ = cats.get('a').move;
+    cats.get('a').move = undefined;
+    assert.equal(vm.runInContext("groomed(cats.get('r'))", context) || false, false);
+    cats.get('a').move = was_;
+    // Nor does a parent that washes itself bring one on in the first seconds.
+    vm.runInContext('[lull, began, romped] = [true, -Infinity, 0]; gambol(performance.now())', context);
+    assert.ok(vm.runInContext("began + ROMPING.whiles[0] * 1000 - performance.now()", context) >= 44_000);
+    vm.runInContext('delete ages.a; delete coats.a', context);
+    only();
+    vm.runInContext('ROMPING.taste = () => 1', context);
+    vm.runInContext("for (const id of ['r', 'nod-1', 'nod-2', 'nod-3']) { delete ages[id]; delete coats[id]; }", context);
     clear();
     come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
     advance(20_000, look);
@@ -7218,7 +7441,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const [all, TAKES_, things] = ['cats', 'TAKES', 'things'].map((name) => vm.runInContext(name, world));
   assert.ok(!vm.runInContext('calm', world) && things.has('tower') && things.has('wheel') && Object.keys(TAKES_).length > 60, 'it is all there');
@@ -7351,7 +7574,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const run = (code, more = {}) => vm.runInContext(code, Object.assign(world, { now_: now }, more));
   const all = run('cats');
@@ -7536,7 +7759,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const all = vm.runInContext('cats', world);
   const tell = (state) => heard.cats({ payload: [{ ...session(state, 0), id: 'g0' }] });
@@ -7574,7 +7797,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const { MOVES, PROPS } = real;
   const [all, things, clawing, scratchAt] = ['cats', 'things', 'clawing', 'scratchAt'].map((name) => vm.runInContext(name, world));
@@ -7736,7 +7959,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page({ ...window, innerWidth: 3008 }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     const [all, mugs, things] = ['cats', 'mugs', 'things'].map((name) => vm.runInContext(name, world));
     let list = [];
@@ -7936,7 +8159,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -7964,7 +8187,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const steady = () => look();
   // The menu of a cat, wherever something of it can be seen, and a press on one of the choices.
   const asks = (cat, kind) => {
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < 120; tries++) { // two kittens may toddle home side by side, the whole width of the strip
       const spots = [24, 40, 12, 60].flatMap((up) => [0, 14, -14, 30, -30].map((dx) => [cat.where(now) + dx, floor - 8 - cat.up - up]));
       const at = spots.find(([x, y]) => run('under')(x, y, now) === cat);
       if (at ? run("rod && rod.kind !== 'ball'") : tries === 20 && run('rod')) run("quit('escape', now_)", { now_: now }); // the press would only put the toy away
@@ -8156,7 +8379,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     let points = 0; // how much is drawn: the size of every frame that comes up
     world.drew = (move) => { const { w, h } = own.MOVES[move]; points += w * h; };
@@ -8434,7 +8657,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
       vm.runInContext(read(name), world);
       if (name !== 'sprites/moves.js') continue;
       if (films === 'real') continue;
@@ -8494,7 +8717,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
   assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
   // What is written about each is all there, and of things that exist.
-  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'belly', 'scratch', 'pompom', ...run('ALIKE'), ...run('SMALL')]);
+  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'belly', 'scratch', 'pompom', ...run('ALIKE'), ...run('Object.keys(ROMPS)')]);
   for (const kind of KINDS) {
     const { plays, highs, claws, wheel, wet, shy, likes, minds, airs, kit } = run('NATURES')[kind];
     for (const each of [...likes, ...minds]) assert.ok(known.has(each), `${kind}: ${each}`);
@@ -8603,12 +8826,26 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   });
   assert.ok(done.length > 10 && done.every((at, i) => !i || at - done[i - 1] >= 90_000), `ninety seconds between them: ${done.map((at, i) => at - (done[i - 1] ?? 0))}`);
 
-  // Kittens have theirs, and without pictures nobody does anything.
+  // Kittens have theirs, which they do most. What is for all of them they do too, and now and then what others like, but
+  // some things only one kind does. Without pictures nobody does anything.
+  const romps = Object.keys(run('ROMPS'));
   for (const kind of KINDS) {
-    const kit = await alone(kind, { baby: true, coat: 'tabby' });
-    const seen = new Set();
-    advance(HOUR, () => air(kit) && seen.add(air(kit)));
-    assert.deepEqual([...seen], [smalls[kind]], kind);
+    forgets();
+    settles({ p: { coat: 'tabby', nature: 'lounger' }, k: { coat: 'tabby', nature: kind, kit: true } });
+    ({ run, all } = await opened({ films: 'real' }));
+    send(['p', 'work', { kin: 'p' }], ['k', 'rest', { kin: 'p', child: true }]);
+    const kit = all.get('k');
+    assert.deepEqual([kit.nature, kit.coat], [kind, 'tabbykit']);
+    const did = Object.fromEntries(romps.map((each) => [each, 0]));
+    let was = '';
+    advance(12 * HOUR, () => {
+      if (kit.move !== was) for (const each of romps) if (kit.move === `tabbykit-${each}-flow`) did[each]++;
+      was = kit.move;
+    });
+    if (process.env.NATURES) console.log(kind, JSON.stringify(did));
+    const own = smalls[kind];
+    for (const each of Object.values(smalls)) if (each !== own) assert.ok(did[own] > did[each], `${kind}: ${JSON.stringify(did)}`);
+    for (const each of romps) assert.ok(['meer', 'rump'].includes(each) && each !== own ? did[each] === 0 : did[each] > 0, `${kind}: ${each} ${did[each]}`);
   }
   const plain = await alone('tease', { films: false });
   for (let i = 0; i < 30; i++) {
@@ -8850,7 +9087,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     run = (code, more_) => vm.runInContext(code, Object.assign(world, more_));
     all = vm.runInContext('cats', world);
@@ -9144,7 +9381,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
 }
 
 { // The dyed coats: cats like the others, in pictures that are made here and let go of again. Where nothing can be dyed there are none.
-  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
+  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
   const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
   const FURNISHED = { wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } };
   const live = new Set(); // the pictures that were made and are still held
@@ -9505,7 +9742,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const world = vm.createContext(page(own));
   world.document.createElement = (tag) => (tag === 'canvas' ? canvas() : element(tag));
   world.getComputedStyle = (el) => ({ display: 'block', visibility: 'visible', opacity: '1', left: '0px', top: '0px', width: '96px', height: '96px', transform: 'none', transformOrigin: '48px 96px', translate: 'none', scale: 'none', clipPath: 'none', overflow: 'visible', backgroundSize: '96px 96px', backgroundPositionX: '0px', backgroundPositionY: '0px', zIndex: 'auto', backgroundImage: el.style?.backgroundImage || 'none', getPropertyValue: () => 'sans-serif' });
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   const soon = async () => { for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done)); };
   await soon();
   const run = (code, more) => vm.runInContext(code, Object.assign(world, more));
@@ -9597,7 +9834,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -9743,7 +9980,7 @@ for (const early of [false, true]) {
   stage.children = [];
   const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? (early && heard.curtain({ payload: true }), { log: false, away: true, tags: 'full', ...said('en') }) : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
   const world = vm.createContext(page(own));
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
   assert.equal(vm.runInContext('cats.size', world), 1);
   let fires = 0;
