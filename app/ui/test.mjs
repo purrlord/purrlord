@@ -4957,7 +4957,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const DOES = {
     work: { tabbykit: /^(code|knead)$/, tuxedokit: /^(watch-2|plan)$/, cheesekit: /^(type|carry)$/, calicokit: /^(file|report)$/ },
     wait: /^(call|bell)$/,
-    rest: /^(loaf|sleep|groom|walk|tilt|teddy|rump|meer)$/, // the last four of these are what it does now and then, see natures.js
+    rest: /^(loaf|sleep|groom|walk|tilt|teddy|box|rump|meer)$/, // the last of these are what it does now and then, see natures.js
   };
   const coats = new Set();
   come(of('a', 'a', 'work'), of('b', 'b', 'work'), of('c', 'c', 'work'), of('d', 'd', 'work'));
@@ -5553,7 +5553,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     for (let t = 0; t < 200_000; t += 500) {
       advance(500, look);
       if (kit.on) assert.ok(kit.step?.to == null && !antic(kit), 'it goes nowhere up there, and keeps out of mischief');
-      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap|tilt|teddy|rump|meer)$/ }[state]);
+      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap|tilt|teddy|box|rump|meer)$/ }[state]);
     }
   }
   for (let t = 0; t < 30_000 && cats.has('o'); t += 100) advance(100, look);
@@ -8841,6 +8841,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     advance(12 * HOUR, () => {
       if (kit.move !== was) for (const each of romps) if (kit.move === `tabbykit-${each}-flow`) did[each]++;
       was = kit.move;
+      if (!was.startsWith('tabbykit-box')) return;
+      const off = (all.get('p').where(now) - kit.x) * (kit.flip ? -1 : 1);
+      assert.ok(off < 0 || off >= MOVES['tabbykit-box-flow'].w / 2, `the box is not where its parent is: ${off}`);
     });
     if (process.env.NATURES) console.log(kind, JSON.stringify(did));
     const own = smalls[kind];

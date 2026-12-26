@@ -50,7 +50,7 @@ const NATURES = {
     claws: { leans: 0.6, bouts: [4, 4, 4], calm: 0.8 }, // like clockwork
     wheel: { walk: [4, 8], trot: [7, 14], dash: [3, 6], wild: 0.5, halts: 0.35 },
     wet: 0.3, shy: 0,
-    likes: ['walk', 'tower', 'bowl', 'peek', 'poke', 'tilt'], minds: ['sleep', 'wheel', 'flub'],
+    likes: ['walk', 'tower', 'bowl', 'peek', 'poke', 'tilt', 'box'], minds: ['sleep', 'wheel', 'flub'],
     airs: ['meer', 'hide'], kit: ['meer'],
   },
   rascal: { // anything that moves is a game, and so is what does not
@@ -60,7 +60,7 @@ const NATURES = {
     claws: { leans: 0.2, bouts: [2, 2, 3], calm: 0.3, quick: 1.3 }, // can't get enough of it
     wheel: { walk: [2, 4], trot: [4, 8], dash: [6, 12], wild: 0.85, halts: 0.25 },
     wet: 1, shy: 0,
-    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke', 'phone', 'teddy'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
+    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke', 'phone', 'teddy', 'box'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
     airs: ['crab'], kit: ['crab'],
   },
   lounger: { // it is too far from here
@@ -70,7 +70,7 @@ const NATURES = {
     claws: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
     wheel: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
     wet: 0.1, shy: 0,
-    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink', 'teddy', 'belly'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
+    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink', 'teddy', 'belly', 'box'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
     airs: ['splat'], kit: ['nod'],
   },
   neatnik: { // has just washed

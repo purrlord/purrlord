@@ -17,6 +17,7 @@ const ROMPS = {
   snug: { in: ['rest'], stays: [12, 30], often: (cat) => (nestled(cat) ? 1 : 0), faces: (cat) => parent(cat)?.home < cat.home }, // kneads towards its parent until it falls asleep
   tilt: { in: ['rest'] }, // looks at you, its head on one side and then on the other
   teddy: { in: ['rest'], stays: [1.5, 4] }, // falls on its bottom, sits there like a teddy bear and has a look at its toes
+  box: { in: ['rest'], stays: [12, 35], often: (cat) => (boxed(cat, 1) || boxed(cat, -1) ? 1 : 0), faces: (cat) => !boxed(cat, 1) }, // a box comes up out of the ground: it climbs in head first and dozes with its chin on the edge
   meer: { in: ['rest'], stays: [1, 2.5] }, // stands up to see farther
   rump: { in: ['rest'], stays: [2, 4] }, // turns its back on you, and looks round for you
 };
@@ -40,6 +41,12 @@ function nestled(cat) {
 }
 /* How far it can go to one side: at the edge of the screen it would walk on the spot. */
 const headway = (cat, side) => (Math.abs(within(cat.x + side * STRIDES) - cat.x) < STRIDES ? 0 : leeway(cat, side));
+/* Whether there is room on that side for the box, which stands before it: up to the next one, and to the edge of the screen. */
+function boxed(cat, side) {
+  const { w } = MOVES[TAKES[`${cat.coat}-box`][0]];
+  const edge = side > 0 ? width() - cat.x : cat.x;
+  return Math.min(edge, leeway(cat, side) - BODY / 2) >= w / 2;
+}
 const groomed = (cat) => nestled(cat) && parent(cat).move?.includes('-groom');
 
 for (const [romp, how] of Object.entries(ROMPS)) {
