@@ -202,14 +202,20 @@ function inherits() {
 
 /* A strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
    done beside the page, by a worker that runs this same file, so that no cat stops for it, and the worker is let go of when
-   it has had nothing to do for a while. Whoever asked for a strip lets go of its address with URL.revokeObjectURL. */
-const dyeing = new Map(); // the number of what was asked for -> what to do when it is here; null until the worker has it
-const DYER_REST = 3000; // ms
+   it has had nothing to do for a while. A strip is large while it is dyed: so they are dyed one after the other. Whoever
+   asked for one lets go of its address with URL.revokeObjectURL. */
+const DYER_REST = 1000; // ms
 let dyer = null;
-let dyeings = 0;
 let dyerRests = 0;
+let dyeing = null; // what to do when the strip the worker has is done, and when it cannot be
+let dyeings = Promise.resolve(); // the last one that was asked for
 
-async function dyed(coat, name) {
+function dyed(coat, name) {
+  const next = () => tints(coat, name);
+  return (dyeings = dyeings.then(next, next));
+}
+
+async function tints(coat, name) {
   const read = async (src) => {
     const img = new Image();
     img.src = src;
@@ -218,37 +224,35 @@ async function dyed(coat, name) {
     img.src = ''; // or the web view would keep it
     return picture;
   };
-  const id = ++dyeings;
-  dyeing.set(id, null);
   clearTimeout(dyerRests);
   try {
     const both = await Promise.all([read(`sprites/${name}.webp`), read(`keeps/${name}.webp`)]);
     if (!dyer) {
       dyer = new Worker('dye.js');
-      dyer.onmessage = ({ data }) => dyeing.get(data.id)?.[data.blob ? 0 : 1](data);
-      dyer.onerror = () => { // it could not even be read: nobody waits for it any longer, and the next one who asks gets a new one
+      dyer.onmessage = ({ data }) => dyeing?.[data.blob ? 0 : 1](data);
+      dyer.onerror = () => { // it could not even be read: the next one who asks gets a new one
         dyer = null;
-        for (const ways of dyeing.values()) ways?.[1](new Error('nothing can be dyed'));
+        dyeing?.[1](new Error('nothing can be dyed'));
       };
     }
     const { from, ...scales } = DYES[coat];
-    const here = new Promise((...ways) => dyeing.set(id, ways));
-    dyer.postMessage({ id, scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
+    const here = new Promise((...ways) => (dyeing = ways));
+    dyer.postMessage({ scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
     return URL.createObjectURL((await here).blob);
   } finally {
-    dyeing.delete(id);
-    if (!dyeing.size) {
-      clearTimeout(dyerRests);
-      dyerRests = setTimeout(() => {
-        dyer?.terminate();
-        dyer = null;
-      }, DYER_REST);
-    }
+    dyeing = null;
+    clearTimeout(dyerRests);
+    dyerRests = setTimeout(() => {
+      dyer?.terminate();
+      dyer = null;
+    }, DYER_REST);
   }
 }
 
-/* In the worker. */
-async function soaked({ data: { id, scales, both } }) {
+/* In the worker. The pixels of a strip are some megabytes, and nobody comes for them for a long while: so they are given back
+   at once, where that can be done. */
+const wrung = (pixels) => void pixels.data.buffer.transfer?.(0);
+async function soaked({ data: { scales, both } }) {
   try {
     const { width, height } = both[0];
     const canvas = new OffscreenCanvas(width, height);
@@ -261,13 +265,15 @@ async function soaked({ data: { id, scales, both } }) {
     });
     const first = new Uint8Array(width * height); // a keep is gray: one of its three colours is enough
     for (let n = 0; n < first.length; n++) first[n] = keep.data[4 * n];
+    wrung(keep);
     dyes(strip.data, width, height, scales, first);
     pen.putImageData(strip, 0, 0);
+    wrung(strip);
     const blob = await canvas.convertToBlob();
     canvas.width = canvas.height = 0; // or the web view would keep it for a while
-    postMessage({ id, blob });
+    postMessage({ blob });
   } catch (error) {
-    postMessage({ id, error: String(error) });
+    postMessage({ error: String(error) });
   }
 }
 if (typeof WorkerGlobalScope !== 'undefined') onmessage = soaked;
