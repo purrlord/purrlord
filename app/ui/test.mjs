@@ -8128,7 +8128,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
   assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
   // What is written about each is all there, and of things that exist.
-  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom']);
+  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom', ...run('ALIKE')]);
   for (const kind of KINDS) {
     const { plays, highs, claws, wheel, wet, shy, likes, minds, airs, kit } = run('NATURES')[kind];
     for (const each of [...likes, ...minds]) assert.ok(known.has(each), `${kind}: ${each}`);
@@ -8183,8 +8183,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const when = Object.fromEntries(KINDS.map((kind) => [kind, []]));
   let awake = 0;
   let shows = new Map();
+  const blinks = { last: null, n: 0 }; // what every cat does, and that is one of the things of which there is one at a time
   advance(6 * HOUR, () => {
-    const at = [...all.values()].filter(air);
+    const at = [...all.values()].filter((cat) => air(cat) || cat.move.endsWith('-blink-flow'));
+    const { blink } = run('aired');
+    if (blink !== undefined && blink !== blinks.last) {
+      assert.ok(blinks.last === null || blink - blinks.last >= 90_000);
+      [blinks.last, blinks.n] = [blink, blinks.n + 1];
+    }
     assert.ok(at.length < 2, `one at a time: ${at.map((cat) => cat.move)}`);
     for (const cat of all.values()) {
       const move = air(cat);
@@ -8203,11 +8209,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(awake.every((each) => each >= 5 && each <= 31), `now and then: ${awake.map((each) => each.toFixed(1))} an hour`);
   for (const kind of KINDS) assert.deepEqual([...new Set(when[kind].map(([move]) => move))].sort(), own_[kind].filter((move) => !run('AIRS')[move].only).sort());
 
+  assert.ok(blinks.n >= 30 && blinks.n <= 240, `a slow blink now and then: ${blinks.n / 6} an hour`);
+
   // Never at work and never while it waits for you, and there everybody is alike: nobody asks what it would like.
   run('asked_ = 0; inclined_ = inclined; inclined = (...all) => (asked_++, inclined_(...all))');
   send(...KINDS.map((kind, i) => [kind, i % 2 ? 'work' : 'wait']));
   advance(30_000);
-  const airs_ = () => [...all.values()].some(air);
+  const airs_ = () => [...all.values()].some((cat) => air(cat) || cat.move.endsWith('-blink-flow'));
   advance(HOUR, () => assert.ok(!airs_()));
   send(...KINDS.map((kind, i) => [kind, i % 2 ? 'wait' : 'work']));
   advance(HOUR, () => assert.ok(!airs_()));

@@ -12,6 +12,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - While a session of Claude Code or OpenCode cannot reach its model, the bubble says that it reconnects
 - Three more coats, grown up and as kittens: black, gray and white. Your cats keep the coats they have. On a Mac they need Safari 16.4 or later
 - Every cat has a personality: aloof, clingy, curious, cheeky, lazy or tidy. It decides how the cat plays, what it makes of catnip and water and what it likes to do when it rests, whatever its coat. Your cats begin with the one that is most like them, and a right-click changes it. Cats at work and cats that wait for you all behave alike
+- A cat that rests now and then looks at you and slowly blinks, most of all when you have petted it
 - Your cats stay. Each has a name, a coat, a personality, its hearts and the day it came, and takes on the next session when one is over. The settings have a window for them, and a right-click leads there. The hearts a coat had belong to the first cat of that coat now
 - The bubble of a kitten says all of what it needs from you, in two lines where one is too short. It used to be cut off. The faces of the kittens in the menu are sharper
 - On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again

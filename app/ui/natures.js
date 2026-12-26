@@ -37,7 +37,7 @@ const NATURES = {
     claws: { leans: 0.5, bouts: [3, 3], calm: 1.2 },
     wheel: { walk: [6, 12], trot: [5, 10], dash: [2, 4], wild: 0.3, halts: 0.45 },
     wet: 0.5, shy: -400,
-    likes: ['flop', 'loaf', 'floor', 'topple'], minds: ['tower', 'wheel', 'walk', 'poke'],
+    likes: ['flop', 'loaf', 'floor', 'topple', 'blink'], minds: ['tower', 'wheel', 'walk', 'poke'],
     airs: ['greet', 'beg'], kit: ['snug'],
   },
   lookout: { // has to see what that is, from here
@@ -64,7 +64,7 @@ const NATURES = {
     claws: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
     wheel: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
     wet: 0.1, shy: 0,
-    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
+    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
     airs: ['splat'], kit: ['nod'],
   },
   neatnik: { // has just washed
@@ -126,7 +126,9 @@ const AIRS = {
   snug: { after: { pet: ODDS } },
   nod: {},
   wash: { after: { pet: ODDS, play: ODDS } },
+  blink: { after: { pet: ODDS } }, // looks at you and slowly shuts its eyes
 };
+const ALIKE = ['blink']; // every grown cat does these, some more often, and rather one of its own if there is one for that moment
 const SELDOM = [90, 180]; // s from one to the next: it does the next when it is done with what it is at, which makes it two to four minutes
 const STALE = 90000; // ms: and the same one never sooner than this, whoever it is that does it
 const aired = {}; // which -> when it was last done
@@ -157,13 +159,15 @@ function airs(cat, move) {
 }
 
 /* One of the things only it does, if this is the time for that: `after` something, or by itself. For what kittens do there
-   is a file of its own, which says how. Says whether it did. */
-function* flaunts(cat, after) {
+   is a file of its own, which says how. `mine`: only what its nature has. Says whether it did. */
+function* flaunts(cat, after, mine = false) {
   const now = performance.now();
   cat.airy ??= now + rand(0, SELDOM[1]) * 1000; // not all of them at the same time
   if (calm || paused || cat.state !== 'rest' || (!after && now < cat.airy) || airing() || menu?.cat === cat) return false;
   const { airs: own, kit } = NATURES[cat.nature];
-  const could = (young(cat.coat) ? kit : own).filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move));
+  const fit = (list) => list.filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) * taste(cat, move) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move));
+  let could = fit(young(cat.coat) ? kit : own);
+  if (!mine && !young(cat.coat) && (!could.length || (!after && Math.random() < ODDS))) could = [fit(ALIKE), could].find((list) => list.length) || [];
   if (!could.length) return false;
   yield* enacts(cat, could.length > 1 ? other(could, cat.air) : could[0]);
   return true;
@@ -205,7 +209,7 @@ function tempers(cat, kind, now) {
   if (!free || !NATURES[kind][young(cat.coat) ? 'kit' : 'airs'].some((move) => !AIRS[move].only && airs(cat, move))) return;
   cat.step = null;
   cat.script = (function* () {
-    yield* flaunts(cat);
+    yield* flaunts(cat, undefined, true);
     yield* does(cat);
   })();
   cat.next(now);
