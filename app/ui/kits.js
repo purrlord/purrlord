@@ -128,14 +128,14 @@ function nestles(cat) {
     for (cat.slot = NURSERY; seats.has(cat.slot); cat.slot++);
     delete moved[cat.slot]; // that was somebody else
   }
-  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = seatX(cat.slot));
   const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
   const mates = new Set(kin(cat));
   const out = taken();
   const [low, high] = [NEAR, width() - FIRST];
   const spots = [];
   for (let x = high; x >= low; x -= 3) if (!blocks(out, x)) spots.push(x);
-  const off = (x) => Math.min(Infinity, ...there.map((each) => Math.abs(each.home - x) * small(cat, each)));
+  const off = (x) => clearance(cat, x, there);
   const roomy = () => spots.reduce((a, b) => (off(b) > off(a) ? b : a), high);
   const to = anchor(cat);
   if (to == null) return void (cat.home = planned().at.find((x) => off(x) >= gap() - 1) ?? roomy()); // it is alone

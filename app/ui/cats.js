@@ -301,21 +301,24 @@ function planned() {
   return plan;
 }
 const gap = () => planned().gap;
-const seatX = (n) => (moved[n] == null ? seatX.first(n) : aside(within(width() - moved[n])));
+const placedAt = (by) => aside(within(width() - by)); // where on this screen a spot is that was so far from the right edge
+const asPlaced = (by) => Math.abs(placedAt(by) - (width() - by)) <= 1; // there as ever, and not beyond the edge or behind furniture
+const seatX = (n) => (moved[n] == null ? seatX.first(n) : placedAt(moved[n]));
 seatX.first = (n) => within(planned().at[n] ?? planned().at.at(-1) - (n - SEATS + 1) * gap()); // before it was moved
 /* Cats are kin when one session started the others, or the same one started them all. */
 const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat && each.kin === cat.kin && each.state !== 'gone') : []);
 
 /* Gives a cat that comes a seat: the first free one, or, if there is kin of it, one close beside them, as near as can
    be to the cat of the session that started them. Nobody who sits already moves for it. A seat that was moved by hand
-   is where it was put, unless somebody sits there: only a cat that was put down so near to another by hand stays. Where
-   there is no such place, it is the nearest to its kin, or else wherever there is most room. */
+   is where it was put, unless somebody sits there: only a cat that was put down so near to another by hand stays, see
+   lodged(). Where there is no such place, it is the nearest to its kin, or else wherever there is most room. */
 function seat(cat) {
   if (little(cat)) return nestles(cat);
   const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
   const mates = kin(cat).filter((each) => each.home != null);
   const others = there.filter((each) => !mates.includes(each));
-  const clear = (x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
+  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
+  const clear = (x, list) => clearance(cat, x, list);
   const free = [];
   for (let n = 0; free.length < SEATS; n++) if (!seats.has(n)) free.push(n);
   const turn = (n) => (n < SEATS ? SPREADS[flank].indexOf(n) : n);
@@ -324,7 +327,7 @@ function seat(cat) {
   const sits = (n, x) => ([cat.slot, cat.home] = [n, x]);
   const close = Math.min(NESTLE, 0.8 * gap());
   const apart = Math.min(ELBOW, 0.9 * gap());
-  const apt = (n) => (moved[n] == null ? clear(seatX(n), there) >= gap() - 1 : (n === cat.slot && cat.byHand) || clear(seatX(n), there) >= BODY);
+  const apt = (n) => clear(seatX(n), there) >= (moved[n] == null ? gap() - 1 : BODY);
   const plain = free.find((n) => moved[n] == null) ?? free[0];
   const own = free[0] === cat.slot && moved[cat.slot] != null && apt(cat.slot);
   if (!mates.length || own || moved[plain] != null) {
@@ -345,6 +348,27 @@ function seat(cat) {
   sits(plain, spots.reduce((a, b) => (clear(b, there) > clear(a, there) ? b : a)));
 }
 
+/* How far off the nearest of these has its seat from there. One that takes up less room counts as farther off. */
+const clearance = (cat, x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
+
+/* The seat of a cat that was put down by hand: where it was put, however near to somebody that is. On a narrower screen
+   that spot may be beyond the edge, or behind furniture that had to move, and so may be those of others: then it sits as
+   near to it as it can and clear of `there`, and in front of furniture only if there is no room beside it. Where it was
+   put is not forgotten, and on the wider screen it is there again. */
+function lodged(cat, there) {
+  const x = placedAt(moved[cat.slot]);
+  if (asPlaced(moved[cat.slot]) || clearance(cat, x, there) >= BODY) return x;
+  const [out, spots] = [taken(), []];
+  for (let each = NEAR; each <= width() - NEAR; each += 4) spots.push(each);
+  spots.sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  const beside = spots.filter((each) => !blocks(out, each));
+  for (const [list, least] of [[beside, Math.max(gap() - 1, BODY)], [beside, BODY], [spots, BODY]]) {
+    const found = list.find((each) => clearance(cat, each, there) >= least);
+    if (found != null) return found;
+  }
+  return spots.reduce((a, b) => (clearance(cat, b, there) > clearance(cat, a, there) ? b : a), x);
+}
+
 let coming = []; // the seats of those that come in the same moment: nobody else is to sit down there first
 /* A cat that was put somewhere the last time it was here goes there again, unless somebody sits there now. */
 function recalls(cat) {
@@ -352,9 +376,10 @@ function recalls(cat) {
   if (!lair) return;
   lair[1] = Date.now();
   keep();
-  const x = aside(within(width() - lair[0]));
-  if ([...cats.values()].some((each) => each.home != null && each.state !== 'gone' && Math.abs(each.home - x) * small(cat, each) < BODY)) return;
-  [moved[cat.slot], cat.home, cat.byHand, cat.ashore] = [lair[0], x, true, true];
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  if (asPlaced(lair[0]) && clearance(cat, placedAt(lair[0]), there) < BODY) return;
+  [moved[cat.slot], cat.byHand, cat.ashore] = [lair[0], true, true];
+  cat.home = lodged(cat, [...there, ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))]);
 }
 /* All of them are at their first seats again, and nothing is known of where they were put. */
 function forgets() {
@@ -364,12 +389,14 @@ function forgets() {
   keep();
 }
 
-/* Everybody is seated anew, kin beside kin: the screen changed size, or the seats were put back. */
+/* Everybody is seated anew, kin beside kin: the screen changed size, or the seats were put back. First come those that
+   were put somewhere by hand and can sit there, then those that no longer can, from the left, and then all the others. */
 function seatAll() {
   const list = together([...cats.values()].filter((cat) => cat.state !== 'gone'));
   for (const cat of list) cat.home = null;
-  const byHand = (cat) => moved[cat.slot] != null;
-  for (const cat of [...list.filter(byHand), ...list.filter((cat) => !byHand(cat))]) {
+  const by = (cat) => moved[cat.slot];
+  const turn = (cat) => (by(cat) == null ? 2 : asPlaced(by(cat)) ? 0 : 1);
+  for (const cat of list.sort((a, b) => turn(a) - turn(b) || (turn(a) === 1 && by(b) - by(a)))) {
     seats.delete(cat.slot);
     seat(cat);
     seats.add(cat.slot);
@@ -3060,11 +3087,16 @@ function airborne() {
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
   departs(here);
-  coming = list.filter((s) => lairs[s.id] && !cats.has(s.id)).map(({ id }) => ({ id, coat: '', home: aside(within(width() - lairs[id][0])) }));
+  coming = list.filter((s) => lairs[s.id] && !cats.has(s.id) && asPlaced(lairs[s.id][0])).map(({ id }) => ({ id, coat: '', home: placedAt(lairs[id][0]) }));
   for (const s of together(list)) {
     if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
     const cat = cats.get(s.id);
     [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
+    if (cat.state === 'gone' && cat.home !== within(cat.home)) { // it was on its way out when the screen got narrower, and comes back
+      seats.delete(cat.slot);
+      seat(cat);
+      seats.add(cat.slot);
+    }
     remains(cat);
     cat.label(s);
   }

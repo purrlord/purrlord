@@ -5974,6 +5974,86 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.tags({ payload: 'full' });
   nobody();
 
+  // The screen gets narrower. Cats that were put where it no longer is do not sit in one heap at its edge, those that were
+  // put close together elsewhere stay so, and when it is wide again everybody is where it was put.
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  const five = [0, 1, 2, 3, 4].map((i) => cats.get(`s${i}`));
+  const spots = [300, 700, 1100, 1900, 1960];
+  five.forEach((cat, i) => put(cat, spots[i]));
+  const homes = () => five.map((cat) => Math.round(cat.home));
+  const were = homes();
+  were.forEach((x, i) => assert.ok(Math.abs(x - spots[i]) < 30, `put at ${spots[i]}: ${x}`));
+  const known = kept.seats;
+  const apart = (list) => {
+    for (const a of list) for (const b of list) if (a !== b && ![a, b].every((cat) => cat === five[3] || cat === five[4])) assert.ok(Math.abs(a.home - b.home) >= BODY, `${a.home} and ${b.home}`);
+    for (const { home } of list) assert.ok(home >= 116 && home <= window.innerWidth - 116, `${home} is on the screen`);
+  };
+  wide(1440);
+  advance(30_000, check);
+  apart(five);
+  assert.deepEqual(homes().slice(3), were.slice(3).map((x) => x - 1120), 'these two fit there, and are as close as they were put');
+  for (const cat of five) assert.ok(Math.abs(cat.where(now) - cat.home) < 1);
+  assert.equal(kept.seats, known, 'where they were put is not forgotten');
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual(homes(), were);
+  heard.cats({ payload: [1, 2, 3, 4].map((i) => session('wait', i)) }); // and one that comes back meanwhile knows its place too
+  advance(30_000, check);
+  wide(1440);
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  five[0] = cats.get('s0');
+  apart(five);
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual(homes(), were);
+
+  // All of them come back at once, and one that has to sit elsewhere leaves the others theirs.
+  put(five[2], 1468);
+  const three = homes().slice(0, 3);
+  nobody();
+  wide(1440);
+  send('wait', 'wait', 'wait');
+  advance(30_000, check);
+  assert.equal(Math.round(cats.get('s2').home), three[2] - 1120);
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual([0, 1, 2].map((i) => Math.round(cats.get(`s${i}`).home)), three);
+  // One that was on its way out meanwhile and comes back has its seat on the screen.
+  nobody();
+  heard.seats();
+  send('wait');
+  advance(20_000, check);
+  put(cats.get('s0'), 2050);
+  send();
+  advance(300);
+  wide(1440);
+  send('wait');
+  assert.equal(cats.size, 1);
+  advance(20_000); // it walks in from beyond the edge
+  assert.ok(Math.abs(cats.get('s0').home - 930) < 30 && Math.abs(cats.get('s0').where(now) - cats.get('s0').home) < 1, `${cats.get('s0').where(now)}, ${cats.get('s0').home}`);
+  // With furniture nearly from edge to edge they sit in front of it, and not on each other.
+  wide(2560);
+  const had = [...run('things').keys()];
+  for (const kind of ['tower', 'wheel', 'bowl']) if (!had.includes(kind)) heard.thing({ payload: kind });
+  send('wait', 'wait', 'wait');
+  advance(30_000, check);
+  [1700, 1850, 2000].forEach((x, i) => put(cats.get(`s${i}`), x));
+  for (const width of [1440, 1280, 1024]) {
+    wide(width);
+    advance(10_000, check);
+    const [a, b, c] = [...cats.values()].map((cat) => cat.home).sort((a, b) => a - b);
+    assert.ok(b - a >= BODY && c - b >= BODY, `${width}: ${a}, ${b}, ${c}`);
+  }
+  wide(2560);
+  for (const kind of ['tower', 'wheel', 'bowl']) if (!had.includes(kind)) heard.thing({ payload: kind });
+  nobody();
+  heard.seats();
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  [0, 1, 2, 3, 4].forEach((i) => (five[i] = cats.get(`s${i}`)));
+
   nobody();
   heard.seats();
   run(`seed = ${luck}`);
