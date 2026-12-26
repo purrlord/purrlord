@@ -12,7 +12,8 @@
    It is done once for a strip, and nothing of it runs while a cat moves. */
 
 /* For each coat: the one it is dyed from, and its scales. A scale is a list of [how light it was, the colour it gets], in
-   between which the colour goes over from the one into the next; how light goes from 0 to 255. */
+   between which the colour goes over from the one into the next; how light goes from 0 to 255. `line`: a white cat is drawn
+   with a line round it, or it is lost on a light window. Round black fur there is none that could be seen. */
 const DYES = {
   black: {
     from: 'tuxedo',
@@ -36,6 +37,7 @@ const DYES = {
     rim: [[0, [92, 82, 74]], [12, [134, 123, 114]], [26, [196, 188, 179]], [40, [224, 218, 210]], [60, [238, 233, 226]], [200, [241, 237, 231]], [255, [252, 250, 247]]],
     pale: [[0, [92, 82, 74]], [60, [128, 116, 106]], [130, [176, 165, 155]], [190, [217, 209, 200]], [225, [241, 237, 230]], [255, [252, 250, 247]]],
     eyes: [[0, [12, 13, 17]], [45, [30, 40, 54]], [80, [74, 110, 142]], [130, [118, 164, 198]], [190, [170, 204, 226]], [220, [216, 231, 240]], [255, [255, 255, 255]]],
+    line: [138, 124, 113],
     pink: [[0, [70, 54, 52]], [70, [168, 122, 118]], [120, [222, 176, 170]], [150, [226, 172, 166]], [200, [240, 204, 198]], [255, [250, 232, 228]]],
   },
 };
@@ -59,6 +61,7 @@ const DEEP = [0.6, 0.9]; // so much of the fur round about is pale, and it is th
 const PINK = [14, 30]; // more red than green by so much is the beginning of pink
 const ROSE = [48, 88]; // and so light it is for that: what is darker is brown fur
 const [EYE, THING] = [40, 128]; // what the numbers of a keep mean: from the first on it is an eye, from the second on a thing, or glass
+const LINED = [0.8, 0.3]; // so much of its colour the line has in the outermost pixel, and in the one beside it
 const BLOCK = 4; // what is round about is counted in blocks of so many pixels each way
 
 const ramp = (v, [none, full]) => Math.min(1, Math.max(0, (v - none) / (full - none)));
@@ -102,6 +105,8 @@ function dyes(data, w, h, scales, keep) {
   const [dark, rim, pale, pink, eyes] = [scales.dark, scales.rim, scales.pale, scales.pink, scales.eyes].map(scale);
   const round = patches(data, w, h);
   const { across } = round;
+  const { line } = scales;
+  const bare = (i, step) => 255 - Math.min(data[i - step + 3] ?? 255, data[i + step + 3] ?? 255, data[i - step * w + 3] ?? 255, data[i + step * w + 3] ?? 255); // how much nothing there is beside a pixel
   const eye = new Uint8Array(w * h); // how many of a pixel and the eight round it are in an eye: its edge is soft
   for (let n = 0; n < keep.length; n++) {
     if (keep[n] < EYE || keep[n] >= THING) continue;
@@ -134,10 +139,12 @@ function dyes(data, w, h, scales, keep) {
       const patch = much > PATCH[0] ? Math.min(1, (much - PATCH[0]) / (PATCH[1] - PATCH[0])) : 0;
       const deep = patch ? Math.min(1, Math.max(0, (much / (anything[k] * (1 - right) + anything[k + 1] * right) - DEEP[0]) / (DEEP[1] - DEEP[0]))) : 0;
       const rosy = r - g > PINK[0] ? ramp(r - g, PINK) * ramp(light / 3, ROSE) : 0;
+      const edge = line && !left ? Math.max((LINED[0] * bare(i, 4)) / 255, (LINED[1] * bare(i, 8)) / 255) : 0;
       for (let c = 0; c < 3; c++) {
         let is = dark[light + c];
         if (patch) is = is * (1 - patch) + (rim[light + c] * (1 - deep) + pale[light + c] * deep) * patch;
         if (rosy) is = is * (1 - rosy) + pink[light + c] * rosy;
+        if (edge && is > line[c]) is += (line[c] - is) * edge;
         if (eye[n]) is += ((eyes[light + c] - is) * eye[n]) / 9;
         data[i + c] = left ? is * (1 - left) + data[i + c] * left : is;
       }
