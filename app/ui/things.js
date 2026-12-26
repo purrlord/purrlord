@@ -62,7 +62,7 @@ const SPELL = { up: [240, 480], down: [120, 300] }; // s: how long one that work
    the middle of the pictures that have it in them. `foot`: one sits this far left of the middle of the bowl before it
    pours itself in, and after it came out, and takes up `half` as much again. `plop`: one that is let go over the bowl goes
    on from this frame: all in but its hind paws. `brim`: and is shown falling until its paws are this high. */
-const GLASS = { bowl: { off: 38, foot: 96, half: 42, plop: 13, brim: 40 }, basin: { off: 23.7, foot: 53, half: 24, plop: 39, brim: 26 } };
+const GLASS = { bowl: { off: 38, foot: 96, half: 42, plop: 13, brim: 40 }, basin: { off: 23.7, foot: 53, half: 24, plop: 44, brim: 26 } };
 const glassOf = (coat) => things.get(young(coat) ? 'basin' : 'bowl');
 const SOAK = [180, 420]; // s one stays in it that went by itself
 const DRY = [600, 1500]; // and how long it does not go again
@@ -1092,8 +1092,8 @@ function* soaks(cat, place) {
   }
 }
 
-/* And out again, the same way back, a little faster. Until it is out nobody else goes in. What a kitten did headlong it
-   does backwards in no time: it pops out. */
+/* And out again, the same way back, a little faster: each picture once, however long it was up on the way in. Until it is
+   out nobody else goes in. */
 function* wells(cat) {
   const { on } = cat;
   const { off, foot, plop } = on.thing;
@@ -1116,7 +1116,8 @@ function* wells(cat) {
     }
     if (end) yield back(end, { ahead: pour, along: [pour] });
     const out = back(pour);
-    if (!end) out.seq = out.seq.filter((frame, i) => i % 2 === 0 || MOVES[pour].phases.settle.includes(frame));
+    const { sit = [], dry = [] } = MOVES[pour].phases; // a kitten came up to the bowl and sat down first: out of it, it sits, and turns its head
+    out.seq = [...out.seq.filter((frame) => !sit.includes(frame)), ...dry];
     yield { ...out, starts: () => slides(cat, 0, -foot, out.seq.length * REEL) };
   }
   const { seq: [sits], ...wash } = young(cat.coat) ? reel(TAKES[`${cat.coat}-blank`][0]) : cycle(`${cat.coat}-groom`);

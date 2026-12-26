@@ -24,6 +24,7 @@ const mugs = new Map(); // cat -> its mug
 
 const shoves = (coat) => TAKES[`${coat}-${young(coat) ? 'poke' : 'cup'}`]?.[0];
 const stares = (coat) => TAKES[`${coat}-${young(coat) ? 'poke' : 'peer'}`]?.[0];
+const GAPES = 9; // the frame in which a kitten that has crept back looks where the mug went
 const jabs = ({ poke }) => poke.slice(0, 11); // of a kitten: from where it lies to where its paw is all the way out
 const pushes = ({ phases }) => phases.push || jabs(phases).slice(-3); // the frames in which the paw takes the mug along
 
@@ -281,7 +282,8 @@ function* pokes(cat, mug) {
   const film = shoves(cat.coat);
   const { tips, phases } = MOVES[film];
   const [reach, creep] = [jabs(phases), phases.again];
-  const [out, look, up] = [reach.at(-1), creep[10], creep.at(-1)];
+  const [out, look, up] = [reach.at(-1), GAPES, creep.at(-1)];
+  const there = creep.indexOf(look);
   const mine = () => mugs.get(cat) === mug && mug.falls == null;
   const lurks = () => Math.round(mug.left) - LURKS;
   const held = (frame, secs, off) => poised(film, frame, secs, { flip: false, off });
@@ -315,9 +317,9 @@ function* pokes(cat, mug) {
   const far = at - STARTLE[cat.on ? 0 : 1];
   yield moved(phases.fright, at, far);
   yield held(creep[0], 0.6, far);
-  yield moved(creep.slice(1, 11), far, (at += 6));
+  yield moved(creep.slice(1, there + 1), far, (at += 6));
   yield held(look, 1.6, at);
-  yield moved(creep.slice(11), at, at);
+  yield moved(creep.slice(there + 1), at, at);
   yield held(up, rand(3, 5), at);
-  yield moved(creep.slice(10).reverse(), at, 0);
+  yield moved(creep.slice(there).reverse(), at, 0);
 }
