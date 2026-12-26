@@ -17,15 +17,16 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - While a session thinks, its cat often sits at its laptop and thinks too, with a paw at its chin
 - When its session is done and reports, a cat shuts its laptop, stretches and yawns before it waits for you
 - A cat that has rested for a while may roll onto its back and sleep there, its belly up and all fours in the air
-- A cat that rests now and then picks up a telephone and listens. Kittens tilt their heads at you, fall on their bottoms and look at their toes, and climb into a box to doze there
+- A cat that rests now and then picks up a telephone and listens
+- Kittens have five things of their own now: they nod off sitting up and tip over, walk a few stiff steps with their back up, yawn until they sit down, wash along with their parent, and knead beside it until they fall asleep. They also tilt their heads at you, fall on their bottoms and look at their toes, and climb into a box to doze there
 - Your cats stay. Each has a name, a coat, a personality, its hearts and the day it came, and takes on the next session when one is over. The settings have a window for them, and a right-click leads there. The hearts a coat had belong to the first cat of that coat now
 - The bubble of a kitten says all of what it needs from you, in two lines where one is too short. It used to be cut off. The faces of the kittens in the menu are sharper
-- Kittens have five things of their own now: they nod off sitting up and tip over, walk a few stiff steps with their back up, yawn until they sit down, wash along with their parent, and knead beside it until they fall asleep
 - Kittens have reactions of their own now. Hit by water, one hops back with every hair on end, shakes itself until it falls on its bottom, or splashes in the puddle if it likes water
 - Thrown, a kitten rolls up into a ball, lands on its belly, blinks and gets up
 - Catnip makes a kitten sneeze, and it pats at the powder
 - A kitten leans on your mug with all its weight until its feet slip away, and gets a fright when the mug falls
 - When cats that were just leaving are called back and another one comes with them, no two of them sit down in the same place any more
+- The app is about 75 MB now, nearly all of it pictures. It was 60 MB
 - On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again
 - The cats come back by themselves when the system ends the process that draws them. On Windows the strip stayed empty or grey until the app was started again
 - On Windows, the cats also make room for a film or a game that fills their screen while you work on another one

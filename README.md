@@ -26,11 +26,13 @@ Clicks go to the app behind, except on a cat, its bubble, a toy or the furniture
 
 ## What cats do all day
 
-They type at a small desk, carry papers in, stamp them, explain a plan at the board and get stuck. While a command runs, somebody runs in the cat wheel. When they rest they loaf, wash, dream, climb the cat tree and now and then pour themselves into the fishbowl.
+They type at a small desk, carry papers in, stamp them, explain a plan at the board, and think with a paw at the chin when they are stuck. Once the work is done they shut the laptop and stretch. While a command runs, somebody runs in the cat wheel. When they rest they loaf, wash, dream, climb the cat tree and now and then pour themselves into the fishbowl.
+
+Kittens are kittens. They yawn until they sit down, nod off sitting up and tip over, and climb into a box to doze there. Catnip makes them sneeze, and water sends them hopping back with every hair on end.
 
 Leave a question unanswered for five minutes and the cat has a mug beside it. It gives the mug a shove every minute, looking at you, and after ten minutes the mug goes over the edge. A kitten does the same and gets a fright when it falls.
 
-You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger, a tuxedo, or a black, gray or white one, grown up or a kitten. Every cat has a personality too: aloof, clingy, curious, cheeky, lazy or tidy. It shows in how the cat plays and rests, never in how it works or waits for you, and the same menu changes it. Your cats stay with you: when a session is over its cat goes home and takes on another one later. In the settings, under Cats, you give them names, change them, take one in or let one go. If all that is too much, "Reduce motion" keeps every cat in its seat.
+You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger, a tuxedo, or a black, gray or white one, grown up or a kitten. Every cat has a personality too: aloof, clingy, curious, cheeky, lazy or tidy. It shows in how the cat plays and rests, so an aloof one turns its back when you stop petting it and a cheeky one hops sideways with its back arched, but never in how it works or waits for you, and the same menu changes it. Your cats stay with you: when a session is over its cat goes home and takes on another one later. In the settings, under Cats, you give them names, change them, take one in or let one go. If all that is too much, "Reduce motion" keeps every cat in its seat.
 
 "Take a photo", in that menu and in the one under the cat in the menu bar, makes a picture of your cats to show around. The app draws it itself instead of capturing the screen, so only the cats and their furniture are on it: no speech bubbles, no session names, no other windows. It is saved in the folder `Purrlord` in your Pictures folder and is on the clipboard, ready to paste.
 
@@ -67,7 +69,7 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar. To have the cats there whenever you log in, turn on "Open at login" in the introduction or in the settings; it is off at first. To be rid of the app, turn that off again, quit it from its menu and put it into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`. The photos you took stay in your Pictures folder.
 
-To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 60 MB, most of it pictures.
+To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 75 MB, most of it pictures.
 
 ```bash
 git clone --depth 1 https://github.com/purrlord/purrlord.git
@@ -102,7 +104,7 @@ What it writes stays in its own settings: your choices, who your cats are (name,
 
 ## What it costs
 
-With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 60 MB, nearly all of it pictures.
+With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 75 MB, nearly all of it pictures.
 
 ## Not there yet
 
