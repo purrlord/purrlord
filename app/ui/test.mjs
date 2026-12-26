@@ -5915,6 +5915,276 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   reseat();
 }
 
+{ // What nobody was looking at, or what changed under the cats: each of these went wrong once.
+  const run = (code) => vm.runInContext(code, context);
+  const [luck, reseat, seatX] = ['seed', 'reseat', 'seatX'].map(run);
+  const BODY = run('BODY');
+  const wide = (width) => { window.innerWidth = width; reseat(); };
+  const nobody = () => { heard.point({ payload: null }); send(); advance(60_000, check); assert.equal(cats.size, 0); };
+  const onIt = () => Boolean(calls.grab.at(-1)?.on);
+  const put = (cat, x, wait = 5_000) => {
+    const y = 480 - 8 - cat.up - 30;
+    stage.heard.pointerdown(press(cat.where(now), y));
+    const from = cat.where(now);
+    for (let i = 1; i <= 20; i++) {
+      advance(40);
+      stage.heard.pointermove({ clientX: from + ((x - from) * i) / 20, clientY: y, buttons: 1 });
+    }
+    advance(4_000); // the hand holds still until it hangs still: nothing is thrown
+    stage.heard.pointerup({});
+    advance(wait);
+  };
+  wide(2560);
+  nobody();
+  heard.seats();
+
+  // The pointer holds still, and is not heard of again. A cat that walks past it leaves the clicks to what is behind it, and
+  // one that sits down there takes them, as if the pointer had come to it.
+  const [first, past] = [seatX(0), seatX(0) + 60];
+  for (const [x, sits] of [[first, true], [past, false]]) {
+    calls.grab.length = 0;
+    heard.point({ payload: { x, y: 480 - 8 - 25 } });
+    send('wait');
+    const cat = cats.get('s0');
+    let by = false;
+    advance(20_000, () => {
+      if (cat.step?.to == null) return;
+      run('crowded = true'); // as when somebody else sits down in that moment
+      by ||= Math.abs(cat.where(now) - x) < 10;
+      assert.ok(!onIt(), 'it only walks past');
+    });
+    assert.ok(by || sits, 'it did come past');
+    assert.ok(Math.abs(cat.where(now) - first) < 1, 'and sits at its seat');
+    assert.equal(onIt(), sits);
+    const waits = cat.queued;
+    cat.queued = { to: 0 }; // it is to go on as soon as the picture for that is there
+    assert.equal(run('under')(first, 480 - 8 - 25, now, true), null);
+    cat.queued = waits;
+    nobody();
+  }
+  // What the pointer brings up on a cat that says little comes up then too.
+  heard.tags({ payload: 'brief' });
+  heard.calm({ payload: true });
+  heard.point({ payload: { x: first, y: 480 - 8 - 25 } });
+  send('rest');
+  for (let i = 0; i < 100 && !onIt(); i++) advance(50);
+  advance(100);
+  assert.ok(onIt() && cats.get('s0').peeks);
+  heard.calm({ payload: false });
+  heard.tags({ payload: 'full' });
+  nobody();
+
+  // The screen gets narrower. Cats that were put where it no longer is do not sit in one heap at its edge, those that were
+  // put close together elsewhere stay so, and when it is wide again everybody is where it was put.
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  const five = [0, 1, 2, 3, 4].map((i) => cats.get(`s${i}`));
+  const spots = [300, 700, 1100, 1900, 1960];
+  five.forEach((cat, i) => put(cat, spots[i]));
+  const homes = () => five.map((cat) => Math.round(cat.home));
+  const were = homes();
+  were.forEach((x, i) => assert.ok(Math.abs(x - spots[i]) < 30, `put at ${spots[i]}: ${x}`));
+  const known = kept.seats;
+  const apart = (list) => {
+    for (const a of list) for (const b of list) if (a !== b && ![a, b].every((cat) => cat === five[3] || cat === five[4])) assert.ok(Math.abs(a.home - b.home) >= BODY, `${a.home} and ${b.home}`);
+    for (const { home } of list) assert.ok(home >= 116 && home <= window.innerWidth - 116, `${home} is on the screen`);
+  };
+  wide(1440);
+  advance(30_000, check);
+  apart(five);
+  assert.deepEqual(homes().slice(3), were.slice(3).map((x) => x - 1120), 'these two fit there, and are as close as they were put');
+  for (const cat of five) assert.ok(Math.abs(cat.where(now) - cat.home) < 1);
+  assert.equal(kept.seats, known, 'where they were put is not forgotten');
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual(homes(), were);
+  heard.cats({ payload: [1, 2, 3, 4].map((i) => session('wait', i)) }); // and one that comes back meanwhile knows its place too
+  advance(30_000, check);
+  wide(1440);
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  five[0] = cats.get('s0');
+  apart(five);
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual(homes(), were);
+
+  // All of them come back at once, and one that has to sit elsewhere leaves the others theirs.
+  put(five[2], 1468);
+  const three = homes().slice(0, 3);
+  nobody();
+  wide(1440);
+  send('wait', 'wait', 'wait');
+  advance(30_000, check);
+  assert.equal(Math.round(cats.get('s2').home), three[2] - 1120);
+  wide(2560);
+  advance(30_000, check);
+  assert.deepEqual([0, 1, 2].map((i) => Math.round(cats.get(`s${i}`).home)), three);
+  // One that was on its way out meanwhile and comes back has its seat on the screen.
+  nobody();
+  heard.seats();
+  send('wait');
+  advance(20_000, check);
+  put(cats.get('s0'), 2050);
+  send();
+  advance(300);
+  wide(1440);
+  send('wait');
+  assert.equal(cats.size, 1);
+  advance(20_000); // it walks in from beyond the edge
+  assert.ok(Math.abs(cats.get('s0').home - 930) < 30 && Math.abs(cats.get('s0').where(now) - cats.get('s0').home) < 1, `${cats.get('s0').where(now)}, ${cats.get('s0').home}`);
+  // With furniture nearly from edge to edge they sit in front of it, and not on each other.
+  wide(2560);
+  const had = [...run('things').keys()];
+  for (const kind of ['tower', 'wheel', 'bowl']) if (!had.includes(kind)) heard.thing({ payload: kind });
+  send('wait', 'wait', 'wait');
+  advance(30_000, check);
+  [1700, 1850, 2000].forEach((x, i) => put(cats.get(`s${i}`), x));
+  for (const width of [1440, 1280, 1024]) {
+    wide(width);
+    advance(10_000, check);
+    const [a, b, c] = [...cats.values()].map((cat) => cat.home).sort((a, b) => a - b);
+    assert.ok(b - a >= BODY && c - b >= BODY, `${width}: ${a}, ${b}, ${c}`);
+  }
+  wide(2560);
+  for (const kind of ['tower', 'wheel', 'bowl']) if (!had.includes(kind)) heard.thing({ payload: kind });
+  nobody();
+  heard.seats();
+  send('wait', 'wait', 'wait', 'wait', 'wait');
+  advance(30_000, check);
+  [0, 1, 2, 3, 4].forEach((i) => (five[i] = cats.get(`s${i}`)));
+
+  // It gets narrower while a cat falls that nobody sees fall, or while there is a menu.
+  put(five[0], 2300, 60);
+  assert.ok(five[0].hung?.air, 'it is still in the air');
+  heard.curtain({ payload: false });
+  wide(1440);
+  advance(5_000);
+  heard.curtain({ payload: true });
+  advance(10_000);
+  assert.ok(five[0].home <= 1440 - 116 && five[0].where(now) <= 1440 - 116, `${five[0].where(now)} is on the screen`);
+  wide(2560);
+  put(five[1], 2100); // and one that was only pressed is where it was put, all the same
+  const once = kept.seats;
+  stage.heard.pointerdown(press(five[1].where(now), 480 - 8 - 30));
+  advance(1_000);
+  stage.heard.pointerup({});
+  advance(50);
+  heard.curtain({ payload: false });
+  wide(1440);
+  advance(5_000);
+  heard.curtain({ payload: true });
+  advance(10_000);
+  assert.ok(five[1].where(now) <= 1440 - 116 && five[1].home <= 1440 - 116);
+  assert.equal(kept.seats, once);
+  wide(2560);
+  const asked = five[4];
+  heard.point({ payload: { x: asked.where(now), y: 480 - 8 - 25 } });
+  stage.heard.pointerdown(right(asked.where(now), 480 - 8 - 25));
+  assert.ok(run('menu'));
+  wide(1440);
+  assert.equal(run('menu'), null, 'its menu would stay beyond the edge');
+  wide(2560);
+  heard.seats();
+  nobody();
+
+  // The cats are hidden, or something covers them, for as long as it takes. No timer runs then, and still nothing is left
+  // of the sessions that ended meanwhile, or that had just ended.
+  const left = () => [cats.size, run('seats').size, stage.children.filter((el) => el.className.split(' ')[0] === 'cat').length];
+  const hides = { hidden: (on) => heard.curtain({ payload: !on }), covered: (on) => { context.document.hidden = on; heard.visibilitychange(); } };
+  for (const [how, hide] of Object.entries(hides)) {
+    send('work', 'rest');
+    advance(20_000, check);
+    send('work');
+    advance(100);
+    assert.equal(cats.size, 2, 'one is on its way out');
+    hide(true);
+    assert.deepEqual(left(), [1, 1, 1], how);
+    for (let i = 0; i < 40; i++) heard.cats({ payload: [{ ...session('work', 0), id: `t${i}` }] });
+    assert.deepEqual(left(), [1, 1, 1], how);
+    assert.equal(timers.size, 0);
+    send();
+    assert.deepEqual(left(), [0, 0, 0], how);
+    hide(false);
+    advance(1_000);
+    assert.deepEqual(left(), [0, 0, 0], how);
+  }
+  // One that sits at something was in hand when they were hidden: what it sat at goes too.
+  send('work', 'work', 'work', 'work');
+  advance(20_000, check);
+  let sat;
+  for (let i = 0; i < 2_000 && !sat; i++) {
+    advance(250, check);
+    sat = [...cats.values()].find((cat) => cat.sitsAt() && Math.abs(cat.where(now) - cat.home) < 1);
+  }
+  assert.ok(sat, 'one of them sits at something in time');
+  stage.heard.pointerdown(press(sat.where(now), 480 - 8 - 30));
+  for (let i = 1; i <= 10; i++) {
+    advance(40);
+    stage.heard.pointermove({ clientX: sat.home - 20 * i, clientY: 480 - 8 - 60, buttons: 1 });
+  }
+  assert.ok(sat.prop, 'it was taken away from it');
+  heard.curtain({ payload: false });
+  send();
+  assert.deepEqual(left(), [0, 0, 0]);
+  stage.heard.pointerup({});
+  heard.curtain({ payload: true });
+  advance(1_000);
+
+  // With less movement nobody goes anywhere, also not from one moment to the next: the ones that go about at their work
+  // sit at it, and with the tower up they work on in the place they have.
+  const stood = [...run('things').keys()];
+  for (const kind of stood) heard.thing({ payload: kind });
+  heard.calm({ payload: true });
+  send('work', 'work', 'work', 'work');
+  for (const [tower, minutes] of [[false, 2], [true, 12]]) {
+    if (tower) heard.thing({ payload: 'tower' });
+    advance(5_000);
+    const at = new Map([...cats.values()].map((cat) => [cat, [cat.where(now), cat.up]]));
+    assert.deepEqual([...at.keys()].map((cat) => cat.coat).sort(), ['calico', 'cheese', 'tabby', 'tuxedo']);
+    for (let i = 0; i < minutes * 60; i++) {
+      advance(1_000);
+      for (const [cat, was] of at) assert.deepEqual([cat.where(now), cat.up], was, `${cat.coat} is where it was`);
+    }
+  }
+  send();
+  advance(20_000);
+  send('work', 'work', 'work', 'work', 'work', 'work', 'work', 'work');
+  advance(20_000);
+  const there = [...cats.values()].find((cat) => cat.place) || null;
+  assert.ok(there, 'those that come to work now may be up there');
+  const all = [...cats.values()].map((cat) => [cat, cat.where(now), cat.up]);
+  advance(1_200_000);
+  for (const [cat, x, up] of all) assert.deepEqual([cat.where(now), cat.up], [x, up], `${cat.coat} works on where it is`);
+  const below = [...cats.values()].filter((cat) => !cat.place).map((cat) => [cat, cat.where(now)]);
+  heard.cats({ payload: [...cats.keys()].filter((id) => id !== there.id).map((id) => session('work', Number(id.slice(1)))) });
+  advance(20_000);
+  for (const [cat, x] of below) assert.deepEqual([cat.where(now), cat.up], [x, 0], `${cat.coat} does not go up because somebody left`);
+  heard.thing({ payload: 'tower' });
+  // It is turned on while they go about, and the screen gets narrower then.
+  for (let i = 0; i < 20; i++) {
+    heard.calm({ payload: false });
+    wide(2560);
+    send('work', 'work', 'work', 'work');
+    advance(10_000 + 700 * i);
+    heard.calm({ payload: true });
+    advance(100);
+    const at = new Map([...cats.values()].map((cat) => [cat, cat.where(now)]));
+    advance(5_000, () => at.forEach((x, cat) => assert.equal(cat.where(now), x, `${cat.coat} stays there`)));
+    advance(60_000);
+    wide(1440);
+    for (const cat of cats.values()) assert.ok(Math.abs(cat.where(now) - cat.home) <= 3, `${cat.coat} is at ${cat.where(now)} and its seat at ${cat.home}`);
+  }
+  wide(2560);
+  heard.calm({ payload: false });
+  heard.thing({ payload: 'tower' });
+  heard.thing({ payload: 'tower' });
+  for (const kind of stood) heard.thing({ payload: kind });
+  nobody();
+  heard.seats();
+  run(`seed = ${luck}`);
+}
+
 { // How much the tags say. Up to here all of them said everything, as the menu had it when the page came up.
   const run = (code) => vm.runInContext(code, context);
   const reseat = run('reseat');
@@ -6501,6 +6771,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(20_000, check);
   let late = 0;
   for (const [i, cat] of [...cats.values()].entries()) {
+    for (let n = 0; n < 400 && (cat.step?.to != null || run('under')(cat.where(now), floor - 8 - cat.up - 20, now) !== cat); n++) advance(250, check); // while it walks past somebody, that one is in front of it
     slow(cat);
     for (let n = 0; n < 40 && !cat.queued; n++) { // until it is to do something it was not shown in yet
       send(...['work', 'work', 'work', 'work'].map((state, nth) => (nth === i ? ['wait', 'rest'][(n >> 2) % 2] : state)));

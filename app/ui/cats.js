@@ -301,21 +301,24 @@ function planned() {
   return plan;
 }
 const gap = () => planned().gap;
-const seatX = (n) => (moved[n] == null ? seatX.first(n) : aside(within(width() - moved[n])));
+const placedAt = (by) => aside(within(width() - by)); // where on this screen a spot is that was so far from the right edge
+const asPlaced = (by) => Math.abs(placedAt(by) - (width() - by)) <= 1; // there as ever, and not beyond the edge or behind furniture
+const seatX = (n) => (moved[n] == null ? seatX.first(n) : placedAt(moved[n]));
 seatX.first = (n) => within(planned().at[n] ?? planned().at.at(-1) - (n - SEATS + 1) * gap()); // before it was moved
 /* Cats are kin when one session started the others, or the same one started them all. */
 const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat && each.kin === cat.kin && each.state !== 'gone') : []);
 
 /* Gives a cat that comes a seat: the first free one, or, if there is kin of it, one close beside them, as near as can
    be to the cat of the session that started them. Nobody who sits already moves for it. A seat that was moved by hand
-   is where it was put, unless somebody sits there: only a cat that was put down so near to another by hand stays. Where
-   there is no such place, it is the nearest to its kin, or else wherever there is most room. */
+   is where it was put, unless somebody sits there: only a cat that was put down so near to another by hand stays, see
+   lodged(). Where there is no such place, it is the nearest to its kin, or else wherever there is most room. */
 function seat(cat) {
   if (little(cat)) return nestles(cat);
   const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
   const mates = kin(cat).filter((each) => each.home != null);
   const others = there.filter((each) => !mates.includes(each));
-  const clear = (x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
+  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
+  const clear = (x, list) => clearance(cat, x, list);
   const free = [];
   for (let n = 0; free.length < SEATS; n++) if (!seats.has(n)) free.push(n);
   const turn = (n) => (n < SEATS ? SPREADS[flank].indexOf(n) : n);
@@ -324,7 +327,7 @@ function seat(cat) {
   const sits = (n, x) => ([cat.slot, cat.home] = [n, x]);
   const close = Math.min(NESTLE, 0.8 * gap());
   const apart = Math.min(ELBOW, 0.9 * gap());
-  const apt = (n) => (moved[n] == null ? clear(seatX(n), there) >= gap() - 1 : (n === cat.slot && cat.byHand) || clear(seatX(n), there) >= BODY);
+  const apt = (n) => clear(seatX(n), there) >= (moved[n] == null ? gap() - 1 : BODY);
   const plain = free.find((n) => moved[n] == null) ?? free[0];
   const own = free[0] === cat.slot && moved[cat.slot] != null && apt(cat.slot);
   if (!mates.length || own || moved[plain] != null) {
@@ -345,6 +348,27 @@ function seat(cat) {
   sits(plain, spots.reduce((a, b) => (clear(b, there) > clear(a, there) ? b : a)));
 }
 
+/* How far off the nearest of these has its seat from there. One that takes up less room counts as farther off. */
+const clearance = (cat, x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
+
+/* The seat of a cat that was put down by hand: where it was put, however near to somebody that is. On a narrower screen
+   that spot may be beyond the edge, or behind furniture that had to move, and so may be those of others: then it sits as
+   near to it as it can and clear of `there`, and in front of furniture only if there is no room beside it. Where it was
+   put is not forgotten, and on the wider screen it is there again. */
+function lodged(cat, there) {
+  const x = placedAt(moved[cat.slot]);
+  if (asPlaced(moved[cat.slot]) || clearance(cat, x, there) >= BODY) return x;
+  const [out, spots] = [taken(), []];
+  for (let each = NEAR; each <= width() - NEAR; each += 4) spots.push(each);
+  spots.sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  const beside = spots.filter((each) => !blocks(out, each));
+  for (const [list, least] of [[beside, Math.max(gap() - 1, BODY)], [beside, BODY], [spots, BODY]]) {
+    const found = list.find((each) => clearance(cat, each, there) >= least);
+    if (found != null) return found;
+  }
+  return spots.reduce((a, b) => (clearance(cat, b, there) > clearance(cat, a, there) ? b : a), x);
+}
+
 let coming = []; // the seats of those that come in the same moment: nobody else is to sit down there first
 /* A cat that was put somewhere the last time it was here goes there again, unless somebody sits there now. */
 function recalls(cat) {
@@ -352,9 +376,10 @@ function recalls(cat) {
   if (!lair) return;
   lair[1] = Date.now();
   keep();
-  const x = aside(within(width() - lair[0]));
-  if ([...cats.values()].some((each) => each.home != null && each.state !== 'gone' && Math.abs(each.home - x) * small(cat, each) < BODY)) return;
-  [moved[cat.slot], cat.home, cat.byHand, cat.ashore] = [lair[0], x, true, true];
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  if (asPlaced(lair[0]) && clearance(cat, placedAt(lair[0]), there) < BODY) return;
+  [moved[cat.slot], cat.byHand, cat.ashore] = [lair[0], true, true];
+  cat.home = lodged(cat, [...there, ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))]);
 }
 /* All of them are at their first seats again, and nothing is known of where they were put. */
 function forgets() {
@@ -364,12 +389,14 @@ function forgets() {
   keep();
 }
 
-/* Everybody is seated anew, kin beside kin: the screen changed size, or the seats were put back. */
+/* Everybody is seated anew, kin beside kin: the screen changed size, or the seats were put back. First come those that
+   were put somewhere by hand and can sit there, then those that no longer can, from the left, and then all the others. */
 function seatAll() {
   const list = together([...cats.values()].filter((cat) => cat.state !== 'gone'));
   for (const cat of list) cat.home = null;
-  const byHand = (cat) => moved[cat.slot] != null;
-  for (const cat of [...list.filter(byHand), ...list.filter((cat) => !byHand(cat))]) {
+  const by = (cat) => moved[cat.slot];
+  const turn = (cat) => (by(cat) == null ? 2 : asPlaced(by(cat)) ? 0 : 1);
+  for (const cat of list.sort((a, b) => turn(a) - turn(b) || (turn(a) === 1 && by(b) - by(a)))) {
     seats.delete(cat.slot);
     seat(cat);
     seats.add(cat.slot);
@@ -553,12 +580,13 @@ function handy(list, move) {
 }
 
 /* One of several ways to do a thing: by chance, never the same twice in a row. The first is the only one with less
-   movement. A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one
-   too. */
+   movement, but a cat that goes about at its work then does what it does sitting: it would be here and there at once.
+   A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one too. */
 function* one(cat, ways) {
   const last = ways.length > 1 ? ways.find(([move]) => move === cat.did) : null;
   const rest = ways.filter((each) => each !== last);
-  const way = calm ? ways[0] : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
+  const still = calm && cat.state === 'work' && ROAMS.has(cat.coat) && ways.find(([move]) => SEATED.has(move));
+  const way = calm ? still || ways[0] : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
   const again = cat.did === way[0];
   cat.did = way[0];
   yield* way[1](cat, again);
@@ -2589,6 +2617,7 @@ class Cat {
       const foot = stir < STIR ? null : nearest([...things.values()].filter((thing) => Math.abs(this.x - thing.x) <= thing.w / 2), this.x, 0, this.coat);
       if (foot) settles(this, foot, now);
       else if (Math.abs(this.x - this.taken) > 4) {
+        if (this.x !== within(this.x)) this.put((this.x = within(this.x))); // the screen got narrower while it fell
         this.home = aside(this.x);
         moved[this.slot] = Math.round(width() - this.home);
         [this.byHand, this.ashore, this.whim] = [true, true, null];
@@ -2858,6 +2887,7 @@ class Cat {
 
   gone() {
     vacate(this);
+    this.prop?.remove(); // what it sat at, if it was in hand or in a game when the strip was hidden
     if (lairs[this.id]) keep(); // it was here until today
     cats.delete(this.id);
     seats.delete(this.slot);
@@ -3003,7 +3033,13 @@ function everybody() {
     heed(now);
     for (const cat of cats.values()) soon = Math.min(soon, cat.wake);
   }
-  if (crowded) spread();
+  if (crowded) {
+    spread();
+    if (last && !near && under(last.x, last.y, now, true)) { // a pointer that holds still is not heard of again, and somebody has sat down under it
+      point(last);
+      soon = 0; // what that changed is to be seen
+    }
+  }
   clearTimeout(timer); // somebody may have poked it meanwhile
   if (soon < Infinity) timer = setTimeout(pump, Math.max(16, soon - performance.now()));
 }
@@ -3054,11 +3090,16 @@ function airborne() {
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
   departs(here);
-  coming = list.filter((s) => lairs[s.id] && !cats.has(s.id)).map(({ id }) => ({ id, coat: '', home: aside(within(width() - lairs[id][0])) }));
+  coming = list.filter((s) => lairs[s.id] && !cats.has(s.id) && asPlaced(lairs[s.id][0])).map(({ id }) => ({ id, coat: '', home: placedAt(lairs[id][0]) }));
   for (const s of together(list)) {
     if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
     const cat = cats.get(s.id);
     [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
+    if (cat.state === 'gone' && cat.home !== within(cat.home)) { // it was on its way out when the screen got narrower, and comes back
+      seats.delete(cat.slot);
+      seat(cat);
+      seats.add(cat.slot);
+    }
     remains(cat);
     cat.label(s);
   }
@@ -3068,10 +3109,17 @@ function apply(list) {
     vacant = true;
   }
   for (const [id, cat] of cats) if (!here.has(id)) cat.set('gone');
+  if (paused) vanish();
   if (menu && menu.cat.state === 'gone') shut('gone');
   if (rod && rod.cat.state === 'gone' && !housed(rod.cat)) quit('gone', performance.now()); // a cat of the house plays to the end
   for (const cat of [...pack]) if (cat.state === 'gone' && !housed(cat)) retire(cat, performance.now()); // it leaves from where it is
   poke();
+}
+
+/* Nobody sees the strip, and no timer runs: a cat whose session is over is gone at once. It would only be on its way out
+   when the strip is seen again, with everybody else who left meanwhile. */
+function vanish() {
+  for (const cat of [...cats.values()]) if (cat.state === 'gone') cat.gone();
 }
 
 function say(what) {
@@ -3093,6 +3141,7 @@ function reseat() {
   const now = performance.now();
   const out = new Set([...cats.values()].filter((cat) => Math.abs(cat.x - cat.home) > 3)); // these go to their seats by themselves
   const were = new Map([...cats.values()].map((cat) => [cat, cat.home]));
+  if (menu) shut('resize'); // it would stay where its cat was, perhaps beyond the edge
   fit();
   replaceThings();
   seatAll();
@@ -3105,7 +3154,7 @@ function reseat() {
     }
     if (cat.place || cat.arc || cat.up) continue; // it is on the furniture, or on its way
     if (walking && (cat.state === 'rest' || cat.state === 'wait') && cat.home !== were.get(cat)) again(cat, now); // it was on its way to the old seat, and would stay there
-    const roaming = out.has(cat) || (ROAMS.has(cat.coat) && cat.state === 'work');
+    const roaming = !calm && (out.has(cat) || (ROAMS.has(cat.coat) && cat.state === 'work'));
     const playing = ['play', 'nip', 'water', 'home'].includes(cat.busy);
     if (playing && cat.prop) cat.prop.style.transform = `translate3d(${Math.round(cat.home)}px,0,0)`; // what it sat at is at its seat, and it runs back there
     if (cat.state === 'gone' || cat.held || cat.hung || walking || roaming || playing) continue; // its next trip goes to the new seat
@@ -3147,12 +3196,15 @@ function shifts(to, now) {
 
 /* The cat at a point of the strip: on the part of its picture that is cat, or on its tag. A tag that is all there only
    because the pointer is on its cat is in front of everything. It stays while the pointer goes from the cat to it, and
-   where it is when it is cut down: or it would come and go under a pointer that holds still. */
-function under(x, y, now) {
+   where it is when it is cut down: or it would come and go under a pointer that holds still. `stays`: only one that is not
+   on its way somewhere. When it was the cat that came to the pointer, a press while it walks past is meant for what is
+   behind it. */
+function under(x, y, now, stays) {
   const paws = window.innerHeight - GROUND;
   let [found, held] = [null, null];
   for (const cat of cats.values()) {
     if (cat.state === 'gone' || !cat.move || cat.hung || cat.arc || cat.busy === 'home' || (cat.sport && cat.sport.air)) continue; // nobody is caught in the air, or running back from a game
+    if (stays && (cat.sport || (cat.queued ?? cat.step)?.to != null)) continue;
     const m = MOVES[cat.move];
     const at = cat.where(now);
     const off = Math.abs(x - at);
@@ -3681,7 +3733,7 @@ function hush(less) {
   if (rod) quit('calm', performance.now()); // a game is played one way or the other
   sweep('calm');
   if (calm) for (const cat of [...pack]) retire(cat, performance.now());
-  if (calm) for (const cat of cats.values()) if (mugs.has(cat) || cat.on?.thing.ring || cat.on?.thing.glass) again(cat, performance.now()); // nobody runs in the wheel or shoves a mug then, and one in the bowl holds still
+  if (calm) for (const cat of cats.values()) if (mugs.has(cat) || cat.on?.thing.ring || cat.on?.thing.glass || (cat.state === 'work' && ROAMS.has(cat.coat))) again(cat, performance.now()); // nobody runs in the wheel, shoves a mug or goes about at its work then, and one in the bowl holds still
   if (calm) for (const cat of cats.values()) { // and who is on its way is there
     if (cat.step?.to == null) continue;
     const now = performance.now();
@@ -3731,6 +3783,7 @@ stage.addEventListener('contextmenu', (event) => {
     if (paused) sweep('hidden');
     if (paused) empties();
     if (paused) for (const cat of [...pack]) retire(cat, performance.now()); // on the way back from a game: there at once
+    if (paused) vanish();
     poke();
     fly();
   };
