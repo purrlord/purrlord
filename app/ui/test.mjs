@@ -6448,12 +6448,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const { strip, menu } = all.en;
   const run = (code) => vm.runInContext(code, context);
   for (const kind of ['pet', 'rod', 'laser', 'ball', 'spray', 'nip', 'go', 'tabby', 'calico', 'cheese', 'tuxedo', ...run('Object.values(GROUPS).flat()').filter((each) => each !== 'age'), ...['wheel', 'tower'].flatMap((kind) => run('looks')(kind).map((look) => `${kind}-${look}`))]) assert.ok(menu[kind], `a menu says ${kind}`);
-  for (const doing of ['code', 'run', 'read', 'talk', 'plan', 'browse', 'think', 'ask', 'permit', 'report', 'stuck', 'rest']) assert.ok(strip[doing], `a tag says ${doing}`);
+  for (const doing of ['code', 'run', 'read', 'talk', 'plan', 'browse', 'think', 'retry', 'ask', 'permit', 'report', 'stuck', 'failed', 'limit', 'rest']) assert.ok(strip[doing], `a tag says ${doing}`);
 
   heard.cats({ payload: [session('wait', 0, { mins: 3 }), session('work', 1), session('rest', 2, { mins: 5 })] });
   advance(20_000);
   const says = () => ['s0', 's1', 's2'].map((id) => cats.get(id).said);
   assert.deepEqual(says(), ['보고 올림 · 3분 전', '코딩 중 · cats.js', '쉬는 중 · 5분째']);
+  assert.deepEqual([['wait', 'limit', 3], ['work', 'retry', 0], ['wait', 'failed', 0]].map(([state, doing, mins]) => run('saying')({ state, doing, detail: '', mins })), ['사용 한도에 걸림 · 3분째', '다시 연결하는 중', '오류로 멈춤 · 방금'], 'what stopped it, or holds it up');
   const cat = cats.get('s0');
   const hopped = cat.hopped;
   heard.words({ payload: said('ja') });
@@ -7181,6 +7182,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     tell(session('wait', 0, { id: 'r' }));
     wait_(11);
     assert.ok(all.get('r').begged == null && !mugs.size, 'a report can wait');
+    tell(session('wait', 0, { id: 'r', doing: 'limit' }));
+    wait_(11);
+    assert.ok(all.get('r').begged == null && !mugs.size, 'nor does an answer help a limit that is used up');
     tell(asks(0, { id: 'long', mins: 40 }));
     wait_(5);
     assert.ok(!mugs.size, 'it had been waiting before the app was there');

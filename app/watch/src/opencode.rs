@@ -149,10 +149,15 @@ fn marked(database: &Database, now: u64) -> Option<Vec<Session>> {
                 session.written = session.written.max(number(&part, 1).unwrap_or(0));
             }
             // Before 2.3 or so they were kept in the message itself.
-            parts.extend(value(last, 1)["content"].as_array().cloned().unwrap_or_default());
+            let message = value(last, 1);
+            parts.extend(message["content"].as_array().cloned().unwrap_or_default());
             session.written = session.written.max(number(last, 2).unwrap_or(0));
             session.tail = tail(&parts, session.turn == Turn::Open);
+            session.tail.retry = again(message["retry"]["attempt"].as_u64(), message["retry"]["at"].as_u64().unwrap_or(0));
+            session.tail.failed = failed(&message["error"]);
         }
+        // An error in the last answer is only what ended the turn if the turn failed.
+        session.tail.failed = (row[7].as_deref() == Some("failed")).then(|| session.tail.failed.unwrap_or("failed"));
         sessions.push(session);
     }
     Some(sessions)
@@ -177,6 +182,7 @@ fn unmarked(database: &Database) -> Option<Vec<Session>> {
         session.turn = turn(&message, &parts, session.written);
         if message["role"] == "assistant" {
             session.tail = tail(&parts, session.turn == Turn::Open);
+            session.tail.failed = failed(&message["error"]);
         }
         session.sure = false; // a turn that was cut off is not marked as such
         sessions.push(session);
@@ -200,6 +206,14 @@ fn turn(message: &Value, parts: &[Value], written: u64) -> Turn {
         Some("tool-calls" | "unknown") => Turn::Open,
         _ => Turn::Over { at, left: true },
     }
+}
+
+/// What an error is that ended a turn. Since 2.0 it has a type, such as provider.quota or provider.free-limit, and before
+/// that a name, and the number the server answered with.
+fn failed(error: &Value) -> Option<&'static str> {
+    let kind = error["type"].as_str().unwrap_or("");
+    let used_up = kind == "provider.quota" || (kind.starts_with("provider.") && kind.ends_with("-limit")) || error["data"]["statusCode"] == 429;
+    (!error.is_null()).then_some(if used_up { "limit" } else { "failed" })
 }
 
 /// What the parts of the last answer say: the call that has not come back while the turn is `open`, and how the answer
@@ -272,6 +286,17 @@ mod tests {
         }
         let failed = json!({"type": "tool", "tool": "bash", "state": {"status": "error", "error": "Error: no such file"}});
         assert_eq!(after(answer(json!({"finish": "tool-calls", "time": {"completed": 9}})), &[failed]), Turn::Open);
+    }
+
+    #[test]
+    fn an_error_is_a_used_up_limit_or_something_else() {
+        assert_eq!(failed(&Value::Null), None);
+        for used_up in [json!({"type": "provider.quota"}), json!({"type": "provider.rate-limit"}), json!({"name": "APIError", "data": {"statusCode": 429}})] {
+            assert_eq!(failed(&used_up), Some("limit"));
+        }
+        for other in [json!({"type": "output-limit"}), json!({"type": "provider.transport"}), json!({"name": "APIError", "data": {"statusCode": 503}}), json!({"name": "UnknownError"})] {
+            assert_eq!(failed(&other), Some("failed"));
+        }
     }
 
     #[test]
@@ -468,24 +493,31 @@ mod tests {
             session(&mut program, "helps", "'works'", [ago(5), none(), none()], "NULL");
             session(&mut program, "untouched", "NULL", [none(), none(), none()], "NULL");
             session(&mut program, "forgotten", "NULL", [ago(200), ago(100), ago(150)], "'succeeded'");
+            session(&mut program, "offline", "NULL", [ago(1), none(), none()], "NULL");
+            session(&mut program, "used-up", "NULL", [ago(50), ago(5), none()], "'failed'");
+            for (id, more) in [("offline", json!({"content": [], "retry": {"attempt": 4, "at": now + 60_000, "error": {"type": "provider.transport", "message": "x"}}})), ("used-up", json!({"content": [], "error": {"type": "provider.free-limit", "message": "x"}}))] {
+                program.does(&format!("INSERT INTO session_message VALUES ('of {id}', '{id}', 'assistant', 1, 1, 1, {});", quoted(more)));
+            }
             let part = json!({"type": "tool", "id": "c", "name": "shell", "state": {"status": "running", "input": {"command": "make"}}, "time": {"created": now - 60_000}});
             program.does(&format!("INSERT INTO session_message VALUES ('m1', 'works', 'user', 1, 1, 1, '{{}}'), ('m2', 'works', 'assistant', 2, 1, {}, {});", ago(1), quoted(json!({"content": []}))));
             program.does(&format!("INSERT INTO session_part VALUES ('m2', 'works', 0, 'tool', 'c', 1, {}, {});", ago(1), quoted(part)));
             let inline = json!({"content": [{"type": "text", "text": "둘 다 됩니다. 어느 쪽이 좋을까요?"}]});
             program.does(&format!("INSERT INTO session_message VALUES ('m3', 'unseen', 'assistant', 1, 1, 1, {});", quoted(inline)));
 
-            let scan = program.watcher().scan();
+            let scan = program.watcher().everyone();
             assert_eq!(
                 shown(&scan),
                 [
                     "opencode:works Work run [my.proj] [make] 0",
                     "opencode:unseen Wait ask [my.proj] [둘 다 됩니다. 어느 쪽이 좋을까요?] 40",
                     "opencode:seen Rest rest [my.proj] [] 40",
-                    "opencode:terminal Wait report [my.proj] [] 5",
+                    "opencode:terminal Wait failed [my.proj] [] 5",
                     "opencode:stopped Rest rest [my.proj] [] 5",
+                    "opencode:offline Work retry [my.proj] [] 0",
+                    "opencode:used-up Wait limit [my.proj] [] 5",
                 ]
             );
-            assert_eq!((scan.asking, scan.unread), (1, 1));
+            assert_eq!((scan.asking, scan.unread), (2, 1));
         }
 
         #[test]

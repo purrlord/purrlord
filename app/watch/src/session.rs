@@ -56,18 +56,20 @@ impl Session {
                 }
                 let (state, doing) = match pending {
                     Some(call) if call.tool == PERMIT || late.is_some() => busy("waiting", "permission", Some(&self.tail), silent),
-                    _ => busy("busy", "", Some(&self.tail), silent),
+                    _ => cut_off(Some(&self.tail), busy("busy", "", Some(&self.tail), silent), now),
                 };
                 let mins = if state == State::Work { 0 } else { pending.and_then(|call| call.at).map_or(silent, ago) };
-                (state, doing, pending.map(|call| call.about.clone()).unwrap_or_default(), mins)
+                (state, doing, pending.filter(|_| doing != "retry").map(|call| call.about.clone()).unwrap_or_default(), mins)
             }
             Turn::Over { at, left } => {
                 let quiet = ago(at);
                 if left && self.looked == Looked::No && (UNSEEN_MIN..UNREAD_MIN).contains(&quiet) {
                     look.unread += 1;
                 }
-                let question = self.tail.question.filter(|_| left);
+                let failed = self.tail.failed.filter(|_| left);
+                let question = self.tail.question.filter(|_| left && failed.is_none());
                 let Some((state, doing)) = idle(left.then_some(quiet), question.is_some(), self.looked, quiet) else { return };
+                let doing = failed.filter(|_| state == State::Wait).unwrap_or(doing);
                 (state, doing, if doing == "ask" { question.unwrap_or_default() } else { String::new() }, quiet)
             }
         };

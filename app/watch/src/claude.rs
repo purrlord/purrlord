@@ -41,7 +41,7 @@ fn about(tool: &str, input: &Value) -> String {
 }
 
 /// A line is read only when it has one of these in it.
-const WORTH: [&str; 5] = ["\"tool_use\"", "\"tool_result\"", "\"call-started\"", "\"turnOrigin\"", "\"type\":\"assistant\""];
+const WORTH: [&str; 6] = ["\"tool_use\"", "\"tool_result\"", "\"call-started\"", "\"turnOrigin\"", "\"type\":\"assistant\"", "\"api_error\""];
 
 /// Reads transcript lines (one JSON object a line): the tool call that is still open, who opened the last turn,
 /// and how the last answer closes.
@@ -63,6 +63,19 @@ fn analyze(text: &str) -> Tail {
         let kind = entry["type"].as_str().unwrap_or("");
         if kind == "call-started" {
             started.extend(entry["toolUseId"].as_str());
+            continue;
+        }
+        if kind == "system" && entry["subtype"] == "api_error" {
+            let next = entry["timestamp"].as_str().and_then(stamp).map(|at| at + entry["retryInMs"].as_f64().unwrap_or(0.0) as u64);
+            tail.retry = next.and_then(|next| again(entry["retryAttempt"].as_u64(), next));
+            continue;
+        }
+        if ["user", "assistant"].contains(&kind) {
+            (tail.retry, tail.failed) = (None, None); // it went on after that
+        }
+        if entry["isApiErrorMessage"].as_bool() == Some(true) {
+            tail.failed = Some(if entry["error"] == "rate_limit" { "limit" } else { "failed" });
+            said = None;
             continue;
         }
         if let (true, Some(origin)) = (kind == "user", entry["turnOrigin"].as_str()) {
@@ -172,6 +185,8 @@ struct Owed {
     at: u64,
     /// The question it closed with, if it did.
     question: Option<String>,
+    /// See `Tail::failed`.
+    failed: Option<&'static str>,
 }
 
 /// Looks at the sessions of Claude Code.
@@ -317,8 +332,8 @@ impl Source for Claude {
             let pending = stopped.or(tail.as_ref().and_then(|t| t.pending.as_ref()));
             let (state, doing, detail, mins) = if over {
                 let fresh = match tail.as_ref() {
-                    Some(tail) => news(tail, child, entry.updated).then(|| Owed { at: entry.updated, question: tail.question.clone() }),
-                    None => (!child).then_some(Owed { at: entry.updated, question: None }),
+                    Some(tail) => news(tail, child, entry.updated).then(|| Owed { at: entry.updated, question: tail.question.clone(), failed: tail.failed }),
+                    None => (!child).then_some(Owed { at: entry.updated, question: None, failed: None }),
                 };
                 if let Some(fresh) = fresh {
                     self.owed.insert(entry.session.clone(), fresh);
@@ -337,16 +352,17 @@ impl Source for Claude {
                 let question = owed.and_then(|owed| owed.question.clone());
                 let Some((state, doing)) = idle(age, question.is_some(), looked, quiet) else { continue };
                 let detail = if doing == "ask" { question.unwrap_or_default() } else { String::new() };
+                let doing = owed.and_then(|owed| owed.failed).filter(|_| state == State::Wait).unwrap_or(doing);
                 (state, doing, detail, if state == State::Wait { age.unwrap_or(quiet) } else { quiet })
             } else {
-                let (state, doing) = busy(&entry.status, &entry.waiting_for, tail.as_ref(), silent);
+                let (state, doing) = cut_off(tail.as_ref(), busy(&entry.status, &entry.waiting_for, tail.as_ref(), silent), now);
                 let called = pending.and_then(|call| call.at).map(|at| now.saturating_sub(at) / 60_000);
                 let mins = match state {
                     State::Work => 0,
                     _ if entry.status == "waiting" => quiet,
                     _ => called.unwrap_or(silent),
                 };
-                (state, doing, pending.map(|call| call.about.clone()).unwrap_or_default(), mins)
+                (state, doing, pending.filter(|_| doing != "retry").map(|call| call.about.clone()).unwrap_or_default(), mins)
             };
             let folder = entry.cwd.rsplit(['/', '\\']).next().unwrap_or("");
             cats.push(Cat {
@@ -824,6 +840,49 @@ mod tests {
             claude.look(now_ms());
         }
         assert_eq!(kept(&claude), [0; 6]);
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn one_that_cannot_reach_its_model_says_so_and_one_that_waits_long_does_not() {
+        let folder = Folder::new("retries");
+        let now = now_ms();
+        let error = |attempt: u64, ago: u64, wait: f64| format!(r#"{{"type":"system","subtype":"api_error","level":"error","timestamp":"{}","retryAttempt":{attempt},"maxRetries":10,"retryInMs":{wait}}}"#, iso(now - ago));
+        let opened = opens("human", &iso(now - 90_000));
+        let sent = r#"{"type":"api-request"}"#.to_string();
+        let shows = |lines: &[String], status: &str| {
+            folder.session("s", status, 0, 1, if status == "waiting" { r#","waitingFor":"permission prompt""# } else { "" });
+            folder.transcript("s", &[std::slice::from_ref(&opened), lines].concat());
+            shown(&Watcher::at(folder.root.clone()).scan())
+        };
+        let (thinks, retries) = (["claude:s Work think [my.proj] [] 0"], ["claude:s Work retry [my.proj] [] 0"]);
+        assert_eq!(shows(&[error(1, 1_000, 512.3), error(2, 100, 60_000.0)], "busy"), thinks, "that happens, and is over in a moment");
+        assert_eq!(shows(&[error(2, 2_000, 1_000.0), error(3, 1_000, 60_000.7)], "busy"), retries);
+        assert_eq!(shows(&[error(9, 34_000, 32_000.0), sent.clone()], "busy"), retries, "it has only just tried again");
+        assert_eq!(shows(&[error(9, 60_000, 32_000.0), sent], "busy"), thinks, "it was heard, and the answer takes long");
+        assert_eq!(shows(&[error(9, 1_000, 32_000.0), says("다시 됩니다.")], "busy"), thinks);
+        assert_eq!(shows(&[error(9, 1_000, 32_000.0), call("a", "Bash")], "busy"), ["claude:s Work run [my.proj] [Run the tests] 0"]);
+        assert_eq!(shows(&[call("a", "Bash"), error(9, 1_000, 32_000.0)], "waiting"), ["claude:s Wait permit [my.proj] [Run the tests] 0"], "what waits for you goes first");
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_turn_that_an_error_ended_says_why() {
+        let folder = Folder::new("failed");
+        let now = now_ms();
+        let error = |kind: &str| format!(r#"{{"type":"assistant","isApiErrorMessage":true,"error":"{kind}","message":{{"model":"<synthetic>","stop_reason":"stop_sequence","content":[{{"type":"text","text":"What now?"}}]}}}}"#);
+        let shows = |origin: &str, lines: &[String]| {
+            folder.session("s", "idle", 2, 1, "");
+            folder.transcript("s", &[&[opens(origin, &iso(now - 125_000))], lines].concat());
+            let scan = Watcher::at(folder.root.clone()).scan();
+            (shown(&scan).concat(), scan.asking)
+        };
+        let is = |cat: &str, asking| (format!("claude:s {cat} [my.proj] [] 2"), asking);
+        assert_eq!(shows("human", &[says("고칠까요?"), error("rate_limit")]), is("Wait limit", 0), "no answer helps that");
+        assert_eq!(shows("human", &[says("고칠까요?"), error("server_error")]), is("Wait failed", 1));
+        assert_eq!(shows("task_notification", &[error("rate_limit")]), is("Wait limit", 0), "however soon it ended");
+        assert_eq!(shows("scheduled", &[error("rate_limit")]), is("Rest rest", 0));
+        assert_eq!(shows("human", &[error("rate_limit"), opens("human", &iso(now - 122_000)), says("됐습니다.")]), is("Wait report", 0), "that was the turn before");
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }
