@@ -2,6 +2,18 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- A cat that walks to a pointer that holds still and sits down there can be clicked. Before, the click went to the app behind it
+- On a narrower screen, cats you put somewhere no longer end up in one heap, and they go back to their places when the screen is wide again
+- A menu or a falling cat no longer ends up beyond the edge when the screen gets narrower
+- Cats of sessions that end while the cats are hidden no longer pile up, and nothing is kept about Claude Code sessions that have ended
+- With reduced motion, cats that work stay in their places instead of jumping about
+- When an agent runs several commands at once, the bubble shows the one that waits for your permission
+- A long scheduled run of Codex is no longer taken for something you asked for, and a long answer in Codex no longer hides a command that waits for your permission
+- A click on a cat of OpenCode or Gemini CLI no longer opens a terminal that shows another project. With several of them in one folder, it brings their app to the front instead of guessing a tab
+- On Windows, editors with very long window titles and terminal tabs such as "#deploy" and "@deploy" are told apart
+
 ## 1.1.0 (2026-12-26)
 
 - Take a photo of your cats, from the menu under the cat in the menu bar or with the right button on a cat. Only the cats and their furniture are on it, no speech bubbles and nothing else of your screen. It is saved in the folder `Purrlord` in your Pictures folder and copied to the clipboard
