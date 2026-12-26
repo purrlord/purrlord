@@ -10,17 +10,22 @@
 
 mod go;
 mod home;
+mod keys;
 mod login;
 mod news;
 mod photo;
+mod screens;
 mod settings;
 mod tray;
+mod waits;
 #[cfg(windows)]
 mod win;
 mod words;
 
 use home::{Home, House};
-use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
+use keys::Shortcut;
+use purrlord_watch::{asking, crowd, demo, Cat, Scan, Tool, Watcher, MOST};
+use screens::{Screen, Wanted};
 use serde::Serialize;
 use settings::{Spread, Tags, Tools};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -29,6 +34,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use waits::Waits;
 #[cfg(windows)]
 use win::front;
 use words::{Language, Tongue};
@@ -57,6 +63,8 @@ const IN_FRONT: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Shared {
     cats: Mutex<Vec<Cat>>,
+    /// Who waits, also without a cat.
+    waits: Mutex<Waits>,
     /// The user chose "hide" in the menu.
     hidden: AtomicBool,
     /// Which language everything is said in, kept between runs like the choices below.
@@ -65,8 +73,14 @@ struct Shared {
     tags: Mutex<Tags>,
     /// Where the cats have their seats, kept between runs in the same way.
     spread: Mutex<Spread>,
+    /// The screen that was chosen for the cats, kept between runs in the same way. None: the main one.
+    screen: Mutex<Option<Wanted>>,
+    /// The screens there are, from the left to the right.
+    screens: Mutex<Vec<Screen>>,
     /// Which coding agents' sessions get cats, kept between runs in the same way.
     tools: Mutex<Tools>,
+    /// The keys that lead to who has waited longest, kept between runs in the same way. None at first.
+    keys: Mutex<Shortcut>,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
     /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
@@ -230,17 +244,25 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
 }
 
 /// The page says a cat was clicked: the window its session runs in comes to the front. Returns nothing then, and else
-/// the word for what the cat says: that the window was not found, or that the session runs without one. Who was in
+/// the word for what the cat says: that the window was not found, or that the session runs without one.
+#[tauri::command]
+async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
+    Ok(visit(window, shared.inner().clone(), &id).await)
+}
+
+/// Does that for a cat that was clicked, and for a session that was chosen in the menu, which may have no cat. Who was in
 /// front before the click no longer matters then, so the keyboard is not given back to them; whoever is in front a
 /// moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found they
 /// get the keyboard back.
-#[tauri::command]
-async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
-    let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(&id)).map(|cat| (cat.pid, cat.host.clone()));
+async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static str {
+    let at = |cat: &Cat| (cat.pid, cat.host.clone());
+    let seated = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(id)).map(at);
+    let found = seated.or_else(|| shared.waits.lock().unwrap().find(id).map(at));
     let Some((pid, host)) = found else {
         keyboard(&window, Keyboard::GiveBack);
-        return Ok("lost");
+        return "lost";
     };
+    shared.waits.lock().unwrap().asks(id);
     keyboard(&window, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
     if logging() {
@@ -249,18 +271,32 @@ async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -
     if done.is_err() {
         keyboard(&window, Keyboard::TakeBack);
     }
-    let shared = shared.inner().clone();
+    let word = match done {
+        Ok(_) => "",
+        Err(why) if go::unseen(&why) => "bare",
+        Err(_) => "lost",
+    };
+    shared.waits.lock().unwrap().asked(id, word);
+    tray::lead(window.app_handle());
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(800));
         if shared.held.load(Ordering::Relaxed) {
             keyboard(&window, Keyboard::Note);
         }
     });
-    Ok(match done {
-        Ok(_) => "",
-        Err(why) if go::unseen(&why) => "bare",
-        Err(_) => "lost",
-    })
+    word
+}
+
+/// The same for one that was chosen in the menu, or that the keys lead to. If its window does not come, its cat says so
+/// as if it had been clicked, and so does its line in the menu, as it may have no cat.
+fn send(window: &WebviewWindow, shared: &Arc<Shared>, id: String) {
+    let (window, shared) = (window.clone(), shared.clone());
+    tauri::async_runtime::spawn(async move {
+        let word = visit(window.clone(), shared, &id).await;
+        if !word.is_empty() {
+            let _ = window.emit("sorry", (id, word));
+        }
+    });
 }
 
 #[tauri::command]
@@ -444,44 +480,59 @@ fn unplugged() -> bool {
     std::env::var_os("PURRLORD_BATTERY").is_some()
 }
 
-/// Lays the strip along the bottom of the main screen, above the Dock or taskbar. Returns what it was laid on.
-fn place(window: &WebviewWindow, shared: &Shared, last: Option<(i32, i32, u32, u32)>) -> Option<(i32, i32, u32, u32)> {
-    let monitor = window.primary_monitor().ok().flatten()?;
-    let area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    let now = (area.position.x, area.position.y, area.size.width, area.size.height);
-    if cfg!(target_os = "macos") {
+/// Lays the strip along the bottom of the screen the cats are on, above the Dock or taskbar. It is done on the main
+/// thread, where one is done before the next begins: somebody may choose another screen just when this comes round.
+fn place(window: &WebviewWindow, shared: &Arc<Shared>) {
+    let (strip, shared) = (window.clone(), shared.clone());
+    let _ = window.run_on_main_thread(move || {
+        let screens = screens::all(&strip);
+        if screens.is_empty() {
+            return; // they are all off, and where it was is as good as anywhere
+        }
+        lay(&strip, &shared, &screens);
+        let before = std::mem::replace(&mut *shared.screens.lock().unwrap(), screens.clone());
+        if before != screens {
+            settings::tell(strip.app_handle(), &shared); // one was plugged in or out
+        }
+    });
+}
+
+fn lay(window: &WebviewWindow, shared: &Shared, screens: &[Screen]) {
+    let wanted = shared.screen.lock().unwrap().clone();
+    let Some(screen) = screens::pick(screens, wanted.as_ref()) else { return };
+    let scale = screen.scale;
+    let last = *shared.laid.lock().unwrap();
+    let laid = if cfg!(target_os = "macos") {
         // In points. A size in pixels is read by the scale of the screen the window stands on at that moment, and a
         // new window stands on the screen that has the keyboard: started while a screen of another scale had it,
         // the strip came out twice as wide and twice as tall as the main screen, and every cat sat off it.
-        let (left, top, wide) = (now.0 as f64 / scale, (now.1 as f64 + now.3 as f64) / scale - STRIP, now.2 as f64 / scale);
+        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, 1.0, 0.0);
         let own = window.scale_factor().unwrap_or(scale);
         let near = |is: f64, wanted: f64| (is / own - wanted).abs() < 1.0;
-        let as_laid = window.outer_size().is_ok_and(|size| near(size.width as f64, wide) && near(size.height as f64, STRIP))
+        let as_laid = window.outer_size().is_ok_and(|size| near(size.width as f64, wide) && near(size.height as f64, tall))
             && window.outer_position().is_ok_and(|at| near(at.x as f64, left) && near(at.y as f64, top));
-        if last != Some(now) || !as_laid {
-            let _ = window.set_size(LogicalSize::new(wide, STRIP));
+        if last != Some(laid) || !as_laid {
+            let _ = window.set_size(LogicalSize::new(wide, tall));
             let _ = window.set_position(LogicalPosition::new(left, top));
         }
-        *shared.laid.lock().unwrap() = Some([left, top, wide, STRIP, 1.0]);
+        laid
     } else {
         #[cfg(windows)]
-        let scale = win::scale(window, scale);
-        let tall = (STRIP * scale).round() as u32;
-        let top = now.1 + now.3 as i32 - tall as i32;
-        #[cfg(windows)]
-        let top = top - win::lift();
-        let (at, size) = (PhysicalPosition::new(now.0, top), PhysicalSize::new(now.2, tall));
+        let (scale, lift) = (win::scale(window, scale), win::lift(screen.middle()));
+        #[cfg(not(windows))]
+        let lift = 0.0;
+        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, scale, lift);
+        let (at, size) = (PhysicalPosition::new(left as i32, top as i32), PhysicalSize::new(wide as u32, tall as u32));
         let as_laid = window.outer_size().is_ok_and(|is| is == size) && window.outer_position().is_ok_and(|is| is == at);
-        if last != Some(now) || !as_laid {
+        if last != Some(laid) || !as_laid {
             // Windows makes a window larger or smaller when it comes to a screen of another scale: it goes there first.
             let _ = window.set_position(at);
             let _ = window.set_size(size);
             let _ = window.set_position(at);
         }
-        *shared.laid.lock().unwrap() = Some([now.0 as f64, top as f64, now.2 as f64, tall as f64, scale]);
-    }
-    Some(now)
+        laid
+    };
+    *shared.laid.lock().unwrap() = Some(laid);
 }
 
 /// Where the pointer is on the screens, in the units the strip was laid in. On a Mac that is points from the top
@@ -642,15 +693,16 @@ fn stays(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn stays(_window: &WebviewWindow) {}
 
-/// Watches whether something fills the main screen, and takes the strip away while it does. On a Mac that has a space of
-/// its own.
+/// Watches whether something fills the screen the cats are on, and takes the strip away while it does. On a Mac that has a
+/// space of its own.
 #[cfg(windows)]
 fn make_room(window: WebviewWindow, shared: Arc<Shared>) {
     thread::spawn(move || {
         let mut screen = win::Full::new();
         loop {
             thread::sleep(Duration::from_secs(1));
-            let full = screen.look();
+            let Some([left, top, wide, tall, _]) = *shared.laid.lock().unwrap() else { continue };
+            let full = screen.look([left + wide / 2.0, top + tall / 2.0]);
             if shared.full.swap(full, Ordering::Relaxed) != full {
                 let on = !shared.hidden.load(Ordering::Relaxed) && !shared.cats.lock().unwrap().is_empty();
                 show(&window, &shared, on);
@@ -677,11 +729,11 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, the language, how many house cats there are, and "on" or "off" for news of a
-            // newer version.
-            const KEPT: [&str; 7] = ["motion", "tags", "spread", "tools", "language", "house", "news"];
+            // seats are, which coding agents were turned on or off, the language, how many house cats there are, "on" or
+            // "off" for news of a newer version, the keys that lead to who waits, and which screen the cats are on.
+            const KEPT: [&str; 9] = ["motion", "tags", "spread", "tools", "language", "house", "news", "keys", "screen"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_keys, kept_screen] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -689,6 +741,7 @@ fn main() {
             });
             *shared.tags.lock().unwrap() = kept_tags.as_deref().map(Tags::kept).unwrap_or_default();
             *shared.spread.lock().unwrap() = kept_spread.as_deref().map(Spread::kept).unwrap_or_default();
+            *shared.screen.lock().unwrap() = kept_screen.as_deref().and_then(Wanted::kept);
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
             *shared.house.lock().unwrap() = kept_house.as_deref().map(House::kept).unwrap_or_default();
@@ -718,7 +771,7 @@ fn main() {
             window.set_ignore_cursor_events(true)?;
             stays(&window);
             shared.lean.store(unplugged(), Ordering::Relaxed);
-            let mut laid = place(&window, &shared, None);
+            place(&window, &shared);
             follow(window.clone(), shared.clone());
             #[cfg(windows)]
             make_room(window.clone(), shared.clone());
@@ -794,6 +847,28 @@ fn main() {
                         }
                     }
                     "newer" => news::open(),
+                    _ if item.starts_with("screen-") => {
+                        let id = item.trim_start_matches("screen-");
+                        let now = state.screen.lock().unwrap().clone();
+                        let next = Wanted::asked(id, &state.screens.lock().unwrap(), now.as_ref(), state.language());
+                        if next.is_none() && id != "main" {
+                            return; // it was unplugged a moment ago
+                        }
+                        if let Some(file) = &kept_screen {
+                            match &next {
+                                Some(next) => next.keep(file),
+                                None => drop(std::fs::remove_file(file)),
+                            }
+                        }
+                        *state.screen.lock().unwrap() = next;
+                        place(&strip, &state);
+                    }
+                    // Pressed, from wherever: see `keys`.
+                    "next" => {
+                        let next = state.waits.lock().unwrap().next();
+                        return next.into_iter().for_each(|id| send(&strip, &state, id));
+                    }
+                    _ if item.starts_with("keys-") => state.keys.lock().unwrap().choose(app, item),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
                     "login" => login::turn(!login::on()),
                     // The page makes it and hands it over, see `photo`.
@@ -809,6 +884,7 @@ fn main() {
                     }
                     "settings" | "help" | "first" => settings::open(app, item),
                     "quit" => app.exit(0),
+                    _ if item.starts_with(tray::GO) => return send(&strip, &state, item[tray::GO.len()..].to_string()),
                     _ => {
                         let Some(now) = Tongue::asked(item) else { return };
                         *state.tongue.lock().unwrap() = now;
@@ -822,6 +898,7 @@ fn main() {
                 settings::tell(app, &state);
             };
             app.manage(settings::Chosen(Box::new(chosen)));
+            shared.keys.lock().unwrap().start(app.handle(), kept_keys);
             tray::follow(app.handle(), &shared);
             // The menu bar takes the cat's outline and colours it itself; for the taskbar `win` does that.
             #[cfg(target_os = "macos")]
@@ -875,13 +952,16 @@ fn main() {
                         }
                         settings::tell(&handle, &state);
                     }
-                    let now = if pretend {
+                    let all = if pretend {
                         let cats = demo(started.elapsed().as_secs());
                         Scan { asking: asking(&cats), cats, unread: 0 }
                     } else {
-                        let scan = watcher.scan();
-                        Scan { cats: home.with(scan.cats, *state.house.lock().unwrap(), Instant::now()), ..scan }
+                        watcher.everyone()
                     };
+                    let mut led = state.waits.lock().unwrap().follow(&all.cats);
+                    let cats = crowd(all.cats, MOST);
+                    let cats = if pretend { cats } else { home.with(cats, *state.house.lock().unwrap(), Instant::now()) };
+                    let now = Scan { cats, ..all };
                     if last.as_ref() != Some(&now) {
                         if last.as_ref().map(|last| &last.cats) != Some(&now.cats) {
                             *state.cats.lock().unwrap() = now.cats.clone();
@@ -891,20 +971,23 @@ fn main() {
                             let _ = window.emit("cats", &now.cats);
                         }
                         // Next to the menu bar icon: how many sessions cannot go on until you answer. Sessions
-                        // that have no seat count too. A report does not; old ones nobody opened are in the menu.
+                        // that have no seat count too. A report does not; those are in the menu.
                         state.asking.store(now.asking, Ordering::Relaxed);
                         tray::sign(&handle, &state);
-                        if state.unread.swap(now.unread, Ordering::Relaxed) != now.unread {
-                            tray::follow(&handle, &state);
-                        }
+                        led |= state.unread.swap(now.unread, Ordering::Relaxed) != now.unread;
                         last = Some(now);
+                    }
+                    if led {
+                        tray::lead(&handle);
+                    } else {
+                        tray::again(&handle);
                     }
                     #[cfg(windows)]
                     if let (Some(tray), Some(last)) = (handle.tray_by_id("purrlord"), &last) {
                         sign.say(&tray, last.asking);
                     }
                     if round % 5 == 4 {
-                        laid = place(&window, &state, laid); // a screen was plugged in or the Dock moved
+                        place(&window, &state); // a screen was plugged in or the Dock moved
                         let lean = unplugged();
                         if state.lean.swap(lean, Ordering::Relaxed) != lean {
                             let _ = window.emit("lean", lean);

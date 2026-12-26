@@ -3,19 +3,20 @@
 //! that changes.
 
 use crate::words::{self, Language, Tongue};
-use crate::{login, news, Shared};
+use crate::{login, news, screens, Shared};
 use purrlord_watch::Tool;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1072.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
-/// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 35] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer"];
+const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1128.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+/// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
+/// pressed, and the screens. Quitting is left to the menu.
+const CHOICES: [&str; 39] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -183,6 +184,11 @@ pub struct Now {
     shape: &'static str,
     /// Where the cats have their seats.
     spread: &'static str,
+    /// Which screen the cats are on, by what the system knows it by, or `main`, and which there are to choose from by that
+    /// and by their names. `None` with only one. If the chosen one is away they are on the main one for now.
+    screen: String,
+    screens: Option<Vec<(String, String)>>,
+    away: bool,
     /// How many cats live here while there is no session.
     house: &'static str,
     /// Which coding agents' sessions get cats.
@@ -199,6 +205,11 @@ pub struct Now {
     version: &'static str,
     /// It opens by itself when somebody logs in, as the system says.
     login: bool,
+    /// The keys that lead to who waits, as the system writes them, whether it waits for some to be pressed, and why those
+    /// that were will not do.
+    keys: Option<String>,
+    listens: bool,
+    refused: Option<&'static str>,
     /// GitHub is asked once a day whether there is a newer version, and this is the one there is.
     news: bool,
     newer: Option<String>,
@@ -207,6 +218,15 @@ pub struct Now {
 fn now(shared: &Shared) -> Now {
     let [wheel, tower, bowl, basin] = shared.things();
     let [claude, codex, opencode, gemini] = shared.tools.lock().unwrap().on();
+    let (keys, listens, refused) = {
+        let shortcut = shared.keys.lock().unwrap();
+        (shortcut.said(), shortcut.listens, shortcut.refused)
+    };
+    let wanted = shared.screen.lock().unwrap().clone();
+    let (screens, away) = {
+        let there = shared.screens.lock().unwrap();
+        (screens::listed(&there, wanted.as_ref(), shared.language()), screens::away(&there, wanted.as_ref()))
+    };
     Now {
         shown: !shared.hidden.load(Ordering::Relaxed),
         tags: shared.tags.lock().unwrap().name(),
@@ -218,6 +238,9 @@ fn now(shared: &Shared) -> Now {
         ring: RINGS[shared.ring.load(Ordering::Relaxed)],
         shape: if shared.old_tower.load(Ordering::Relaxed) { "old" } else { "new" },
         spread: shared.spread.lock().unwrap().name(),
+        screen: wanted.map(|wanted| wanted.id).unwrap_or("main".into()),
+        screens: Some(screens).filter(|screens| !screens.is_empty()),
+        away,
         house: shared.house.lock().unwrap().name(),
         claude,
         codex,
@@ -228,6 +251,9 @@ fn now(shared: &Shared) -> Now {
         languages: words::all().collect(),
         version: env!("CARGO_PKG_VERSION"),
         login: login::on(),
+        keys,
+        listens,
+        refused,
         news: shared.news.load(Ordering::Relaxed),
         newer: shared.newer.lock().unwrap().map(news::written),
     }
@@ -260,7 +286,15 @@ pub fn open(app: &AppHandle, name: &str) {
     std::thread::spawn(move || {
         let window = app.get_webview_window(name).map(Ok).unwrap_or_else(|| {
             let title = app.state::<Arc<Shared>>().language().say(title);
-            WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build()
+            let window = WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build()?;
+            // It waits for keys only while somebody is in it.
+            let its = app.clone();
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Focused(false) | WindowEvent::Destroyed) && its.state::<Arc<Shared>>().keys.lock().unwrap().listens {
+                    (its.state::<Chosen>().0)(&its, "keys-back");
+                }
+            });
+            Ok::<_, tauri::Error>(window)
         });
         if let Ok(window) = window {
             let _ = window.unminimize();
@@ -297,7 +331,7 @@ pub fn shut(window: WebviewWindow) {
 /// A switch or button of a window was used.
 #[tauri::command]
 pub fn choose(app: AppHandle, chosen: State<Chosen>, what: String) {
-    if CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some() {
+    if CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some() || what.starts_with("keys-") || what.starts_with("screen-") {
         (chosen.0)(&app, &what);
     }
 }
@@ -352,6 +386,24 @@ mod tests {
         assert_eq!((now(&shared).news, now(&shared).newer), (false, None));
         *shared.newer.lock().unwrap() = Some([1, 2, 3]);
         assert_eq!(now(&shared).newer.as_deref(), Some("1.2.3"));
+    }
+
+    #[test]
+    fn the_cats_are_on_the_main_screen_at_first() {
+        let now = now(&Shared::default());
+        assert_eq!((now.screen.as_str(), now.screens, now.away), ("main", None, false));
+        let language = Tongue::default().speaks();
+        assert!(["screen", "screen-main", "screen-away", "screen-nth"].iter().all(|word| !language.say(&format!("settings.{word}")).is_empty()));
+    }
+
+    #[test]
+    fn no_keys_lead_anywhere_before_somebody_chose_some() {
+        let now = now(&Shared::default());
+        assert_eq!((now.keys, now.listens, now.refused), (None, false, None));
+        let language = Tongue::default().speaks();
+        for why in ["why", "hint", "few", "taken", "set", "press", "off"] {
+            assert!(!language.say(&format!("settings.keys-{why}")).is_empty(), "{why}");
+        }
     }
 
     #[test]

@@ -548,7 +548,12 @@ for (const [word, says] of [['lost', '창을 못 찾았어요'], ['bare', '창 �
   assert.equal(pressed.what.textContent, says);
   advance(3_000, check);
   assert.equal(pressed.what.textContent, wrote, 'and then what it said before');
+  heard.sorry({ payload: ['s1', word] });
+  assert.equal(pressed.what.textContent, says, 'also when it was asked for in the menu bar');
+  advance(3_000, check);
+  assert.equal(pressed.what.textContent, wrote);
 }
+heard.sorry({ payload: ['nobody', 'lost'] }); // a session that has no seat
 opens = '';
 assert.equal(calls.grab.filter((each) => each.carrying).length, held0, 'nobody was carried');
 down(press(pressed.home, floor - 30));
@@ -5812,9 +5817,29 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
       assert.ok(wheel.x === stood - 60 && wheel.el.swings.length === slid + 1, `${to}: back beside them, and seen on its way`);
     }
   }
+  // Another screen is chosen for them, a laptop's or one that stands on end: all are on it, and where they were once they
+  // are back.
+  const screen = (wide) => { window.innerWidth = wide; run('reseat')(); };
+  screen(3008);
+  flank('right');
+  for (const [kind, x] of [['tower', 420], ['wheel', 900], ['bowl', 1_500]]) { const thing = pieces.get(kind); run('hold')(thing, thing.x); run('haulThing')(x); run('setDown')(); }
+  const sits = [...cats.values()].find((cat) => !cat.place);
+  [run('moved')[sits.slot], run('lairs')[sits.id]] = [1_000, [1_000, Date.now()]];
+  run('seatAll')();
+  const [stood_, sat, wrote] = [['tower', 'wheel', 'bowl'].map((kind) => pieces.get(kind).x), sits.home, kept.things];
+  assert.deepEqual([stood_, sat], [[420, 900, 1_500], 2_008]);
+  for (const wide of [1512, 1080, 3008, 1080, 1512]) {
+    screen(wide);
+    const all = ['tower', 'wheel', 'bowl'].map((kind) => pieces.get(kind));
+    const where_ = `${wide}: ${all.map(({ kind, x }) => `${kind} ${x}`)} seat ${sits.home}`;
+    assert.ok(all.every(({ x, w }) => x - w / 2 >= 0 && x + w / 2 <= wide) && sits.home >= 0 && sits.home <= wide, where_);
+    assert.ok(Math.abs(all[0].x - all[1].x) >= (all[0].w + all[1].w) / 2 - 1, `the wheel is not in the tower: ${where_}`);
+    screen(3008);
+    assert.deepEqual([['tower', 'wheel', 'bowl'].map((kind) => pieces.get(kind).x), sits.home], [stood_, sat], `back from ${where_}`);
+  }
+  assert.equal(kept.things, wrote, 'nothing was written over on the way');
   for (const kind of run('[...things.keys()]')) heard.thing({ payload: kind });
-  window.innerWidth = 3000;
-  run('reseat')();
+  screen(3000);
   // A seat that was moved by hand is forgotten when another place is chosen, or the same one again.
   crew(2);
   advance(60_000, check);

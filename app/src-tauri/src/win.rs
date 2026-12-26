@@ -9,7 +9,11 @@ use tauri::WebviewWindow;
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller3, ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
 use windows_core::Interface;
 use windows_sys::core::{w, PCWSTR};
-use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
+use windows_sys::Win32::Devices::Display::{
+    DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+};
+use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INSUFFICIENT_BUFFER, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BITMAPINFO,
@@ -19,11 +23,11 @@ use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, O
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
-use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, SetEvent, WaitForSingleObject, INFINITE};
+use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, GetCurrentThreadId, SetEvent, WaitForSingleObject, INFINITE};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows_sys::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABM_GETAUTOHIDEBAR, APPBARDATA};
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABM_GETAUTOHIDEBAREX, APPBARDATA};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GWL_EXSTYLE, GWL_STYLE,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GWL_EXSTYLE, GWL_STYLE,
     STYLESTRUCT, SW_SHOWNA, WM_STYLECHANGING, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME, WS_VISIBLE,
 };
 
@@ -99,6 +103,13 @@ pub fn unplugged() -> bool {
     unsafe { GetSystemPowerStatus(&mut power) != 0 && power.ACLineStatus == 0 }
 }
 
+/// The main thread, which asks this itself, has a menu open.
+pub fn choosing() -> bool {
+    let mut is: GUITHREADINFO = unsafe { std::mem::zeroed() };
+    is.cbSize = size_of::<GUITHREADINFO>() as u32;
+    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut is) != 0 && is.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE) != 0 }
+}
+
 /// Where the pointer is on the screens, in pixels. Asked of the system itself: the window would have its own thread
 /// woken for the answer, many times a second.
 pub fn cursor() -> Option<(f64, f64)> {
@@ -157,52 +168,104 @@ pub fn rest(window: &WebviewWindow, out: bool) {
     });
 }
 
-/// How many pixels make a point of the page, as WebView2 last said: the scale of the screen, and on top of it the size
-/// of text that was chosen for the whole system. Zero until it was asked.
-static SCALE: AtomicU64 = AtomicU64::new(0);
+/// How much larger than the scale of its screen WebView2 last said that it draws the page: the size of text that was
+/// chosen for the whole system. Zero until it was asked.
+static LARGER: AtomicU64 = AtomicU64::new(0);
 
-/// The same, or the scale of the screen while WebView2 has not said. It is asked again for the next time.
+/// How many pixels make a point of the page on a screen of this scale. The strip may be on one of another scale now.
 pub fn scale(window: &WebviewWindow, screen: f64) -> f64 {
-    let _ = window.with_webview(|view| {
+    let own = window.scale_factor().unwrap_or(screen);
+    let _ = window.with_webview(move |view| {
         let mut scale = 0.0;
         if view.controller().cast::<ICoreWebView2Controller3>().is_ok_and(|view| unsafe { view.RasterizationScale(&mut scale) }.is_ok()) {
-            SCALE.store(scale.to_bits(), Ordering::Relaxed);
+            LARGER.store((scale / own).to_bits(), Ordering::Relaxed);
         }
     });
-    let said = f64::from_bits(SCALE.load(Ordering::Relaxed));
-    if said >= screen { said } else { screen }
+    screen * f64::from_bits(LARGER.load(Ordering::Relaxed)).max(1.0)
 }
 
-/// How far over the lower edge of the screen the strip ends, in pixels. A taskbar that hides itself waits for the
-/// pointer at that edge, and would not come out from under a cat.
-pub fn lift() -> i32 {
+/// The screen that has this spot on it.
+fn under([x, y]: [f64; 2]) -> HMONITOR {
+    unsafe { MonitorFromPoint(POINT { x: x as i32, y: y as i32 }, MONITOR_DEFAULTTONEAREST) }
+}
+
+/// The whole of a screen, with the taskbar.
+fn whole(screen: HMONITOR) -> Option<RECT> {
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = size_of::<MONITORINFO>() as u32;
+    (unsafe { GetMonitorInfoW(screen, &mut info) } != 0).then_some(info.rcMonitor)
+}
+
+/// How far over the lower edge of the screen with this spot the strip ends, in pixels. A taskbar that hides itself waits
+/// for the pointer at that edge, and would not come out from under a cat.
+pub fn lift(at: [f64; 2]) -> f64 {
     let mut bar: APPBARDATA = unsafe { std::mem::zeroed() };
     bar.cbSize = size_of::<APPBARDATA>() as u32;
     bar.uEdge = ABE_BOTTOM;
-    if unsafe { SHAppBarMessage(ABM_GETAUTOHIDEBAR, &mut bar) } != 0 { 2 } else { 0 }
+    let Some(all) = whole(under(at)) else { return 0.0 };
+    bar.rc = all;
+    if unsafe { SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &mut bar) } != 0 { 2.0 } else { 0.0 }
 }
 
-/// Whether a film, a game or a presentation fills the main screen. The strip makes room for it then, as the taskbar does.
+/// The screens that are on: what Windows calls each today, `\\.\DISPLAY1`, where it is plugged in, which stays the same,
+/// and what it says it is called.
+pub fn screens() -> Vec<(String, String, String)> {
+    let read = |text: &[u16]| String::from_utf16_lossy(text.split(|sign| *sign == 0).next().unwrap_or_default());
+    let head = |kind, size: usize, adapter, id| DISPLAYCONFIG_DEVICE_INFO_HEADER { r#type: kind, size: size as u32, adapterId: adapter, id };
+    unsafe {
+        let mut paths = Vec::new();
+        for _ in 0..3 {
+            let (mut many, mut modes) = (0, 0);
+            if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut many, &mut modes) != 0 {
+                break;
+            }
+            let mut all = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
+            paths = vec![DISPLAYCONFIG_PATH_INFO::default(); many as usize];
+            let done = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut many, paths.as_mut_ptr(), &mut modes, all.as_mut_ptr(), std::ptr::null_mut());
+            paths.truncate(if done == 0 { many as usize } else { 0 });
+            if done != ERROR_INSUFFICIENT_BUFFER {
+                break; // or else one was plugged in since they were counted
+            }
+        }
+        let one = |path: &DISPLAYCONFIG_PATH_INFO| {
+            let (from, to) = (path.sourceInfo, path.targetInfo);
+            let mut today = DISPLAYCONFIG_SOURCE_DEVICE_NAME { header: head(DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(), from.adapterId, from.id), ..Default::default() };
+            let mut always = DISPLAYCONFIG_TARGET_DEVICE_NAME { header: head(DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(), to.adapterId, to.id), ..Default::default() };
+            let known = DisplayConfigGetDeviceInfo(&mut today.header) == 0 && DisplayConfigGetDeviceInfo(&mut always.header) == 0 && always.monitorDevicePath[0] != 0;
+            known.then(|| (read(&today.viewGdiDeviceName), read(&always.monitorDevicePath), read(&always.monitorFriendlyDeviceName)))
+        };
+        paths.iter().filter_map(one).collect()
+    }
+}
+
+/// Whether a film, a game or a presentation fills the screen the cats are on. The strip makes room for it then, as the
+/// taskbar does.
 pub struct Full {
     /// The window that fills it.
     over: HWND,
     /// How many looks in a row it has been in front: what is there for a moment only, such as the picture that is
     /// taken of the screen, does not count.
     seen: u32,
+    /// The screen that was looked at last.
+    screen: HMONITOR,
 }
 
 impl Full {
     pub fn new() -> Full {
-        Full { over: std::ptr::null_mut(), seen: 0 }
+        Full { over: std::ptr::null_mut(), seen: 0, screen: std::ptr::null_mut() }
     }
 
-    /// Looks again.
-    pub fn look(&mut self) -> bool {
+    /// Looks again, at the screen that has this spot on it.
+    pub fn look(&mut self, at: [f64; 2]) -> bool {
         let front = unsafe { GetForegroundWindow() };
-        let main = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
-        let elsewhere = front.is_null() || ours(front) || unsafe { MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) } != main;
-        let stays = elsewhere && fills(self.over, main);
-        self.saw(front, fills(front, main), stays)
+        let here = under(at);
+        if here != self.screen {
+            // The cats have just come here. Something may have filled it all along, while the user is on another one.
+            *self = Full { over: highest(here), seen: 2, screen: here };
+        }
+        let elsewhere = front.is_null() || ours(front) || unsafe { MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) } != here;
+        let stays = elsewhere && fills(self.over, here);
+        self.saw(front, fills(front, here), stays)
     }
 
     /// The window in front fills the screen or does not. If not, the one that did may stay there: while the user is in a
@@ -212,32 +275,54 @@ impl Full {
             self.seen = if front == self.over { self.seen.saturating_add(1) } else { 1 };
             self.over = front;
         } else if !stays {
-            *self = Full::new();
+            (self.over, self.seen) = (std::ptr::null_mut(), 0);
         }
         self.seen > 1
     }
 }
 
+/// It is there to be seen: not hidden, not put away, and not on another desktop.
+fn shows(window: HWND) -> bool {
+    let mut away = 0u32;
+    unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut away).cast(), 4) };
+    away == 0 && unsafe { IsWindowVisible(window) != 0 && IsIconic(window) == 0 }
+}
+
+/// The window that fills this screen, unless another one lies over the middle of it. What clicks go through, or what is
+/// never in front, is no window in this sense: this app is not the only one that lays something over everything.
+fn highest(screen: HMONITOR) -> HWND {
+    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> i32 {
+        let (middle, found) = unsafe { &mut *(found as *mut (POINT, HWND)) };
+        let mut is: RECT = unsafe { std::mem::zeroed() };
+        let odd = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32 & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) != 0;
+        let there = !odd && !ours(window) && shows(window) && unsafe { GetWindowRect(window, &mut is) } != 0;
+        if there && (is.left..is.right).contains(&middle.x) && (is.top..is.bottom).contains(&middle.y) {
+            *found = window;
+            return 0;
+        }
+        1
+    }
+    let Some(all) = whole(screen) else { return std::ptr::null_mut() };
+    let mut found = (POINT { x: (all.left + all.right) / 2, y: (all.top + all.bottom) / 2 }, std::ptr::null_mut());
+    unsafe { EnumWindows(Some(each), &raw mut found as LPARAM) };
+    if fills(found.1, screen) { found.1 } else { std::ptr::null_mut() }
+}
+
 /// The window covers the whole of this screen and is not the desktop, the Start menu or the like. One that is only as
 /// large as it gets still has its frame, and covers the screen too while the taskbar is hidden.
 fn fills(window: HWND, screen: HMONITOR) -> bool {
-    if window.is_null() || unsafe { IsWindowVisible(window) == 0 || IsIconic(window) != 0 } || owner(window) == owner(unsafe { GetShellWindow() }) || ours(window) {
+    if window.is_null() || !shows(window) || owner(window) == owner(unsafe { GetShellWindow() }) || ours(window) {
         return false;
     }
     let mut name = [0u16; 32];
     let long = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) };
     let framed = unsafe { GetWindowLongW(window, GWL_STYLE) as u32 & (WS_CAPTION | WS_THICKFRAME) != 0 && IsZoomed(window) != 0 };
-    let mut away = 0u32; // on another desktop
-    unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut away).cast(), 4) };
-    if framed || away != 0 || String::from_utf16_lossy(&name[..long as usize]) == "Windows.UI.Core.CoreWindow" {
+    if framed || String::from_utf16_lossy(&name[..long as usize]) == "Windows.UI.Core.CoreWindow" {
         return false;
     }
     let mut is: RECT = unsafe { std::mem::zeroed() };
-    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
-    info.cbSize = size_of::<MONITORINFO>() as u32;
-    let known = unsafe { GetWindowRect(window, &mut is) != 0 && GetMonitorInfoW(screen, &mut info) != 0 };
-    let all = info.rcMonitor;
-    known && is.left <= all.left && is.top <= all.top && is.right >= all.right && is.bottom >= all.bottom
+    let known = unsafe { GetWindowRect(window, &mut is) } != 0;
+    known && whole(screen).is_some_and(|all| is.left <= all.left && is.top <= all.top && is.right >= all.right && is.bottom >= all.bottom)
 }
 
 /// What the first Purrlord hears when another one is started.
@@ -450,6 +535,22 @@ mod tests {
         let bitmap = bitmap(&Image::new(&[1, 2, 3, 255, 4, 5, 6, 255], 1, 2));
         assert_eq!((bitmap.len(), bitmap[0], bitmap[4], bitmap[8], bitmap[14]), (48, 40, 1, 2, 32));
         assert_eq!(bitmap[40..], [6, 5, 4, 255, 3, 2, 1, 255]);
+    }
+
+    /// Over ssh there are none.
+    #[test]
+    fn every_screen_has_a_name_that_stays() {
+        let screens = screens();
+        println!("{} screens", screens.len());
+        for (i, (today, always, _)) in screens.iter().enumerate() {
+            assert!(today.starts_with(r"\\.\") && always.starts_with(r"\\?\"), "{today} {always}");
+            assert!(screens[..i].iter().all(|other| other.1 != *always), "{always} is there twice");
+        }
+        let mut full = Full::new();
+        let first = full.look([0.0, 0.0]);
+        println!("a window fills the first: {first}");
+        assert!(!first || !full.over.is_null(), "something has to fill it");
+        assert!([0.0, 2.0].contains(&lift([-5_000.0, 5_000.0])), "a spot on none of them is on the nearest one");
     }
 
     /// How much of the picture is of about this colour.

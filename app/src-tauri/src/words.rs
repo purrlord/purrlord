@@ -192,7 +192,7 @@ mod tests {
             assert!(!ALL[0].say(at).is_empty(), "nothing is written for {at}");
         }
         assert_eq!(ALL[0].say("tray.nothing"), "");
-        assert_eq!(ALL[1].count("tray.unread", 3), "Unread reports: 3");
+        assert_eq!(ALL[1].count("tray.unread", 3), "Reports unread for over an hour: 3");
     }
 
     #[test]

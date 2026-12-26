@@ -52,6 +52,11 @@
         <span class="name"><span data-say="choices.calm"></span><small data-say="settings.calm-why"></small></span>
         <input type="checkbox" role="switch" data-pick="motion" data-is="calm">
       </label>
+      <div class="row">
+        <span class="name"><span id="keys" data-say="settings.keys"></span><small id="keys-why" role="status" data-keys-why></small></span>
+        <button type="button" class="quiet" data-pick="keys-off" data-when="keys" aria-describedby="keys" data-say="settings.keys-off"></button>
+        <button type="button" data-pick="keys-wait" aria-describedby="keys keys-why" data-keys></button>
+      </div>
     </section>
 
     <section aria-labelledby="things">
@@ -95,6 +100,14 @@
           <label><input type="radio" name="spread" data-one="spread" value="right"><span data-say="settings.right"></span></label>
           <label><input type="radio" name="spread" data-one="spread" value="wide"><span data-say="settings.wide"></span></label>
         </div>
+        <label class="row" data-when="screens">
+          <span class="name"><span data-say="settings.screen"></span><small data-when="away" data-say="settings.screen-away"></small></span>
+          <span class="one">
+            <select data-one="screen">
+              <option value="main" data-say="settings.screen-main"></option>
+            </select>
+          </span>
+        </label>
         <div class="row">
           <span class="name" id="moved" data-say="settings.moved"></span>
           <button type="button" data-pick="seats" aria-describedby="moved" data-say="settings.put-back"></button>
