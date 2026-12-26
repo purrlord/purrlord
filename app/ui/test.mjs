@@ -5318,7 +5318,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.equal(kit.move.replace(/-flow$/, ''), `${kit.coat}-fall`);
   advance(4_000, look);
   assert.ok(!kit.hung && !kit.up && Math.abs(kit.where(now) - kit.home) <= 240, 'it is down, and that is its seat');
-  // Nobody drew a kitten that falls over backwards: it comes down as it is, or goes over in the one picture.
+  // Thrown up it paddles on its back, rolls up into a ball, and comes down flat on its belly. It does not lie there: it
+  // blinks and sits up.
+  const tumbles = MOVES[`${kit.coat}-flip-flow`];
   for (const way of ['plain', 'flip', 'spins', 'whirl']) {
     advance(4_000, look);
     hold(220);
@@ -5326,16 +5328,19 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     vm.runInContext(`bag = ['${way}']; fellLast = null`, context);
     stage.heard.pointerup({});
     const { air } = kit.hung;
-    assert.ok(!air.flip && !air.wait && air.over === (way === 'spins' || way === 'whirl'), `a kitten ${way}`);
-    const turned = [];
-    while (kit.hung && turned.length < 400) {
-      if (kit.hung.air.down == null) turned.push(kit.hung.air.phi);
+    assert.ok(!air.over && Boolean(air.flip) === (way !== 'plain'), `a kitten ${way}`);
+    if (way === 'flip' || way === 'whirl') assert.equal(air.flip.way, 'flip', 'it is too short for a whirl');
+    if (air.flip?.ball) assert.deepEqual([...air.flip.ball], [...tumbles.phases.twist.slice(-7, -5)]);
+    const shown = new Set();
+    let lay = 0;
+    for (let t = 0; t < 8_000 && kit.hung; t += 8) {
+      if (kit.move === `${kit.coat}-flip-flow`) shown.add(kit.frame);
+      if (kit.hung.air.down != null) lay += 8;
       advance(8, look);
     }
     assert.ok(!kit.hung, 'it is down');
-    const last = turned.at(-1) / (2 * Math.PI);
-    assert.ok(Math.abs(last - Math.round(last)) < 0.03 && Math.abs(Math.round(last)) === (air.over ? Math.abs(Math.round(air.to / (2 * Math.PI))) : 0), `a kitten ${way}: upright, ${last} times round`);
-    assert.ok(!air.over || Math.abs(last) > 0.9, `a kitten ${way}`);
+    assert.ok(lay < 1_900, `a kitten ${way}: up again after ${lay} ms`);
+    if (way !== 'plain') for (const frame of [tumbles.phases.reach.at(-1), ...tumbles.phases.land]) assert.ok(shown.has(frame), `a kitten ${way}: ${frame} of ${[...shown]}`);
   }
   advance(4_000, look);
   heard.point({ payload: { x: 5, y: 5 } });
@@ -5392,6 +5397,21 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(kits().every((c) => !c.busy), 'and back');
   }
   advance(60_000, look);
+  { // First it sniffs until it sneezes, which gives it a turn, and then it pats at the powder.
+    vm.runInContext("last = { x: Math.round(cats.get('k').where(performance.now())) - 60, y: 300 }; strew(cats.get('a'), performance.now())", context);
+    const seen_ = new Map(kits().map((each) => [each, []]));
+    advance(60_000, () => {
+      look();
+      for (const [each, list] of seen_) if (each.move === `${each.coat}-sniff-flow` && list.at(-1) !== each.frame) list.push(each.frame);
+    });
+    for (const [each, list] of seen_) {
+      const { sniff, sneeze, who, pat } = MOVES[`${each.coat}-sniff-flow`].phases;
+      const firsts = [sniff[0], sneeze.at(-1), who[0], pat[0]].map((frame) => list.indexOf(frame));
+      assert.ok(firsts.every((at, i) => at >= 0 && (!i || at > firsts[i - 1])), `${each.coat} sneezes: ${firsts}`);
+    }
+    advance(60_000, look);
+    assert.ok(kits().every((c) => !c.busy), 'and back');
+  }
 
   // Water: the bottle is nothing to them, asked from their own menu too, but one that is hit shakes itself or enjoys it,
   // where it is.
@@ -5421,33 +5441,40 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const stood = wet.where(now); // at home, or where it was playing
     advance(2_500, () => { look(); if (wet.busy === 'water') did.add(part(wet)); });
     stage.heard.pointerup({ type: 'pointerup' });
-    assert.ok(did.size && wet.where(now) === stood, `${wet.coat} is hit and stays: ${[...did]}, ${wet.where(now) - stood} away`);
+    const hopped = wet.where(now) - stood; // one that does not like it may hop back once, away from the water
+    assert.ok(did.size && (hopped === 0 || (did.has('spook') && !fond(wet) && Math.abs(hopped) < 60 && Math.sign(hopped) === Math.sign(stood - at[0]))), `${wet.coat} is hit and stays: ${[...did]}, ${hopped} away`);
     vm.runInContext("quit('escape', performance.now())", context);
     for (let t = 0; t < 30_000; t += 500) {
       advance(500, () => { look(); if (wet.busy === 'water') did.add(part(wet)); });
     }
-    assert.ok(did.has(fond(wet) ? 'pet' : 'groom'), `${wet.coat}: ${[...did]}`);
+    assert.ok(did.has(fond(wet) ? 'splash' : 'groom'), `${wet.coat}: ${[...did]}`);
     assert.ok(kits().every((c) => !c.busy && !c.sport), 'and back');
     heard.point({ payload: { x: 5, y: 5 } });
   }
   { // As it was filmed: it ducks, shakes itself once, is thrown on its bottom by it and sits up, all where it is. Water flies
     // off its coat only while it shakes.
-    const TAKES = vm.runInContext('TAKES', context);
     clear();
     come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
     advance(20_000, look);
     const wet = kits().find((c) => !fond(c));
     const film = `${wet.coat}-shake-flow`;
-    [MOVES[film], TAKES[`${wet.coat}-shake`]] = [films['tabbykit-shake-flow'], [film]];
     vm.runInContext('frolics = performance.now() + 60_000', context);
     for (let t = 0; t < 60_000 && (wet.busy || antic(wet) || wet.step.to != null); t += 100) advance(100, look);
     context.asked = cats.get('a');
     vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
     assert.ok(vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(wet) !== false && wet.busy === 'water');
-    const [stood, frames, flew, known] = [wet.where(now), [], new Set(), new Set()];
+    const from = wet.where(now);
+    const [spook, scared] = [MOVES[`${wet.coat}-spook-flow`], []];
+    for (let t = 0; t < 6_000 && wet.move !== film; t += 16) {
+      if (wet.move === `${wet.coat}-spook-flow` && scared.at(-1) !== wet.frame) scared.push(wet.frame);
+      advance(16, look);
+    }
+    assert.deepEqual(scared, [...spook.order].filter((frame, i) => frame !== spook.order[i - 1]), 'a fright first, all of it');
+    assert.ok(Math.abs(wet.where(now) - from) > 25 && Math.abs(wet.where(now) - from) < 60, `one hop: ${wet.where(now) - from}`);
+    const [stood, frames, flew, known] = [wet.where(now), [wet.frame], new Set(), new Set()];
     for (let t = 0; t < 12_000; t += 16) {
       advance(16, look);
-      if (wet.move !== film) { if (frames.length) break; continue; }
+      if (wet.move !== film) break;
       if (frames.at(-1) !== wet.frame) frames.push(wet.frame);
       const { drops } = vm.runInContext('rod', context);
       if (drops.some((each) => !known.has(each))) flew.add(wet.frame);
@@ -5455,28 +5482,61 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.equal(wet.where(now), stood, 'it stays where it is');
     }
     const { order, phases } = MOVES[film];
-    if (frames[0] !== order[0]) frames.unshift(order[0]);
     assert.deepEqual(frames, [...order].filter((frame, i) => frame !== order[i - 1]), 'once, from the first frame to the last');
     assert.ok(flew.size > 5 && [...flew].every((frame) => phases.shake.includes(frame) || frame === phases.over[0]), `water flies off it while it shakes, and not before or after: ${[...flew]}`);
     advance(500, look);
     assert.equal(part(wet), 'groom', 'and then it washes');
+    const moves = new Set();
+    vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(wet);
+    advance(3_000, () => { look(); moves.add(part(wet)); });
+    assert.ok(moves.has('shake') && !moves.has('spook'), `by the second time it knows: ${[...moves]}`);
     vm.runInContext("quit('escape', performance.now())", context);
     advance(20_000, look);
     assert.ok(!wet.busy);
-    unread_(film);
-    delete MOVES[film];
-    delete TAKES[`${wet.coat}-shake`];
+    heard.point({ payload: { x: 5, y: 5 } });
+  }
+  for (const how of ['ends', 'calm', 'crowded']) { // In the middle of the fright its session ends, or less movement is asked for; or somebody sits where it would hop.
+    clear();
+    come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
+    advance(20_000, look);
+    const wet = kits().find((c) => !fond(c));
+    vm.runInContext('frolics = performance.now() + 60_000', context);
+    for (let t = 0; t < 60_000 && (wet.busy || antic(wet) || wet.step.to != null); t += 100) advance(100, look);
+    Object.assign(context, { asked: cats.get('a'), wet });
+    vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
+    const [sat, next] = [wet.where(now), kits().find((c) => c !== wet)];
+    if (how === 'crowded') { // the water comes from the other side
+      next.x = next.home = sat - 60;
+      vm.runInContext('rod.nx = wet.x + 80', context);
+    }
+    vm.runInContext('drips(wet, rod, performance.now())', context);
+    advance(150, look);
+    assert.equal(part(wet), 'spook');
+    if (how === 'crowded') {
+      for (let t = 0; t < 6_000 && part(wet) === 'spook'; t += 40) { advance(40, look); assert.equal(wet.where(now), sat, 'not on top of the next one'); }
+      assert.equal(part(wet), 'shake');
+    } else if (how === 'calm') {
+      vm.runInContext("quit('escape', performance.now()); hush(true)", context);
+      advance(3_000, look);
+      assert.ok(!wet.busy && Math.abs(wet.where(now) - wet.home) < 1, `with less movement it is back at once: ${wet.busy}, ${wet.where(now) - wet.home}`);
+      vm.runInContext('hush(false)', context);
+    } else {
+      come(...['a', next.id].map((id) => of(id, 'a', 'work')));
+      vm.runInContext("quit('gone', performance.now())", context);
+      for (let t = 0; t < 1_000; t += 40) advance(40, look);
+      assert.ok(!['spook', 'shake', 'groom'].includes(part(wet)), `it goes at once, and does not dry itself first: ${part(wet)}`);
+    }
+    vm.runInContext("if (rod) quit('escape', performance.now())", context);
+    advance(20_000, look);
     heard.point({ payload: { x: 5, y: 5 } });
   }
   { // One that is fond of water pats at the puddle, where it sits: it splashes when a paw comes down, and not between.
-    const TAKES = vm.runInContext('TAKES', context);
     clear();
     const id = [...'klmnopqrst'].find((each) => fond({ id: each }));
     come(of('a', 'a', 'work'), of(id, 'a', 'rest'));
     advance(20_000, look);
     const wet = cats.get(id);
     const film = `${wet.coat}-splash-flow`;
-    [MOVES[film], TAKES[`${wet.coat}-splash`]] = [films['tabbykit-splash-flow'], [film]];
     vm.runInContext('frolics = performance.now() + 60_000', context);
     for (let t = 0; t < 60_000 && (wet.busy || antic(wet) || wet.step.to != null); t += 100) advance(100, look);
     context.asked = cats.get('a');
@@ -5501,14 +5561,44 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     vm.runInContext("quit('escape', performance.now())", context);
     advance(20_000, look);
     assert.ok(!wet.busy);
-    unread_(film);
-    delete MOVES[film];
-    delete TAKES[`${wet.coat}-splash`];
     heard.point({ payload: { x: 5, y: 5 } });
   }
   clear();
   come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
   advance(20_000, look);
+
+  { // Four of them, each in another coat, are hit at the same moment: none is without its picture for a moment.
+    clear();
+    const ids = Object.fromEntries(['tabbykit', 'cheesekit', 'tuxedokit', 'calicokit'].map((coat) => [coat, null]));
+    come(...['a', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r'].map((id, i) => of(id, i < 1 ? 'a' : i < 5 ? 'a' : 'b', i ? 'rest' : 'work')));
+    advance(20_000, look);
+    for (const each of kits()) ids[each.coat] ??= each;
+    const wet = Object.values(ids).filter(Boolean);
+    assert.equal(wet.length, 4, 'one in each coat');
+    vm.runInContext('frolics = performance.now() + 60_000', context);
+    context.asked = cats.get('a');
+    vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
+    advance(1_000, look);
+    for (const each of wet) vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(each);
+    const [seen_, moves] = [vm.runInContext('seen', context), new Set()];
+    advance(12_000, () => {
+      look();
+      for (const each of wet) {
+        moves.add(each.move);
+        assert.ok(seen_.has(each.move), `${each.move} is shown before it was read`);
+      }
+    });
+    assert.equal(new Set([...moves].filter((move) => /-(shake|splash)-flow/.test(move)).map((move) => move.split('-')[0])).size, 4, `each in its own films: ${[...moves]}`);
+    vm.runInContext("quit('escape', performance.now())", context);
+    advance(20_000, look);
+    const [CAP, held, stays] = ['CAP', 'total(warmed.keys())', 'total(kept())'].map((name) => vm.runInContext(name, context));
+    vm.runInContext('room(0)', context);
+    assert.ok(vm.runInContext('total(warmed.keys())', context) <= Math.max(CAP, stays), `and afterwards they are let go of: ${held}`);
+    heard.point({ payload: { x: 5, y: 5 } });
+    clear();
+    come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
+    advance(20_000, look);
+  }
 
   // With less movement nobody goes anywhere.
   heard.calm({ payload: true });
@@ -7474,6 +7564,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       const steps = new Set([mug.place.from, ...(mug.shoved ? [] : [mug.left])]);
       let before = mug.left;
       let high = Infinity;
+      const leans = new Set();
       const look = () => {
         assert.ok(mug.falls != null || mug.left >= before, 'it is never taken back');
         if (mug.falls == null) {
@@ -7484,6 +7575,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
           high = mug.up + mug.high;
         }
         before = mug.left;
+        if (!baby) return;
+        leans.add(cat.move.replace(/^[a-z]+-/, '').replace(/-flow.*/, ''));
+        const heaves = MOVES[`${cat.coat}-cup-flow`];
+        if (mug.shoved && cat.move === `${cat.coat}-cup-flow` && heaves.phases.push.includes(cat.frame)) {
+          const paw = cat.off + heaves.tips[cat.frame] - vm.runInContext('HOOKS', world);
+          assert.ok(paw - mug.left < 8 && mug.left - paw < 8, `its paws are at the mug: ${paw} and ${mug.left}`);
+        }
       };
       upTo(7.8, look);
       assert.ok(mug.done >= 2 && mug.done <= 3 && mug.falls == null, `${mug.done} shoves by then`);
@@ -7491,6 +7589,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(mug.done === NUDGES - 1 && mug.falls == null && steps.size === NUDGES, `nine and a half minutes: ${[...steps]}`);
       for (let t = 0; t < 700 && mug.lies == null; t++) { advance(100, look); if (t % 100 === 0) tell(...others, mine('wait')); }
       assert.ok(mug.lies != null && mug.up + mug.high < 10 && cat.spilt, 'after ten it is down');
+      if (baby) assert.ok(leans.has('cup') && leans.has('poke') && leans.has('spook'), `it pokes it, leans on it, and has a fright when it falls: ${[...leans]}`);
       assert.ok(mug.at + mug.left + 34 <= 3008, 'on the screen');
       wait_(1);
       assert.ok(!mugs.size && !shown().length, 'and it is taken away after a while');

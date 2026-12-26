@@ -2599,7 +2599,7 @@ class Cat {
     say({ cat: this.id, seat: this.slot, put: Math.round(this.x), from: Math.round(h.nh - h.tall), top: Math.round(h.top), swung: Math.round(h.wide * 57.3), frames: h.frames, ms: Math.round(h.age * 1000), thrown: [Math.round(a.vx), Math.round(a.vh)], air: Math.round(a.long * 1000), flips: Boolean(a.flip), way: a.flip ? a.flip.way : a.way, turns: a.flip ? a.flip.turns : a.over ? a.to / (2 * Math.PI) : 0, ...(place ? { onto: place.thing.kind, high: place.up } : null) });
     h.t = now;
     h.still = false;
-    this.wake = now + 2500; // by then it is down, whether or not the fall was drawn
+    this.wake = now + Math.max(2500, 1000 * (a.long + (a.flip?.sits || 0) + 0.5)); // by then it is down, whether or not the fall was drawn
     this.sway(now); // the first of its frames in the air, at once
     fly();
   }

@@ -445,8 +445,10 @@ function* dabbed(cat, r) {
   else {
     if (!r.met.has(cat)) {
       r.met.set(cat, { fled: false, runs: false, wet: false });
-      if (!cat.up) yield* acting(cat, `${cat.coat}-spook`, r.nx < cat.x);
+      const flip = r.nx < cat.x;
+      if (!cat.up) yield* acting(cat, `${cat.coat}-spook`, flip, leeway(cat, flip ? 1 : -1) < 90); // not on top of the next one
     }
+    if (calm || cat.state === 'gone') return yield* rested(cat);
     yield* shaken(cat, r, () => ({ flip: r.nx < cat.x }));
     yield film('groom', rand(2.5, 4));
   }
@@ -585,7 +587,7 @@ function dries(why, now) {
   pack.forEach(treads);
   for (const cat of [...cats.values()]) {
     if (cat.busy !== 'water') continue;
-    if (why !== 'hidden' && !calm && young(cat.coat) && cat.move === wetly(cat.coat, 'shake')) continue; // it is on its way to its bottom: that is seen to its end
+    if (why !== 'hidden' && !calm && cat.state !== 'gone' && young(cat.coat) && [wetly(cat.coat, 'spook'), wetly(cat.coat, 'shake')].includes(cat.move)) continue; // it has had its fright and is on its way to its bottom: that is seen to its end
     cat.script = dried(cat, why === 'hidden' || calm ? 0 : rand(0.1, 0.9));
     if (cat.arc) continue; // when it has landed
     cat.x = cat.where(now);
