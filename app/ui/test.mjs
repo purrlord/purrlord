@@ -39,7 +39,7 @@ let tagWide = 120;
    toys; under these the session's window, if it has one, and a photo, if there can be one, and beside that the coats and
    the age. Of a piece of furniture: its looks side by side, and beside them putting it away. */
 const rows = (menu) => menu.children.flatMap((group) => group.children);
-const dyes = (group) => group.children.length === 8; // with the dyed coats there are two rows of faces, and everything beside them stands in the middle
+const dyes = (group) => group.children.length > 5; // with the dyed coats there are two rows of faces, and everything beside them stands in the middle
 const wide = (menu) => {
   const [first, second] = menu.children.map((group) => group.children.length);
   if (menu.classList.contains('looks')) return [second ? 116 * first + 13 : 0, 72, second ? 124 : 72];
@@ -8463,12 +8463,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
     for (const [name, all] of Object.entries(had)) kept[name] = JSON.stringify(all);
     kept.things = JSON.stringify(Object.fromEntries(['wheel', 'tower', 'bowl'].map((kind) => [kind, { up, asked: true }])));
-    const world = vm.createContext(page({ ...window, innerWidth: wide }));
+    const own = { ...window, innerWidth: wide };
+    const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
     for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
-    return { run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
+    return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
   const mum = (i, state = 'work') => ({ ...session(state, i), id: `m${i}`, kin: `m${i}`, child: false, aide: false });
   const aide = (i, n) => ({ ...session('work', i), id: `m${i}:${n}`, kin: `m${i}`, child: true, aide: true });
@@ -8535,6 +8536,23 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       seats.push(all.get('chip').home);
     }
     assert.equal(new Set(seats).size, 1, `its seat: ${seats}`);
+  }
+
+  { // A kitten that was put somewhere by hand stays there. On a narrower screen somebody else who was put down comes back beside it, not on it.
+    const { all, run, own } = await open(2560, false);
+    tell(mum(0), aide(0, 1), mum(1));
+    advance(20_000);
+    for (const [id, x] of [['m1', 500], ['m0', 1320], ['m0:1', 1552]]) {
+      run("{ const cat = cats.get(id_); cat.byHand = cat.ashore = true; moved[cat.slot] = width() - x_; cat.home = cat.x = x_; cat.put(x_); if (!cat.aide) lairs[cat.id] = [moved[cat.slot], Date.now()]; }", { id_: id, x_: x });
+    }
+    tell(mum(0), aide(0, 1));
+    advance(60_000);
+    assert.ok(!all.has('m1'));
+    own.innerWidth = 1440;
+    run('reseat()');
+    tell(mum(0), aide(0, 1), mum(1));
+    advance(1_000);
+    assert.ok(Math.abs(all.get('m1').home - all.get('m0:1').home) >= 60, `${all.get('m1').home} and ${all.get('m0:1').home}`);
   }
 
   const { all, run } = await open(1920, false);

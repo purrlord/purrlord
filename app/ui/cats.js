@@ -357,9 +357,11 @@ const clearance = (cat, x, list) => Math.min(Infinity, ...list.map((each) => Mat
 /* The seat of a cat that was put down by hand: where it was put, however near to somebody that is. On a narrower screen
    that spot may be beyond the edge, or behind furniture that had to move, and so may be those of others: then it sits as
    near to it as it can and clear of `there`, and in front of furniture only if there is no room beside it. Where it was
-   put is not forgotten, and on the wider screen it is there again. */
+   put is not forgotten, and on the wider screen it is there again. The kitten of an agent makes room for a session, but not
+   where it was put by hand itself. */
 function lodged(cat, there) {
   const x = placedAt(moved[cat.slot]);
+  there = [...there, ...[...cats.values()].filter((each) => each !== cat && each.aide && each.byHand && each.home != null && each.state !== 'gone' && !there.includes(each))];
   if (asPlaced(moved[cat.slot]) || clearance(cat, x, there) >= BODY) return x;
   const [out, spots] = [taken(), []];
   for (let each = NEAR; each <= width() - NEAR; each += 4) spots.push(each);
