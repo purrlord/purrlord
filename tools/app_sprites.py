@@ -11,7 +11,7 @@ whose frames are not here (--drop writes it all the same, without them).
 A move becomes one strip of its frames side by side, already at the size the app shows it
 (twice that in pixels, for sharp screens), so the app never scales a picture. A strip holds eight frames unless
 moves.js says another number (`n`). Strips are WebP at quality 86,
-those taken from a film at 78, and the haze round the cat is taken off first: clean(). moves.js tells the app how big a frame is, how high the cat reaches in it,
+those taken from a film at 74, and the haze round the cat is taken off first: clean(). moves.js tells the app how big a frame is, how high the cat reaches in it,
 and which frame is up at each tick. Without --strips the menu bar icon and the app icon are drawn from frames too.
 
 A move is handed over as a folder, art/staging/<move>/: its frames 00.png, 01.png ... in the order they are played, all
@@ -111,7 +111,7 @@ def band(name, frames, order, aloft=False, soft=SOFT, gauge=None):
         peak.append(round((sum(x * v for x, v in enumerate(top)) / sum(top) - fw / 2) / sharp))
     strip, moved = fur.even(strip, name, w, h, cols, gauge)
     # nobody sees the difference in a frame that is up for a twenty-fourth of a second
-    clean(strip).save(OUT / f"{name}.webp", quality=78 if film else 86, alpha_quality=70 if film else 80, method=6)
+    clean(strip).save(OUT / f"{name}.webp", quality=74 if film else 86, alpha_quality=60 if film else 80, method=6)
     pw, ph = round(w / sharp), round(h / sharp)
     move = {"w": pw, "h": ph} | ({} if n == 8 else {"n": n}) | ({"cols": cols, "px": soft} if film else {}) | {"tall": tall, "order": order}
     if aloft or name.endswith(("-hang", "-fall")):
