@@ -12,6 +12,7 @@ mod go;
 mod home;
 mod keys;
 mod login;
+mod mend;
 mod news;
 mod photo;
 mod screens;
@@ -42,6 +43,8 @@ use words::{Language, Tongue};
 /// How tall the strip is, in screen points: a cat hanging from the hand at its full length, with room over it to
 /// be lifted, shaken and thrown up.
 const STRIP: f64 = 480.0;
+/// What its window is called.
+const STRIP_NAME: &str = "strip";
 /// How often the sessions are looked at.
 const EVERY: Duration = Duration::from_secs(2);
 /// How often the pointer is looked at: while a cat is in hand or a toy is out, while it is where it could reach a
@@ -81,6 +84,8 @@ struct Shared {
     tools: Mutex<Tools>,
     /// The keys that lead to who has waited longest, kept between runs in the same way. None at first.
     keys: Mutex<Shortcut>,
+    /// The sessions in WSL get cats too, kept between runs in the same way. Off at first.
+    wsl: AtomicBool,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
     /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
@@ -89,6 +94,10 @@ struct Shared {
     newer: Mutex<Option<news::Version>>,
     /// The strip is on screen.
     up: AtomicBool,
+    /// Its page died and is not back yet: there is nothing to show.
+    fallen: AtomicBool,
+    /// How often that happened, to it and to the other windows.
+    falls: mend::Falls,
     /// A film or a game fills the screen, and the strip makes room for it.
     #[cfg(windows)]
     full: AtomicBool,
@@ -134,6 +143,15 @@ impl Shared {
     fn things(&self) -> [bool; tray::THINGS.len()] {
         std::array::from_fn(|i| self.standing[i].load(Ordering::Relaxed))
     }
+
+    /// Whether the strip is out of sight even while there are cats: it was hidden in the menu, or makes room for a film.
+    fn away(&self) -> bool {
+        #[cfg(windows)]
+        if self.full.load(Ordering::Relaxed) {
+            return true;
+        }
+        self.hidden.load(Ordering::Relaxed)
+    }
 }
 
 /// A spot on the strip, in points from its top left corner.
@@ -157,6 +175,8 @@ struct Hello {
     spread: &'static str,
     /// Whether the photos it makes can be kept. In the browser there is nobody to do that.
     photo: bool,
+    /// Whether the strip stays out of sight until the page hears otherwise.
+    away: bool,
     /// The words for all it says, and which language that is.
     #[serde(flatten)]
     language: &'static Language,
@@ -168,6 +188,10 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
     shared.playing.store(false, Ordering::Relaxed);
     shared.carrying.store(false, Ordering::Relaxed);
     hold(&window, &shared, false);
+    let away = shared.away();
+    if shared.fallen.swap(false, Ordering::Relaxed) {
+        show(&window, &shared, !away && !shared.cats.lock().unwrap().is_empty()); // it died, and is back
+    }
     Hello {
         log: logging(),
         calm: *shared.calm.lock().unwrap(),
@@ -175,6 +199,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
         tags: shared.tags.lock().unwrap().name(),
         spread: shared.spread.lock().unwrap().name(),
         photo: true,
+        away,
         language: shared.language(),
     }
 }
@@ -314,6 +339,7 @@ fn logging() -> bool {
 fn show(window: &WebviewWindow, shared: &Shared, on: bool) {
     #[cfg(windows)]
     let on = on && !shared.full.load(Ordering::Relaxed);
+    let on = on && !shared.fallen.load(Ordering::Relaxed);
     shared.up.store(on, Ordering::Relaxed);
     if window.is_visible().unwrap_or(false) != on {
         #[cfg(windows)]
@@ -603,7 +629,7 @@ fn pointer(window: &WebviewWindow, shared: &Shared) -> Option<Spot> {
 
 /// Watches the pointer while the strip is up and tells the page where on the strip it is. The page knows where
 /// its cats are and answers with `grab` when the pointer reaches one or leaves it.
-fn follow(window: WebviewWindow, shared: Arc<Shared>) {
+fn follow(app: AppHandle, shared: Arc<Shared>) {
     // PURRLORD_POINT=x,y stands the pointer at one spot on the strip, to try picking a cat up without a hand.
     let fixed = std::env::var("PURRLORD_POINT").ok().and_then(|at| {
         let (x, y) = at.split_once(',')?;
@@ -614,6 +640,10 @@ fn follow(window: WebviewWindow, shared: Arc<Shared>) {
         let mut carried: Option<Instant> = None;
         let mut noted = Instant::now();
         loop {
+            let Some(window) = app.get_webview_window(STRIP_NAME) else {
+                thread::sleep(POINTER[2]); // it is being made anew, see `mend`
+                continue;
+            };
             let held = shared.held.load(Ordering::Relaxed);
             let carrying = shared.carrying.load(Ordering::Relaxed);
             let playing = shared.playing.load(Ordering::Relaxed);
@@ -693,10 +723,38 @@ fn stays(window: &WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn stays(_window: &WebviewWindow) {}
 
+/// The strip, still out of sight, and clicks go through it.
+fn strip(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let window = WebviewWindowBuilder::new(app, STRIP_NAME, WebviewUrl::App("index.html".into()))
+        .title("Purrlord")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .focusable(false)
+        .accept_first_mouse(true)
+        .visible(false)
+        .build()?;
+    thrift(&window);
+    #[cfg(windows)]
+    {
+        let at = window.hwnd()?.0 as isize;
+        window.run_on_main_thread(move || win::settle(at as _))?; // nobody else may change how a window of that thread works
+        win::heed(&window);
+    }
+    window.set_ignore_cursor_events(true)?;
+    stays(&window);
+    Ok(window)
+}
+
 /// Watches whether something fills the screen the cats are on, and takes the strip away while it does. On a Mac that has a
 /// space of its own.
 #[cfg(windows)]
-fn make_room(window: WebviewWindow, shared: Arc<Shared>) {
+fn make_room(app: AppHandle, shared: Arc<Shared>) {
     thread::spawn(move || {
         let mut screen = win::Full::new();
         loop {
@@ -705,7 +763,9 @@ fn make_room(window: WebviewWindow, shared: Arc<Shared>) {
             let full = screen.look([left + wide / 2.0, top + tall / 2.0]);
             if shared.full.swap(full, Ordering::Relaxed) != full {
                 let on = !shared.hidden.load(Ordering::Relaxed) && !shared.cats.lock().unwrap().is_empty();
-                show(&window, &shared, on);
+                if let Some(window) = app.get_webview_window(STRIP_NAME) {
+                    show(&window, &shared, on);
+                }
             }
         }
     });
@@ -719,7 +779,7 @@ fn main() {
     let builder = tauri::Builder::default();
     // Starting up must not take the keyboard away from whatever the user is typing in.
     #[cfg(target_os = "macos")]
-    let builder = builder.activate_ignoring_other_apps(false);
+    let builder = builder.activate_ignoring_other_apps(false).on_web_content_process_terminate(|page| mend::fell(page.app_handle(), page.label(), false));
     builder
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, settings::settings, settings::words, settings::choose, settings::shut])
@@ -730,10 +790,11 @@ fn main() {
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
             // seats are, which coding agents were turned on or off, the language, how many house cats there are, "on" or
-            // "off" for news of a newer version, the keys that lead to who waits, and which screen the cats are on.
-            const KEPT: [&str; 9] = ["motion", "tags", "spread", "tools", "language", "house", "news", "keys", "screen"];
+            // "off" for news of a newer version and for the sessions in WSL, the keys that lead to who waits, and which screen
+            // the cats are on.
+            const KEPT: [&str; 10] = ["motion", "tags", "spread", "tools", "language", "house", "news", "wsl", "keys", "screen"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_keys, kept_screen] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_wsl, kept_keys, kept_screen] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -745,45 +806,31 @@ fn main() {
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
             *shared.house.lock().unwrap() = kept_house.as_deref().map(House::kept).unwrap_or_default();
-            shared.news.store(kept_news.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|said| said.trim() == "on"), Ordering::Relaxed);
+            for (choice, file) in [(&shared.news, &kept_news), (&shared.wsl, &kept_wsl)] {
+                choice.store(file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|said| said.trim() == "on"), Ordering::Relaxed);
+            }
             let (wakes, woken) = mpsc::channel();
 
             // Before the page: it says at once how much its cats move and which furniture is up.
             app.manage(tray::Items::new(app.handle())?);
 
-            let window = WebviewWindowBuilder::new(app, "strip", WebviewUrl::App("index.html".into()))
-                .title("Purrlord")
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .always_on_top(true)
-                .visible_on_all_workspaces(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .focused(false)
-                .focusable(false)
-                .accept_first_mouse(true)
-                .visible(false)
-                .build()?;
-            thrift(&window);
-            #[cfg(windows)]
-            win::settle(window.hwnd()?.0);
-            window.set_ignore_cursor_events(true)?;
-            stays(&window);
+            let window = strip(app.handle())?;
             shared.lean.store(unplugged(), Ordering::Relaxed);
             place(&window, &shared);
-            follow(window.clone(), shared.clone());
+            follow(app.handle().clone(), shared.clone());
             #[cfg(windows)]
-            make_room(window.clone(), shared.clone());
+            make_room(app.handle().clone(), shared.clone());
 
-            let (strip, state) = (window.clone(), shared.clone());
+            let state = shared.clone();
             // What each item does. The windows have the same choices, and more, and ask for them by such names too.
             let chosen = move |app: &AppHandle, item: &str| {
                 match item {
                     "toggle" => {
                         let hide = !state.hidden.load(Ordering::Relaxed);
                         state.hidden.store(hide, Ordering::Relaxed);
-                        show(&strip, &state, !hide && !state.cats.lock().unwrap().is_empty());
+                        if let Some(strip) = app.get_webview_window(STRIP_NAME) {
+                            show(&strip, &state, !hide && !state.cats.lock().unwrap().is_empty());
+                        }
                     }
                     "tags-full" | "tags-brief" | "tags-mine" | "tags-none" => {
                         let Some(now) = Tags::asked(item) else { return };
@@ -791,7 +838,7 @@ fn main() {
                         if let Some(file) = &kept_tags {
                             now.keep(file);
                         }
-                        let _ = strip.emit("tags", now.name());
+                        let _ = app.emit("tags", now.name());
                     }
                     "motion" => {
                         let calm = !state.calmed.load(Ordering::Relaxed);
@@ -801,7 +848,7 @@ fn main() {
                             let _ = file.parent().map(std::fs::create_dir_all);
                             let _ = std::fs::write(file, if calm { "calm" } else { "lively" });
                         }
-                        let _ = strip.emit("calm", calm);
+                        let _ = app.emit("calm", calm);
                     }
                     // Also when it is the one they have: then all go back to their seats there.
                     "spread-left" | "spread-center" | "spread-right" | "spread-wide" => {
@@ -810,7 +857,7 @@ fn main() {
                         if let Some(file) = &kept_spread {
                             now.keep(file);
                         }
-                        let _ = strip.emit("spread", now.name());
+                        let _ = app.emit("spread", now.name());
                     }
                     // The cats of one that was turned off leave when the sessions are looked at next.
                     "tool-claude" | "tool-codex" | "tool-opencode" | "tool-gemini" => {
@@ -846,6 +893,14 @@ fn main() {
                             tray::sign(app, &state);
                         }
                     }
+                    "wsl" => {
+                        let on = !state.wsl.load(Ordering::Relaxed);
+                        state.wsl.store(on, Ordering::Relaxed);
+                        if let Some(file) = &kept_wsl {
+                            let _ = file.parent().map(std::fs::create_dir_all);
+                            let _ = std::fs::write(file, if on { "on" } else { "off" });
+                        }
+                    }
                     "newer" => news::open(),
                     _ if item.starts_with("screen-") => {
                         let id = item.trim_start_matches("screen-");
@@ -861,10 +916,13 @@ fn main() {
                             }
                         }
                         *state.screen.lock().unwrap() = next;
-                        place(&strip, &state);
+                        if let Some(strip) = app.get_webview_window(STRIP_NAME) {
+                            place(&strip, &state);
+                        }
                     }
                     // Pressed, from wherever: see `keys`.
                     "next" => {
+                        let Some(strip) = app.get_webview_window(STRIP_NAME) else { return }; // it is being made anew
                         let next = state.waits.lock().unwrap().next();
                         return next.into_iter().for_each(|id| send(&strip, &state, id));
                     }
@@ -873,18 +931,21 @@ fn main() {
                     "login" => login::turn(!login::on()),
                     // The page makes it and hands it over, see `photo`.
                     "photo" => {
-                        let _ = strip.emit("photo", ());
+                        let _ = app.emit("photo", ());
                     }
                     "seats" => {
-                        let _ = strip.emit("seats", ());
+                        let _ = app.emit("seats", ());
                     }
                     // The page puts it up or takes it away, and says what is up then.
                     kind @ ("wheel" | "tower" | "bowl" | "basin" | "tower-new" | "tower-old" | "wheel-new" | "wheel-ears" | "wheel-rope" | "wheel-old") => {
-                        let _ = strip.emit("thing", kind);
+                        let _ = app.emit("thing", kind);
                     }
                     "settings" | "help" | "first" => settings::open(app, item),
                     "quit" => app.exit(0),
-                    _ if item.starts_with(tray::GO) => return send(&strip, &state, item[tray::GO.len()..].to_string()),
+                    _ if item.starts_with(tray::GO) => {
+                        let Some(strip) = app.get_webview_window(STRIP_NAME) else { return };
+                        return send(&strip, &state, item[tray::GO.len()..].to_string());
+                    }
                     _ => {
                         let Some(now) = Tongue::asked(item) else { return };
                         *state.tongue.lock().unwrap() = now;
@@ -952,6 +1013,8 @@ fn main() {
                         }
                         settings::tell(&handle, &state);
                     }
+                    #[cfg(windows)]
+                    watcher.inside(state.wsl.load(Ordering::Relaxed));
                     let all = if pretend {
                         let cats = demo(started.elapsed().as_secs());
                         Scan { asking: asking(&cats), cats, unread: 0 }
@@ -965,10 +1028,10 @@ fn main() {
                     if last.as_ref() != Some(&now) {
                         if last.as_ref().map(|last| &last.cats) != Some(&now.cats) {
                             *state.cats.lock().unwrap() = now.cats.clone();
-                            if !now.cats.is_empty() {
+                            if let (false, Some(window)) = (now.cats.is_empty(), handle.get_webview_window(STRIP_NAME)) {
                                 show(&window, &state, !state.hidden.load(Ordering::Relaxed));
                             }
-                            let _ = window.emit("cats", &now.cats);
+                            let _ = handle.emit("cats", &now.cats);
                         }
                         // Next to the menu bar icon: how many sessions cannot go on until you answer. Sessions
                         // that have no seat count too. A report does not; those are in the menu.
@@ -987,10 +1050,12 @@ fn main() {
                         sign.say(&tray, last.asking);
                     }
                     if round % 5 == 4 {
-                        place(&window, &state); // a screen was plugged in or the Dock moved
+                        if let Some(window) = handle.get_webview_window(STRIP_NAME) {
+                            place(&window, &state); // a screen was plugged in or the Dock moved
+                        }
                         let lean = unplugged();
                         if state.lean.swap(lean, Ordering::Relaxed) != lean {
-                            let _ = window.emit("lean", lean);
+                            let _ = handle.emit("lean", lean);
                         }
                     }
                     thread::sleep(if pretend { Duration::from_millis(500) } else { EVERY });
@@ -1005,6 +1070,13 @@ fn main() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 settings::open(_app, "settings");
+            }
+            // The strip goes and comes back when WebView2 has died. Without any window the app would end.
+            #[cfg(windows)]
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = _event {
+                if _app.state::<Arc<Shared>>().fallen.load(Ordering::Relaxed) {
+                    api.prevent_exit();
+                }
             }
         });
 }

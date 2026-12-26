@@ -11,9 +11,12 @@ mod opencode;
 mod session;
 mod sqlite;
 mod system;
+mod wsl;
 
 #[cfg(windows)]
-pub use system::{began, openers};
+pub use system::{began, command, openers, processes};
+#[cfg(windows)]
+pub use wsl::there;
 
 use serde::Serialize;
 use std::collections::HashSet;
@@ -325,6 +328,10 @@ impl Tool {
 
     /// Whether it has left records on this machine.
     pub fn found(self) -> bool {
+        #[cfg(windows)]
+        if wsl::found(self) {
+            return true;
+        }
         match self {
             Tool::Claude => claude::folder().join("projects").is_dir(),
             Tool::Codex => codex::folder().join("sessions").is_dir(),
@@ -341,7 +348,7 @@ trait Source: Send {
 }
 
 /// What one look at the records of a coding agent found.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Look {
     /// Every session that would get a cat if there were room.
     cats: Vec<Cat>,
@@ -354,6 +361,9 @@ pub struct Watcher {
     sources: Vec<(Tool, Box<dyn Source>)>,
     /// The ones that are not looked at.
     off: HashSet<Tool>,
+    /// The sessions that run in a Linux on this computer, once somebody wanted to see them.
+    #[cfg(windows)]
+    linux: Option<wsl::Linux>,
 }
 
 impl Watcher {
@@ -366,13 +376,36 @@ impl Watcher {
             (Tool::OpenCode, Box::new(opencode::OpenCode::at(opencode::folder()))),
             (Tool::Gemini, Box::new(gemini::Gemini::at(gemini::folder()))),
         ];
-        Watcher { sources, off: HashSet::new() }
+        Watcher {
+            sources,
+            off: HashSet::new(),
+            #[cfg(windows)]
+            linux: None,
+        }
     }
 
     /// Watches one folder laid out like Claude Code's and nothing else. The desktop app's files are looked for in
     /// `claude-code-sessions` inside it.
     pub fn at(root: PathBuf) -> Watcher {
-        Watcher { sources: vec![(Tool::Claude, Box::new(claude::Claude::at(root)))], off: HashSet::new() }
+        Watcher::one(Tool::Claude, claude::Claude::at(root))
+    }
+
+    /// Watches nothing but this.
+    fn one(tool: Tool, source: impl Source + 'static) -> Watcher {
+        Watcher {
+            sources: vec![(tool, Box::new(source))],
+            off: HashSet::new(),
+            #[cfg(windows)]
+            linux: None,
+        }
+    }
+
+    /// Whether the sessions that run in WSL get cats too. They do not until told so.
+    #[cfg(windows)]
+    pub fn inside(&mut self, on: bool) {
+        if on || self.linux.is_some() {
+            self.linux.get_or_insert_default().want(on);
+        }
     }
 
     /// Whether the sessions of this one get cats. They do until told otherwise.
@@ -397,6 +430,12 @@ impl Watcher {
         let mut unread = 0;
         for (_, source) in self.sources.iter_mut().filter(|(tool, _)| !self.off.contains(tool)) {
             let found = source.look(now);
+            cats.extend(found.cats);
+            unread += found.unread;
+        }
+        #[cfg(windows)]
+        if let Some(linux) = &mut self.linux {
+            let found = linux.look(&self.off);
             cats.extend(found.cats);
             unread += found.unread;
         }

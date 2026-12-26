@@ -56,6 +56,79 @@ pub fn began(pid: u32) -> Option<u64> {
     }
 }
 
+/// What Windows wrote into a room that may be larger.
+#[cfg(windows)]
+pub fn text(wide: &[u16]) -> String {
+    String::from_utf16_lossy(wide.split(|unit| *unit == 0).next().unwrap_or(wide))
+}
+
+/// Every process, with its parent and the name of its program.
+#[cfg(windows)]
+pub fn processes() -> std::collections::HashMap<u32, (u32, String)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+    let mut all = std::collections::HashMap::new();
+    unsafe {
+        let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if list == INVALID_HANDLE_VALUE {
+            return all;
+        }
+        let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
+        let mut more = Process32FirstW(list, &mut entry);
+        while more != 0 {
+            all.insert(entry.th32ProcessID, (entry.th32ParentProcessID, text(&entry.szExeFile)));
+            more = Process32NextW(list, &mut entry);
+        }
+        CloseHandle(list);
+    }
+    all
+}
+
+/// The command line a process was started with.
+#[cfg(windows)]
+pub fn command(pid: u32) -> Option<String> {
+    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+    use windows_sys::Win32::Foundation::{CloseHandle, UNICODE_STRING};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        // The text comes after what says how long it is, which is never longer than this.
+        let mut told = vec![0u64; (size_of::<UNICODE_STRING>() + 65_536) / 8];
+        let status = NtQueryInformationProcess(process, ProcessCommandLineInformation, told.as_mut_ptr().cast(), (told.len() * 8) as u32, std::ptr::null_mut());
+        CloseHandle(process);
+        let line = &*told.as_ptr().cast::<UNICODE_STRING>();
+        (status >= 0 && !line.Buffer.is_null()).then(|| String::from_utf16_lossy(std::slice::from_raw_parts(line.Buffer, line.Length as usize / 2)))
+    }
+}
+
+/// A process that can be asked at any time whether it still runs. While it is held on to, nobody else gets its number.
+#[cfg(windows)]
+pub struct Process(isize);
+
+#[cfg(windows)]
+impl Process {
+    pub fn hold(pid: u32) -> Option<Process> {
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+        let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        (!process.is_null()).then_some(Process(process as isize))
+    }
+
+    pub fn runs(&self) -> bool {
+        use windows_sys::Win32::{Foundation::WAIT_TIMEOUT, System::Threading::WaitForSingleObject};
+        unsafe { WaitForSingleObject(self.0 as _, 0) == WAIT_TIMEOUT }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Process {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0 as _) };
+    }
+}
+
 /// Whether a process holds the lock that Rust's `File::lock` and `flock` put on a whole file. Asking takes no lock, not
 /// even for a moment: its owner could find it taken just then. `None` where the system does not say.
 #[cfg(target_os = "macos")]
@@ -195,6 +268,21 @@ mod tests {
         file.try_lock().expect("asking left no lock behind");
         std::fs::remove_file(&path).unwrap();
         assert_eq!(held(&path), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_process_is_known_by_its_line_until_it_ends() {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("cmd").args(["/d", "/c", "set /p x=purrlord-was-here"]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        let held = Process::hold(child.id()).unwrap();
+        assert!(held.runs());
+        assert!(command(child.id()).unwrap().contains("purrlord-was-here"));
+        assert_eq!(processes()[&child.id()], (std::process::id(), "cmd.exe".to_string()));
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        assert!(!held.runs());
+        assert!(Process::hold(0x7fff_fff0).is_none());
     }
 
     #[cfg(windows)]

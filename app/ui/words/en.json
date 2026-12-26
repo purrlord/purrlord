@@ -104,6 +104,8 @@
     "put-back": "Put back",
     "tools": "Tools to watch",
     "no-records": "No records yet",
+    "wsl": "Sessions in WSL",
+    "wsl-why": "Claude Code and Codex, while Linux runs. If you shut Linux down, it may very rarely start again",
     "version": "Version",
     "login": "Open at login",
     "keys": "Shortcut to who’s waiting",

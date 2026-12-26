@@ -253,7 +253,7 @@ mod tests {
         chat("session-2026-12-25T10-00-a.jsonl", "a", 1_000, &[message("1", now, "user", "go")]);
         chat("session-2026-12-25T10-00-b.jsonl", "b", 2_000, &[message("1", now, "user", "go"), with(message("2", now, "gemini", ""), asks)]);
         chat("parent/c.jsonl", "c", 3_000, &[message("1", now, "user", "go")]);
-        let mut watcher = Watcher { sources: vec![(Tool::Gemini, Box::new(Gemini::at(root.clone())))], off: HashSet::new() };
+        let mut watcher = Watcher::one(Tool::Gemini, Gemini::at(root.clone()));
         assert_eq!(shown(&watcher.scan()), ["gemini:a Work think [my.proj] [] 0", "gemini:b Wait ask [my.proj] [어느 쪽으로 할까요?] 2"]);
         chat("session-2026-12-25T10-00-a.jsonl", "a", 1_000, &[message("1", now, "user", "go"), message("2", now, "gemini", "끝났습니다.")]);
         assert_eq!(shown(&watcher.scan())[0], "gemini:a Wait report [my.proj] [] 0");

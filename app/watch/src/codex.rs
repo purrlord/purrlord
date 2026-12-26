@@ -143,6 +143,8 @@ struct Record {
 /// Looks at the sessions of Codex.
 pub struct Codex {
     root: PathBuf,
+    /// Where the files of the system are that the sessions run in, if that is a Linux inside this Windows.
+    system: Option<PathBuf>,
     files: HashMap<String, Option<PathBuf>>, // session id -> its file, once looked for
     records: HashMap<PathBuf, Record>,
     names: HashMap<String, String>, // session id -> its name
@@ -152,7 +154,13 @@ pub struct Codex {
 
 impl Codex {
     pub fn at(root: PathBuf) -> Codex {
-        Codex { root, files: HashMap::new(), records: HashMap::new(), names: HashMap::new(), named: None, looks: 0 }
+        Codex { root, system: None, files: HashMap::new(), records: HashMap::new(), names: HashMap::new(), named: None, looks: 0 }
+    }
+
+    /// Watches one folder of a Linux inside this Windows, whose files are at `system`.
+    #[cfg(any(windows, test))]
+    pub fn inside(root: PathBuf, system: &Path) -> Codex {
+        Codex { system: Some(system.to_path_buf()), ..Codex::at(root) }
     }
 
     /// Finds the files of the sessions that have none yet. A session gets its file with the first thing you ask of it,
@@ -163,7 +171,7 @@ impl Codex {
             return;
         }
         let mut found: HashMap<String, (SystemTime, PathBuf)> = HashMap::new();
-        let inside = |folder: PathBuf| fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+        let inside = |folder: PathBuf| (!wsl::going(&self.system)).then(|| fs::read_dir(folder).ok()).flatten().into_iter().flatten().flatten().map(|entry| entry.path());
         let mut days: Vec<PathBuf> = inside(self.root.join("sessions")).flat_map(inside).flat_map(inside).collect();
         if lost.iter().all(|id| self.files.contains_key(*id)) {
             days.sort();
@@ -233,11 +241,12 @@ impl Source for Codex {
         }
         let mut look = Look::default();
         let Ok(locks) = fs::read_dir(self.root.join("thread-writer-locks")) else { return look };
+        let locked = self.system.as_deref().map(wsl::locked);
         let mut open = Vec::new();
         for lock in locks.flatten() {
             let name = lock.file_name();
             let Some(id) = name.to_str().and_then(|name| name.strip_suffix(".lock")).filter(|id| !id.starts_with('.')) else { continue };
-            match held(&lock.path()) {
+            match locked.as_ref().map_or_else(|| held(&lock.path()), |locked| wsl::held(&lock.path(), locked.as_ref())) {
                 Some(false) => {} // left behind by a Codex that crashed
                 known => open.push((id.to_string(), lock.path(), known.is_some())),
             }
@@ -248,6 +257,9 @@ impl Source for Codex {
         self.find(&open.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>());
         self.name();
         for (id, lock, sure) in open {
+            if wsl::going(&self.system) {
+                break;
+            }
             let Some(path) = self.files.get(&id).cloned().flatten() else { continue };
             let name = self.names.get(&id).cloned().unwrap_or_default();
             let Some((Record { meta: Some(meta), turn: Some(turn), tail, .. }, written)) = self.read(&path) else { continue };
@@ -643,7 +655,7 @@ mod tests {
         }
 
         fn watcher(&self) -> Watcher {
-            Watcher { sources: vec![(Tool::Codex, Box::new(Codex::at(self.root.clone())))], off: HashSet::new() }
+            Watcher::one(Tool::Codex, Codex::at(self.root.clone()))
         }
     }
 

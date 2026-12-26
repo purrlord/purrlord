@@ -104,6 +104,8 @@
     "put-back": "放回原位",
     "tools": "显示哪些工具的会话",
     "no-records": "暂无记录",
+    "wsl": "WSL 里的会话",
+    "wsl-why": "Linux 运行时查看 Claude Code 和 Codex。关闭 Linux 时，极少数情况下它会再次启动",
     "version": "版本",
     "login": "开机时自动打开",
     "keys": "打开等待中会话的快捷键",
