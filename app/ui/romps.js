@@ -12,7 +12,6 @@
 const ROMPS = {
   nod: { in: ['rest'], stays: [20, 50] }, // sits up, nods off, tips over and sleeps on where it fell
   crab: { in: ['rest'] }, // a few stiff steps with its back up in a hump
-  toes: { in: ['rest'] }, // gets hold of its own foot and chews it
   yawn: { in: ['rest'] }, // so wide that it sits down on its behind
   wash: { in: ['rest'], often: (cat) => (groomed(cat) ? 6 : 1), brings: (cat) => groomed(cat) }, // as its parent does it, a little later and not as well
   snug: { in: ['rest'], stays: [12, 30], often: (cat) => (nestled(cat) ? 1 : 0), faces: (cat) => parent(cat)?.home < cat.home }, // kneads towards its parent until it falls asleep
