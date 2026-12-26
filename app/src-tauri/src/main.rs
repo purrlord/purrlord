@@ -29,7 +29,7 @@ use keys::Shortcut;
 use purrlord_watch::{asking, crowd, demo, Cat, Scan, Tool, Watcher, MOST};
 use screens::{Screen, Wanted};
 use serde::Serialize;
-use settings::{Spread, Tags, Tools};
+use settings::{Size, Spread, Tags, Tools};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -77,6 +77,8 @@ struct Shared {
     tags: Mutex<Tags>,
     /// Where the cats have their seats, kept between runs in the same way.
     spread: Mutex<Spread>,
+    /// How large they are, kept between runs in the same way.
+    size: Mutex<Size>,
     /// The screen that was chosen for the cats, kept between runs in the same way. None: the main one.
     screen: Mutex<Option<Wanted>>,
     /// The screens there are, from the left to the right.
@@ -180,6 +182,8 @@ struct Hello {
     photo: bool,
     /// Whether there is a window that shows who lives here. In the browser and in the introduction there is none.
     profiles: bool,
+    /// Whether the menus lead to the settings. In the browser and in the introduction there are none.
+    settings: bool,
     /// Whether the strip stays out of sight until the page hears otherwise.
     away: bool,
     /// The words for all it says, and which language that is.
@@ -193,6 +197,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
     shared.playing.store(false, Ordering::Relaxed);
     shared.carrying.store(false, Ordering::Relaxed);
     hold(&window, &shared, false);
+    let _ = window.set_zoom(shared.size.lock().unwrap().zoom()); // a page that was loaded again may have lost it
     let away = shared.away();
     if shared.fallen.swap(false, Ordering::Relaxed) {
         show(&window, &shared, !away && !shared.cats.lock().unwrap().is_empty()); // it died, and is back
@@ -205,6 +210,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
         spread: shared.spread.lock().unwrap().name(),
         photo: true,
         profiles: true,
+        settings: true,
         away,
         language: shared.language(),
     }
@@ -533,12 +539,14 @@ fn lay(window: &WebviewWindow, shared: &Shared, screens: &[Screen]) {
     let wanted = shared.screen.lock().unwrap().clone();
     let Some(screen) = screens::pick(screens, wanted.as_ref()) else { return };
     let scale = screen.scale;
+    // The page is shown this much larger, and the strip grows with it: to the page it is as tall as ever.
+    let zoom = shared.size.lock().unwrap().zoom();
     let last = *shared.laid.lock().unwrap();
     let laid = if cfg!(target_os = "macos") {
         // In points. A size in pixels is read by the scale of the screen the window stands on at that moment, and a
         // new window stands on the screen that has the keyboard: started while a screen of another scale had it,
         // the strip came out twice as wide and twice as tall as the main screen, and every cat sat off it.
-        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, 1.0, 0.0);
+        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, zoom, 0.0);
         let own = window.scale_factor().unwrap_or(scale);
         let near = |is: f64, wanted: f64| (is / own - wanted).abs() < 1.0;
         let as_laid = window.outer_size().is_ok_and(|size| near(size.width as f64, wide) && near(size.height as f64, tall))
@@ -553,7 +561,7 @@ fn lay(window: &WebviewWindow, shared: &Shared, screens: &[Screen]) {
         let (scale, lift) = (win::scale(window, scale), win::lift(screen.middle()));
         #[cfg(not(windows))]
         let lift = 0.0;
-        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, scale, lift);
+        let laid @ [left, top, wide, tall, _] = screen.strip(STRIP, scale * zoom, lift);
         let (at, size) = (PhysicalPosition::new(left as i32, top as i32), PhysicalSize::new(wide as u32, tall as u32));
         let as_laid = window.outer_size().is_ok_and(|is| is == size) && window.outer_position().is_ok_and(|is| is == at);
         if last != Some(laid) || !as_laid {
@@ -564,6 +572,9 @@ fn lay(window: &WebviewWindow, shared: &Shared, screens: &[Screen]) {
         }
         laid
     };
+    if last.is_none_or(|last| last[4] != laid[4]) {
+        let _ = window.set_zoom(zoom);
+    }
     *shared.laid.lock().unwrap() = Some(laid);
 }
 
@@ -795,12 +806,12 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, the language, how many house cats there are, "on" or
+            // seats are, how large they are, which coding agents were turned on or off, the language, how many house cats there are, "on" or
             // "off" for news of a newer version and for the sessions in WSL, the keys that lead to who waits, and which screen
             // the cats are on.
-            const KEPT: [&str; 10] = ["motion", "tags", "spread", "tools", "language", "house", "news", "wsl", "keys", "screen"];
+            const KEPT: [&str; 11] = ["motion", "tags", "spread", "size", "tools", "language", "house", "news", "wsl", "keys", "screen"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_wsl, kept_keys, kept_screen] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_size, kept_tools, kept_tongue, kept_house, kept_news, kept_wsl, kept_keys, kept_screen] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -808,6 +819,7 @@ fn main() {
             });
             *shared.tags.lock().unwrap() = kept_tags.as_deref().map(Tags::kept).unwrap_or_default();
             *shared.spread.lock().unwrap() = kept_spread.as_deref().map(Spread::kept).unwrap_or_default();
+            *shared.size.lock().unwrap() = kept_size.as_deref().map(Size::kept).unwrap_or_default();
             *shared.screen.lock().unwrap() = kept_screen.as_deref().and_then(Wanted::kept);
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
@@ -864,6 +876,17 @@ fn main() {
                             now.keep(file);
                         }
                         let _ = app.emit("spread", now.name());
+                    }
+                    // The window grows with them, and `lay` tells the page.
+                    "size-small" | "size-medium" | "size-large" => {
+                        let Some(now) = Size::asked(item) else { return };
+                        *state.size.lock().unwrap() = now;
+                        if let Some(file) = &kept_size {
+                            now.keep(file);
+                        }
+                        if let Some(strip) = app.get_webview_window(STRIP_NAME) {
+                            place(&strip, &state);
+                        }
                     }
                     // The cats of one that was turned off leave when the sessions are looked at next.
                     "tool-claude" | "tool-codex" | "tool-opencode" | "tool-gemini" => {

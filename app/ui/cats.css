@@ -598,6 +598,10 @@ body {
   --nth: 12;
 }
 
+.as-settings .icon {
+  --nth: 13;
+}
+
 .icon.black {
   --nth: 13;
 }
@@ -622,12 +626,13 @@ body {
   --nth: 18;
 }
 
-/* The faces of the kittens, the box and the camera are in another picture, and those of the dyed coats in a third;
+/* The faces of the kittens, the box, the camera and the gear are in another picture, and those of the dyed coats in a third;
    tools/menu_kits.py makes both. */
 .icon.baby,
 .as-away .icon,
-.as-photo .icon {
-  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+.as-photo .icon,
+.as-settings .icon {
+  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(7 * var(--size)) var(--size);
 }
 
 .icon.black,
@@ -765,6 +770,20 @@ body {
   padding: 0 8px;
   font: 600 12px/1 var(--font);
   white-space: nowrap;
+}
+
+/* The settings are at the end of that line, and in the menu of a piece of furniture beside putting it away. */
+.names .as-settings {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  padding: 0;
+}
+
+.names .as-settings .icon {
+  --size: 28px;
 }
 
 /* The menu of a piece of furniture: what it can look like, side by side, and beside them putting it away. */

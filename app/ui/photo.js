@@ -26,6 +26,7 @@ const NOTED = 4000; // ms: so long it says that there is a photo
 
 let snaps = false; // photos can be kept: not in the introduction
 let shelf = false; // there is a window that shows who lives here: neither in the introduction nor in the browser
+let opens = false; // and one with the settings, to which the menus lead
 let snapping = false; // one is being made
 let noted = null; // what is said about the last one: { el, timer }
 

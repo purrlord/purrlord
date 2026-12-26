@@ -42,6 +42,16 @@
         <button type="button" data-pick="profiles" aria-describedby="cats" data-say="profiles.manage"></button>
       </div>
       <label class="row">
+        <span class="name"><span data-say="settings.size"></span><small data-say="settings.size-why"></small></span>
+        <span class="one">
+          <select data-one="size">
+            <option value="small" data-say="settings.size-small"></option>
+            <option value="medium" data-say="settings.size-medium"></option>
+            <option value="large" data-say="settings.size-large"></option>
+          </select>
+        </span>
+      </label>
+      <label class="row">
         <span class="name" data-say="choices.tags"></span>
         <span class="one">
           <select data-one="tags">

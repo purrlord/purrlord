@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """The icons of the right-button menus that nobody drew for them: the faces of the kittens and the box a piece of
-furniture is put away in, cut out of pictures that are there already, the camera, which is drawn here, and the faces of the
+furniture is put away in, cut out of pictures that are there already, the camera and the gear, which are drawn here, and the faces of the
 coats that are dyed, as app/ui/dye.js dyes them.
 
     menu_kits.py [the folder with the art]
 
-Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, and app/ui/menu-dyed.webp: black, gray, white,
+Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, the gear, and app/ui/menu-dyed.webp: black, gray, white,
 and the same as kittens, side by side, each as big as in menu.webp. The kittens come from the sheets they were drawn on. Those are in the art, which is not in the repository: without it
 their faces stay as they are.
 Needs Pillow.
 """
 import json
+import math
 import pathlib
 import subprocess
 import sys
@@ -185,8 +186,8 @@ def shape(draw):
     return im.rotate(6, Image.BICUBIC).filter(ImageFilter.GaussianBlur(1.5 * FINE)).point(lambda v: 255 * (v > 127)).filter(ImageFilter.GaussianBlur(FINE / 2))
 
 
-def camera():
-    """A camera, in the tones of the other icons, with a paw on it."""
+def easel():
+    """An empty cell, and what to paint on it with in the tones of the other icons."""
     cell = Image.new("RGBA", (SIDE * FINE, SIDE * FINE))
     grain = Image.effect_noise(cell.size, 60).filter(ImageFilter.GaussianBlur(1.2 * FINE)).point(lambda v: min(255, max(0, 128 + 5 * (v - 128))))
     oval = lambda x, y, r, s=None: lambda d: d.ellipse([v * FINE for v in (x - r, y - (s or r), x + r, y + (s or r))], fill=255)
@@ -210,6 +211,12 @@ def camera():
         cell.alpha_composite(line)
         return mask
 
+    return cell, oval, block, lays, rims
+
+
+def camera():
+    """A camera with a paw on it."""
+    cell, oval, block, lays, rims = easel()
     cream, dark, red, orange = (246, 230, 203), (92, 58, 44), (222, 76, 74), (232, 130, 52)
     lays(red, rims(shape(block(26, 32, 26, 18, 6)), 2.5))
     lays(cream, rims(shape(lambda d: d.polygon([(x * FINE, y * FINE) for x, y in ((56, 46), (64, 24), (106, 24), (114, 46))], fill=255)), 2.5))
@@ -227,7 +234,25 @@ def camera():
     return cell.resize((SIDE, SIDE), Image.LANCZOS)
 
 
-cells = ([lined(head(name), 2) for name in HEADS] if ART else kept("menu-kit.webp")[:len(HEADS)]) + [boxed(), camera()]
+def gear():
+    """A gear with a paw in the middle: the settings."""
+    cell, oval, _, lays, rims = easel()
+
+    def teeth(draw):
+        draw.ellipse([v * FINE for v in (24, 24, 136, 136)], fill=255)
+        for i in range(8):
+            turn = math.radians(45 * i + 10)
+            at = lambda out, side: ((80 + out * math.cos(turn) - side * math.sin(turn)) * FINE, (80 + out * math.sin(turn) + side * math.cos(turn)) * FINE)
+            draw.polygon([at(48, -17), at(72, -11), at(72, 11), at(48, 17)], fill=255)
+
+    lays((232, 130, 52), rims(shape(teeth), 2.5))
+    lays((246, 230, 203), rims(shape(oval(80, 80, 37)), 2.5))
+    for x, y, r, s in ((80, 89, 15, 12.5), (61, 77, 6, 8), (73, 66, 6, 8.5), (87, 66, 6, 8.5), (99, 77, 6, 8)):
+        lays((92, 58, 44), shape(oval(x, y, r, s)))
+    return cell.resize((SIDE, SIDE), Image.LANCZOS)
+
+
+cells = ([lined(head(name), 2) for name in HEADS] if ART else kept("menu-kit.webp")[:len(HEADS)]) + [boxed(), camera(), gear()]
 dyes = [face(coat) for coat in coats()]
 dyes += [lined(head("tuxedokit", coat), 2) for coat in coats()] if ART else kept("menu-dyed.webp")[len(dyes):]
 for name, each in [("menu-kit.webp", cells), ("menu-dyed.webp", dyes)]:

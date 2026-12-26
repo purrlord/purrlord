@@ -25,7 +25,7 @@ function speaks(said) {
 let shown = () => {}; // and with the news
 function shows(now) {
   for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
-  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, screen: now.screen, house: now.house, language: now.language };
+  const is = { size: now.size, tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, screen: now.screen, house: now.house, language: now.language };
   const more = { language: now.languages, screen: now.screens ?? [] }; // what there is to choose behind the one that is always there
   for (const one of all('select[data-one]')) {
     const about = one.dataset.one;

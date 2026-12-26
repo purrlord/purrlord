@@ -13,10 +13,10 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [480.0, 1176.0]), (profiles::NAME, "profiles.title", [560.0, 752.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [480.0, 1240.0]), (profiles::NAME, "profiles.title", [560.0, 752.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
 /// pressed, and the screens. Quitting is left to the menu.
-const CHOICES: [&str; 41] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
+const CHOICES: [&str; 44] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "size-small", "size-medium", "size-large", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -111,6 +111,58 @@ impl Spread {
     }
 }
 
+/// How large the cats are, and everything else in the strip with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Size {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl Size {
+    pub const ALL: [Size; 3] = [Size::Small, Size::Medium, Size::Large];
+
+    /// What the settings and the file call it.
+    pub fn name(self) -> &'static str {
+        self.item().trim_start_matches("size-")
+    }
+
+    /// What the settings call it when they ask for it.
+    pub fn item(self) -> &'static str {
+        match self {
+            Size::Small => "size-small",
+            Size::Medium => "size-medium",
+            Size::Large => "size-large",
+        }
+    }
+
+    /// How many times as large as it was drawn. In smaller ones the tags could not be read.
+    pub fn zoom(self) -> f64 {
+        match self {
+            Size::Small => 0.8,
+            Size::Medium => 1.0,
+            Size::Large => 1.3,
+        }
+    }
+
+    /// The one that the settings mean by this name.
+    pub fn asked(item: &str) -> Option<Size> {
+        Size::ALL.into_iter().find(|each| each.item() == item)
+    }
+
+    /// The one that was kept in this file, or the one that is there at first.
+    pub fn kept(file: &Path) -> Size {
+        let said = std::fs::read_to_string(file).unwrap_or_default();
+        Size::ALL.into_iter().find(|each| each.name() == said.trim()).unwrap_or_default()
+    }
+
+    pub fn keep(self, file: &Path) {
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, self.name());
+    }
+}
+
 /// Which coding agents' sessions get cats, as far as that was ever chosen. The others have them when they have left
 /// records on this machine, so that one you start to use later gets its cats by itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -184,6 +236,8 @@ pub struct Now {
     shape: &'static str,
     /// Where the cats have their seats.
     spread: &'static str,
+    /// How large the cats are.
+    size: &'static str,
     /// Which screen the cats are on, by what the system knows it by, or `main`, and which there are to choose from by that
     /// and by their names. `None` with only one. If the chosen one is away they are on the main one for now.
     screen: String,
@@ -241,6 +295,7 @@ fn now(shared: &Shared) -> Now {
         ring: RINGS[shared.ring.load(Ordering::Relaxed)],
         shape: if shared.old_tower.load(Ordering::Relaxed) { "old" } else { "new" },
         spread: shared.spread.lock().unwrap().name(),
+        size: shared.size.lock().unwrap().name(),
         screen: wanted.map(|wanted| wanted.id).unwrap_or("main".into()),
         screens: Some(screens).filter(|screens| !screens.is_empty()),
         away,
@@ -454,6 +509,23 @@ mod tests {
         }
         assert_eq!(Tags::asked("tags"), None);
         assert_eq!(now(&Shared::default()).tags, "brief", "what the window hears at first");
+    }
+
+    #[test]
+    fn the_cats_are_as_large_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("purrlord-size-{}", std::process::id()));
+        let file = dir.join("not/there/yet/size");
+        assert_eq!(Size::kept(&file).zoom(), 1.0, "as they were drawn at first");
+        for each in Size::ALL {
+            each.keep(&file);
+            assert_eq!(Size::kept(&file), each);
+            assert_eq!(Size::asked(each.item()), Some(each));
+            assert!(CHOICES.contains(&each.item()));
+        }
+        std::fs::write(&file, "huge").unwrap();
+        assert_eq!(Size::kept(&file), Size::Medium);
+        assert_eq!(now(&Shared::default()).size, "medium", "what the window hears at first");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

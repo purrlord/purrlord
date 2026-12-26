@@ -441,13 +441,13 @@ const SIGHT = [104, 92]; // points, the room for a picture
 function showcase({ kind }, el) {
   const all = looks(kind).length > 1 ? looks(kind) : [];
   el.classList.add('looks');
-  return [all, ['away']].filter((group) => group.length).flatMap((group) => {
+  return [all, opens ? ['away', 'settings'] : ['away']].filter((group) => group.length).flatMap((group) => {
     const box = document.createElement('div');
     box.className = 'group';
     box.role = 'group';
     el.append(box);
     return group.map((each) => {
-      const made = each === 'away' ? choice('away', WORDS.away, null, icon()) : choice('look', WORDS[`${kind}-${each}`], each === look(kind), sight(kind, each, SIGHT));
+      const made = each === 'away' || each === 'settings' ? choice(each, WORDS[each], null, icon()) : choice('look', WORDS[`${kind}-${each}`], each === look(kind), sight(kind, each, SIGHT));
       box.append(made);
       return { kind: each, el: made };
     });

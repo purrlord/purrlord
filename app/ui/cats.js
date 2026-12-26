@@ -52,6 +52,7 @@ const LEAP = 150; // how far a pounce carries
 const NUDGE = 12000; // ms between the hops of a tag that is waiting for you
 const READ = 6000; // ms: when it has just become your turn, all of the tag is there for this long
 const SLACK = 6; // points: and it stays while the pointer is no further than this beside the cat
+const CLIMBED = 23; // the first frame of the film with the box in which the kitten has no paw on the ground
 const GROUND = 8; // from the bottom of the strip up to the paws, as in cats.css
 const GRIP = 0.3; // this much of a picture's width, either side of its middle, is cat
 const NEAR = 116; // nobody goes nearer to an edge of the screen than this: half the widest tag, and a little
@@ -105,7 +106,7 @@ const FACES = ['tabby', 'calico', 'cheese', 'tuxedo', ...DYED]; // the cats ther
 // be played with: a feather on a string, the dot of a laser, a ball of wool, a bottle that sprays water, or catnip. Its
 // session's window, and a photo of them all. And who it is: one of the coats, a kitten or a grown one,
 // and what it is like, in words: a nature is hard to draw as small as that.
-const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'], natures: Object.keys(NATURES), names: ['profile'] };
+const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'], natures: Object.keys(NATURES), names: ['profile', 'settings'] };
 const CLICK = [180, 4]; // ms, points: a press that is over sooner and has moved less is a click, and nobody is picked up
 const SORRY = 2600; // ms: how long a tag says that its session's window was not found
 const LINGER = 1000; // ms: the pointer off the menu and off its cat this long puts the menu away
@@ -2995,9 +2996,8 @@ class Cat {
       this.el.classList.toggle('dipped', inGlass);
       labels(this, inGlass);
       if (this.on?.thing.glass) this.on.thing.el.classList.toggle('full', inGlass);
-      this.shade.style.width = `${m.w * 0.72}px`;
-      this.shade.style.left = `${-m.w * 0.36}px`;
     }
+    this.casts(m.w * 0.72, move, frame);
     // One that lies on its back was drawn with a hind paw or its tail on the ground and its back well over it. It is let
     // down until its back is nearly there, the paw in front of it, and its shade goes up to it for the rest of the way.
     const lies = m.lies ? m.lies[frame] : null;
@@ -3022,6 +3022,17 @@ class Cat {
       if (across) this.pic.film.style.transform = `translate(${-(frame % across) * m.w - RIM}px,${-Math.floor(frame / across) * m.h - RIM}px)${m.px ? ` scale(${2 / m.px})` : ''}`;
       else this.pic.style.backgroundPositionX = `${-frame * m.w}px`;
     }
+  }
+
+  /* How wide its shade is and where. The film with the box is as wide as both of them: the shade is under the kitten, and
+     under the box once that is where the kitten is. */
+  casts(wide, move, frame) {
+    let by = 0;
+    if (/kit-box-/.test(move)) [wide, by] = frame < CLIMBED ? [48, 0] : [92, this.flip ? -64 : 64];
+    if (`${wide} ${by}` === this.cast) return;
+    this.cast = `${wide} ${by}`;
+    this.shade.style.width = `${wide}px`;
+    this.shade.style.left = `${by - wide / 2}px`;
   }
 
   gone() {
@@ -3462,7 +3473,7 @@ function row(x, y) {
   if (dx < 0 || dx >= menu.w || dy < 0 || dy >= menu.h) return -1;
   if (menu.mute && dy >= menu.mute[0] && dy < menu.mute[1]) return -1;
   const off = menu.rows.map(({ box: [l, t, w, h] }) => Math.hypot(Math.max(l - dx, 0, dx - l - w), Math.max(t - dy, 0, dy - t - h)));
-  return off.indexOf(Math.min(...off));
+  return off.lastIndexOf(Math.min(...off)); // the settings are on the line of the name, which leads to the profile
 }
 /* One choice: a picture, what it is called, and whether that is how things are now. */
 function choice(kind, name, now, ...pictures) {
@@ -3484,7 +3495,7 @@ function offered(cat, all) {
     pet: () => [icon(), meter(cat)],
     age: () => [icon(`${coat} ${baby}`.trim()), Object.assign(document.createElement('i'), { className: 'turns' }), icon(baby ? coat : `${coat} baby`)],
   };
-  const there = (kind) => (kind === 'profile' ? shelf && cat.self.id : kind === 'go' ? !housed(cat) : kind === 'age' ? !cat.aide : kind !== 'photo' || snaps); // an agent never has a seat of its own
+  const there = (kind) => (kind === 'profile' ? shelf && cat.self.id : kind === 'settings' ? opens : kind === 'go' ? !housed(cat) : kind === 'age' ? !cat.aide : kind !== 'photo' || snaps); // an agent never has a seat of its own
   return Object.entries(GROUPS).map(([group, kinds]) => [group, kinds.filter(there)]).filter(([, kinds]) => kinds.length).flatMap(([group, kinds]) => {
     const el = document.createElement('div');
     el.className = `group ${group}`;
@@ -3570,6 +3581,7 @@ function browse(at, now) {
 
 function choose(kind, now) {
   const { cat } = menu;
+  if (kind === 'settings') return void (shut(kind), invoke('choose', { what: kind }));
   if (!cat.coat) return void (shut(kind), alter(cat, kind));
   const here = cats.get(cat.id) === cat && cat.state !== 'gone' && !cat.held && !cat.hung; // or it went meanwhile
   if (kind === 'profile') return void (shut(kind), cat.self.id && invoke('profile', { id: cat.self.id }));
@@ -3997,6 +4009,7 @@ stage.addEventListener('contextmenu', (event) => {
   chosen = said.calm ?? null;
   snaps = Boolean(said.photo);
   shelf = Boolean(said.profiles);
+  opens = Boolean(said.settings);
   frugal = Boolean(said.lean);
   if (SPREADS[said.spread]) flank = said.spread;
   fit();

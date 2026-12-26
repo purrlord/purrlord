@@ -27,6 +27,8 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - Thrown, a kitten rolls up into a ball, lands on its belly, blinks and gets up
 - Catnip makes a kitten sneeze, and it pats at the powder
 - A kitten leans on your mug with all its weight until its feet slip away, and gets a fright when the mug falls
+- The settings make the cats smaller or larger, and the furniture and the toys with them
+- Every right-click menu, of a cat and of a piece of furniture, has a gear that opens the settings
 - When cats that were just leaving are called back and another one comes with them, no two of them sit down in the same place any more
 - The app is about 75 MB now, nearly all of it pictures. It was 60 MB
 - On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again
