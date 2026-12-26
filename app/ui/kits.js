@@ -57,7 +57,7 @@ function fur(cat, first) {
   };
   const all = (coat) => wearing(coat) + wearing(`${coat}kit`);
   const last = (coat) => came.lastIndexOf(coat);
-  const had = coats[cat.id];
+  const had = SCRIPTS[coats[cat.id]] && coats[cat.id]; // or it cannot be dyed here
   const aged = (coat, baby) => (baby && SCRIPTS[`${coat}kit`] ? `${coat}kit` : coat);
   if (!cat.child) return aged(had || (litter.length ? grown(litter[0].coat) : rarest(wearing, all, last)), ages[cat.id]);
   const like = mates.find((each) => !each.child);

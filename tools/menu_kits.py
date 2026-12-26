@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The icons of the right-button menus that nobody drew for them: the faces of the kittens and the box a piece of
-furniture is put away in, cut out of films that are there already, and the camera, which is drawn here.
+furniture is put away in, cut out of films that are there already, the camera, which is drawn here, and the faces of the
+coats that are dyed, as app/ui/dye.js dyes them.
 
     menu_kits.py [the folder with the frames as they were drawn]
 
-Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, side by side, each as big as in menu.webp. The strips
-in app/ui/sprites do for it; frames as they were drawn (art/staging, which is not in the repository) are a little sharper.
+Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, and app/ui/menu-dyed.webp: black, gray, white,
+and the same as kittens, side by side, each as big as in menu.webp. The strips in app/ui/sprites do for it; frames as they were drawn (art/staging, which is not in the repository) are a little sharper.
 Needs Pillow.
 """
 import json
@@ -13,6 +14,7 @@ import pathlib
 import subprocess
 import sys
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 UI = pathlib.Path(__file__).resolve().parents[1] / "app/ui"
@@ -26,6 +28,9 @@ HEADS = {
     "cheesekit-loaf-flow": (16, (128, 115), (84.5, 49), (40.5, 29)),
     "tuxedokit-loaf-flow": (24, (132, 111), (90, 46), (41, 28.5)),
 }
+FACE = 10  # the tuxedo in menu.webp
+EYES = [(51.5, 87.5, 12.5, 11.5), (108.5, 87.5, 12.5, 11.5)]  # there: the middle of each and how far it reaches
+RIM = 5  # pixels: so wide is the brown line round it, which is left as it is
 BOX = ("cheese-box-flow", 36, (392, 225), [(231, 174), (254, 146), (279, 139.4), (292, 137), (360, 138), (392, 150), (392, 225), (253, 225), (253, 180), (234, 177)])
 
 
@@ -38,17 +43,50 @@ def moves():
 MOVES = moves()
 
 
+def cut(name, nth, folder):
+    """One frame out of a strip, or out of its keep."""
+    m = MOVES[name]
+    strip = Image.open(UI / f"{folder}/{name}.webp")
+    w, h = strip.width / m["cols"], strip.height / -(-m["n"] // m["cols"])
+    x, y = nth % m["cols"] * w, nth // m["cols"] * h
+    return strip.crop((round(x), round(y), round(x + w), round(y + h)))
+
+
 def frame(name, nth, size):
     """One frame of a film, FINE times as large as it was drawn."""
     if DRAWN and (DRAWN / name).is_dir():
         im = Image.open(sorted((DRAWN / name).glob("*.png"))[nth]).convert("RGBA")
     else:
-        m = MOVES[name]
-        strip = Image.open(UI / f"sprites/{name}.webp").convert("RGBA")
-        w, h = strip.width / m["cols"], strip.height / -(-m["n"] // m["cols"])
-        x, y = nth % m["cols"] * w, nth // m["cols"] * h
-        im = strip.crop((round(x), round(y), round(x + w), round(y + h)))
+        im = cut(name, nth, "sprites").convert("RGBA")
     return im.resize((size[0] * FINE, size[1] * FINE), Image.LANCZOS)
+
+
+def dyed(im, keep, coat, kit=False):
+    """A picture of the tuxedo in another coat. `keep` says what is no fur, see keeps.py."""
+    js = f"""
+        const vm = require('vm'), fs = require('fs'), all = fs.readFileSync(0), n = {im.width * im.height};
+        vm.runInThisContext(fs.readFileSync({json.dumps(str(UI / 'dye.js'))}, 'utf8'));
+        const data = new Uint8ClampedArray(all.subarray(0, 4 * n));
+        dyes(data, {im.width}, {im.height}, {{ ...DYES.{coat}, ...({json.dumps(kit)} && KITS.{coat}) }}, new Uint8Array(all.subarray(4 * n)));
+        process.stdout.write(data);"""
+    done = subprocess.run(["node", "-e", js], input=im.tobytes() + keep.convert("L").tobytes(), capture_output=True, check=True).stdout
+    return Image.frombytes("RGBA", im.size, done)
+
+
+def coats():
+    """What dye.js can dye, in its order."""
+    js = f"require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(UI / 'dye.js'))},'utf8')+';console.log(JSON.stringify(Object.keys(DYES)))')"
+    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+
+
+def face(coat):
+    im = Image.open(UI / "menu.webp").convert("RGBA").crop((FACE * SIDE, 0, (FACE + 1) * SIDE, SIDE))
+    a = np.asarray(im).astype(int)
+    edge = np.asarray(im.getchannel("A").point(lambda v: 255 * (v > 128)).filter(ImageFilter.MinFilter(2 * RIM + 1))) == 0
+    keep = Image.fromarray(np.where(edge & (a[..., :3].max(2) < 118), 255, 0).astype(np.uint8))
+    for x, y, rx, ry in EYES:
+        ImageDraw.Draw(keep).ellipse((x - rx, y - ry, x + rx, y + ry), fill=64)
+    return dyed(im, keep, coat)
 
 
 def within(im, mask):
@@ -56,9 +94,11 @@ def within(im, mask):
     return im.crop(im.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())
 
 
-def head(name):
+def head(name, coat=None):
     nth, size, (cx, cy), (rx, ry) = HEADS[name]
     im = frame(name, nth, size)
+    if coat:  # there is a keep for the strip, and not for the frame as it was drawn
+        im = dyed(cut(name, nth, "sprites").convert("RGBA"), cut(name, nth, "keeps"), coat, True).resize(im.size, Image.LANCZOS)
     mask = Image.new("L", im.size)
     draw = ImageDraw.Draw(mask)
     draw.rectangle([v * FINE for v in (cx - rx - 1, 0, size[0], cy)], fill=255)  # over the cheeks nothing but the ears is wider
@@ -161,8 +201,10 @@ def camera():
 
 
 cells = [lined(head(name), 2) for name in HEADS] + [boxed(), camera()]
-sheet = Image.new("RGBA", (SIDE * len(cells), SIDE))
-for i, cell in enumerate(cells):
-    sheet.paste(cell, (i * SIDE, 0))
-sheet.save(UI / "menu-kit.webp", quality=92, method=6)
-print("menu-kit.webp", sheet.size, (UI / "menu-kit.webp").stat().st_size)
+dyes = [face(coat) for coat in coats()] + [lined(head("tuxedokit-loaf-flow", coat), 2) for coat in coats()]
+for name, each in [("menu-kit.webp", cells), ("menu-dyed.webp", dyes)]:
+    sheet = Image.new("RGBA", (SIDE * len(each), SIDE))
+    for i, cell in enumerate(each):
+        sheet.paste(cell, (i * SIDE, 0))
+    sheet.save(UI / name, quality=92, method=6)
+    print(name, sheet.size, (UI / name).stat().st_size)

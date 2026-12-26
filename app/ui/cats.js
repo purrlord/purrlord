@@ -100,7 +100,7 @@ const SIT = 0.3; // s: how long a cat that has landed takes to gather itself
 const DOWNY = [0.12, 0.26]; // s: and how long one takes from the hand to a place on the furniture
 const SYSTEM = matchMedia('(prefers-reduced-motion: reduce)'); // what the system asks of every app
 const TOYS = ['rod', 'laser', 'ball', 'spray'];
-const FACES = ['tabby', 'calico', 'cheese', 'tuxedo']; // the cats there are, as they stand in a cat's menu: it may be another one
+const FACES = ['tabby', 'calico', 'cheese', 'tuxedo', ...DYED]; // the cats there are, as they stand in a cat's menu: it may be another one
 // What a cat's menu offers, in the groups it is laid out in. To be petted, in a move drawn for every coat (<coat>-pet). To
 // be played with: a feather on a string, the dot of a laser, a ball of wool, a bottle that sprays water, or catnip. Its
 // session's window, and a photo of them all. And who it is: one of the coats, and a kitten or a grown one.
@@ -167,6 +167,9 @@ const WAYS = {
   tabby: { looks: [0.25, 0.45], keen: 0.8, dares: 0.3, crouch: [0.55, 0.8], rests: [0.8, 1.6], most: 295, fleet: 0.95, sets: true }, // stalks it for long, and jumps once and well
   calico: { looks: [0.3, 0.5], keen: 0.5, dares: 0.1, crouch: [0.3, 0.45], rests: [0.4, 0.9], most: 230, fleet: 1, ground: true }, // takes what falls to the ground
   tuxedo: { looks: [0.7, 1.1], keen: 0.85, dares: 0.6, crouch: [0.3, 0.5], rests: [0.9, 1.8], most: 300, fleet: 0.95, aloof: true }, // looks away, comes last, and jumps the highest
+  black: { looks: [0.2, 0.35], keen: 0.9, dares: 0.4, crouch: [0.35, 0.5], rests: [0.4, 1], most: 285, fleet: 1 }, // curious, and soon there
+  gray: { looks: [0.5, 0.8], keen: 0.6, dares: 0.15, crouch: [0.5, 0.75], rests: [0.9, 1.7], most: 260, fleet: 0.95, sets: true }, // shy, and only jumps when it is sure
+  white: { looks: [0.35, 0.6], keen: 0.65, dares: 0.2, crouch: [0.35, 0.5], rests: [0.6, 1.3], most: 250, fleet: 0.95, ground: true }, // gentle, and likes what lies still
 };
 let calm = SYSTEM.matches; // less movement: nobody runs, and a cat in hand is lifted but does not swing
 let chosen = null; // what the menu was set to for it, if it ever was: that goes before the system
@@ -852,9 +855,12 @@ const thrice = (move) => [move, () => {
 }];
 const pause = (secs) => through('calico-drop', secs, [play('calico-fetch', [[4, 1], [5, Math.round((secs * 1000) / TICK)]])]); // out of a trot
 
+/* The tuxedo works at a laptop, and so does every coat that is dyed from its pictures. */
+const alike = (does) => Object.fromEntries(['tuxedo', ...DYED].map((coat) => [coat, does(coat)]));
+
 const WORKS = {
   tabby: [thrice('tabby-code'), once('tabby-code-2'), once('tabby-code-3'), once('tabby-knead')], // at its desk: types, is stuck and gets it, checks it against the page; or treads a keyboard on the ground
-  tuxedo: [thrice('tuxedo-watch'), once('tuxedo-watch-2'), once('tuxedo-plan')], // watches the screen, types, explains the plan on a board
+  ...alike((coat) => [thrice(`${coat}-watch`), once(`${coat}-watch-2`), once(`${coat}-plan`)]), // watches the screen, types, explains the plan on a board
   calico: [
     ['calico-fetch', function* (cat) { // carries her toy mouse up and down
       yield trot(away(cat, 260, 520));
@@ -932,11 +938,11 @@ const WAITS = {
     const into = [...down, ...crouch];
     return [shots(film, [...into, ...wiggle, ...wiggle, wiggle[0], ...[...into].reverse()], { flip: false })];
   }], once('cheese-call'), once('cheese-bell')],
-  tuxedo: [['tuxedo-watch', () => [take('tuxedo-watch') ? cycle('tuxedo-watch', { ms: undefined, loop: false }) : still('tuxedo-watch', 1, rand(2, 4))]], // back to the screen, and up at you again
-    once('tuxedo-call'), once('tuxedo-bell')],
+  ...alike((coat) => [[`${coat}-watch`, () => [take(`${coat}-watch`) ? cycle(`${coat}-watch`, { ms: undefined, loop: false }) : still(`${coat}-watch`, 1, rand(2, 4))]], // back to the screen, and up at you again
+    once(`${coat}-call`), once(`${coat}-bell`)]),
 };
 
-const RESTS = Object.fromEntries(['tabby', 'calico', 'cheese', 'tuxedo'].map((coat) => [coat, [
+const RESTS = Object.fromEntries(FACES.map((coat) => [coat, [
   [`${coat}-loaf`, (cat) => loafs(cat.curl || `${coat}-loaf`, 12)],
   [`${coat}-sleep`, sleeps],
   once(`${coat}-groom`),
@@ -1026,21 +1032,21 @@ const SCRIPTS = {
   },
 
   // The tuxedo looks up at you from its laptop.
-  tuxedo: {
+  ...alike((coat) => ({
     *work(cat) {
-      while (!due(cat)) yield* one(cat, WORKS.tuxedo);
+      while (!due(cat)) yield* one(cat, WORKS[coat]);
     },
     *wait(cat) {
       for (;;) {
         yield* sulks(cat);
-        yield sits('tuxedo-watch', 2, rand(5, 9));
-        yield* one(cat, WAITS.tuxedo);
+        yield sits(`${coat}-watch`, 2, rand(5, 9));
+        yield* one(cat, WAITS[coat]);
       }
     },
     *rest(cat) {
       yield* rests(cat);
     },
-  },
+  })),
 };
 
 /* A cat in hand hangs by its scruff, in four frames drawn for that: hanging long, its legs trailing to the left,
@@ -2110,8 +2116,8 @@ function* rested(cat) {
 
 /* A new session takes the coat the fewest cats wear, unless it has kin here: see fur(). Among those, one that starts out working gets the tabby,
    who has a desk; one that starts out waiting gets the calico, who has something to bring you. */
-const AT_WORK = ['tabby', 'tuxedo', 'cheese', 'calico'];
-const AT_REST = ['calico', 'cheese', 'tuxedo', 'tabby'];
+const AT_WORK = ['tabby', 'tuxedo', 'cheese', 'calico', ...DYED];
+const AT_REST = ['calico', 'cheese', 'tuxedo', 'tabby', ...DYED];
 
 
 /* Whether it would go this step in the air: it is up on something, or was a moment ago, and only a jump takes it down
@@ -2404,7 +2410,7 @@ class Cat {
       const pic = document.createElement('div');
       pic.className = this.pic.className;
       for (const key of ['width', 'height', 'backgroundImage', 'backgroundSize', 'backgroundPositionX']) pic.style[key] = this.pic.style[key];
-      if (h.m.cols) { // in the bands it is no layer
+      if (h.m.cols || bare.has(this.pic)) { // in the bands it is no layer
         dress(pic, h.hangs, 0);
         turnTo(pic, h.hangs, h.pose);
       }
@@ -2451,6 +2457,7 @@ class Cat {
     this.prop.className = 'cat';
     const pic = document.createElement('div');
     pic.className = this.pic.className;
+    if (MOVES[move].dye) this.prop.shows = move;
     dress(pic, move, 0);
     turnTo(pic, move, beside.frame);
     pic.style.clipPath = `polygon(100% ${top}, ${stair}, ${edge} 100%, 100% 100%)`;
@@ -2923,10 +2930,16 @@ function dress(el, move, across = MOVES[move].cols) {
     el.film = null;
   }
   el.classList.toggle('reel', Boolean(across));
+  const at = address(move);
+  if (at) bare.delete(el);
+  else {
+    bare.set(el, move);
+    warm(move);
+  }
   if (across) {
     el.film = new Image();
     el.film.decoding = 'sync'; // it has been read: it is there at once
-    el.film.src = `sprites/${move}.webp`;
+    if (at) el.film.src = at;
     const size = sharp(move) / 2; // a strip with fewer pixels is laid out that much smaller and scaled up as it is moved: so its layer is smaller too
     el.film.style.width = `${m.w * across * size}px`;
     el.film.style.height = `${m.h * Math.ceil(m.n / across) * size}px`;
@@ -2934,9 +2947,22 @@ function dress(el, move, across = MOVES[move].cols) {
     style.backgroundImage = 'none';
     return;
   }
-  style.backgroundImage = `url(sprites/${move}.webp)`;
+  style.backgroundImage = at ? `url(${at})` : 'none';
   style.backgroundSize = `${m.w * (m.cols || m.n || 8)}px ${m.h * (m.cols ? Math.ceil((m.n || 8) / m.cols) : 1)}px`;
   style.backgroundPositionY = '';
+}
+
+/* Where the picture of a move is. One of a dyed coat has no file: it is where it was put when it was dyed, and until then
+   whatever is to show it is `bare`, and gets it as soon as it is here. */
+const address = (move) => (!MOVES[move].dye ? `sprites/${move}.webp` : seen.has(move) ? warmed.get(move).src : null);
+const bare = new Map(); // element -> the move
+function clothes(name) {
+  for (const [el, move] of bare) {
+    if (move !== name) continue;
+    bare.delete(el);
+    if (el.film) el.film.src = address(name);
+    else el.style.backgroundImage = `url(${address(name)})`;
+  }
 }
 
 const wearing = (coat) => [...cats.values()].filter((c) => c.coat === coat).length;
@@ -2952,20 +2978,24 @@ const weighs = (name) => (MOVES[name].w * MOVES[name].h * (MOVES[name].n || 8) *
 const total = (names) => [...names].reduce((sum, name) => sum + weighs(name), 0);
 const needs = (step) => step.move || (step.arc && step.leap) || null; // the picture a step cannot do without
 
-/* What must stay: what is shown, what is waited for or comes next in the same film, and what a cat in hand hangs and falls in. */
+/* What must stay: what is shown, what is waited for or comes next in the same film, what a cat in hand hangs and falls in, and
+   what it sat at, if that is dyed: it could not be read again. */
 function kept() {
   const names = new Set();
   for (const cat of cats.values()) {
-    for (const name of [cat.move, cat.queued && needs(cat.queued), cat.step?.ahead, ...(cat.step?.along || []), ...(cat === near || cat.hung ? grips(cat.coat) : []), cat.hung?.flips]) if (name) names.add(name);
+    for (const name of [cat.move, cat.queued && needs(cat.queued), cat.step?.ahead, ...(cat.step?.along || []), ...(cat === near || cat.hung ? grips(cat.coat) : []), cat.hung?.flips, cat.prop?.shows]) if (name) names.add(name);
   }
   return names;
 }
 const fits = (name) => total([...new Set([...kept(), name, MOVES[name].then])].filter((each) => MOVES[each])) <= CAP;
 
+inherits();
 rears(); // what kittens do is made of the films there are
 
 function discard(name) {
-  if (warmed.has(name)) warmed.get(name).src = ''; // or the web view would keep it
+  const img = warmed.get(name);
+  if (img && MOVES[name]?.dye) URL.revokeObjectURL(img.src);
+  if (img) img.src = ''; // or the web view would keep it
   for (const list of [warmed, seen, since]) list.delete(name);
 }
 
@@ -2985,12 +3015,23 @@ function warm(name) {
   if (warmed.has(name) || !MOVES[name]) return;
   room(weighs(name));
   const img = new Image();
-  img.src = `sprites/${name}.webp`;
   warmed.set(name, img);
   since.set(name, performance.now());
+  const { dye } = MOVES[name];
+  if (!dye) return loads(name, img, `sprites/${name}.webp`);
+  const wanted = () => warmed.get(name) === img; // or it was let go of meanwhile
+  dyed(...dye).then(
+    (at) => (wanted() ? loads(name, img, at) : URL.revokeObjectURL(at)),
+    () => wanted() && loads(name, img, `sprites/${dye[1]}.webp`), // better in the wrong coat than not there
+  );
+}
+
+function loads(name, img, at) {
+  img.src = at;
   img.decode().then(
     () => {
       seen.add(name);
+      clothes(name);
       for (const cat of cats.values()) if (cat.queued && needs(cat.queued) === name) cat.wake = performance.now();
       poke();
       say({ pictures: [[name, img.naturalWidth, img.naturalHeight]], held: Math.round(total(warmed.keys())) });

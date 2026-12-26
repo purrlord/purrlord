@@ -573,11 +573,42 @@ body {
   --nth: 12;
 }
 
-/* The faces of the kittens, the box and the camera are in another picture; tools/menu_kits.py makes that. */
+.icon.black {
+  --nth: 13;
+}
+
+.icon.gray {
+  --nth: 14;
+}
+
+.icon.white {
+  --nth: 15;
+}
+
+.icon.black.baby {
+  --nth: 16;
+}
+
+.icon.gray.baby {
+  --nth: 17;
+}
+
+.icon.white.baby {
+  --nth: 18;
+}
+
+/* The faces of the kittens, the box and the camera are in another picture, and those of the dyed coats in a third;
+   tools/menu_kits.py makes both. */
 .icon.baby,
 .as-away .icon,
 .as-photo .icon {
   background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+}
+
+.icon.black,
+.icon.gray,
+.icon.white {
+  background: url(menu-dyed.webp) calc((var(--nth) - 13) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
 }
 
 /* Both of them together are no wider than the petting over them. */
@@ -596,7 +627,12 @@ body {
   --size: 40px;
 }
 
-/* The four coats, and the one it is. */
+/* The coats, four in a row, and the one it is. */
+.being {
+  display: grid;
+  grid-template-columns: repeat(4, 48px) auto;
+}
+
 .being .choice {
   width: 48px;
   height: 48px;
@@ -619,9 +655,20 @@ body {
 /* From one age to the other: as it is, and as it will be, both with their chins on one line. */
 .being .as-age {
   position: relative;
+  grid-area: 1 / 5;
   gap: 4px;
   width: 88px;
   margin-left: 20px;
+}
+
+/* Beside both rows, where there are the dyed coats too. */
+.as-age:nth-child(8) {
+  grid-row: 1 / span 2;
+}
+
+.as-age:nth-child(8)::before {
+  top: -22px;
+  bottom: -22px;
 }
 
 .as-age::before {

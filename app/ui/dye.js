@@ -172,7 +172,35 @@ function dyes(data, w, h, scales, keep) {
   return data;
 }
 
-/* In the page: a strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
+/* In the page a dyed coat is a coat like any other. Its films are those of the cat it is dyed from, under names of its own:
+   `black-walk-flow` is `tuxedo-walk-flow`, and `dye` says so. An old web view cannot dye, and has the other coats only. */
+const DYED = typeof window === 'undefined' || typeof OffscreenCanvas === 'undefined' ? [] : Object.keys(DYES);
+/* The name something of the cat it is dyed from has for this coat, and all that is said about that, with such names in it. */
+const its = (coat, name) => (name.startsWith(DYES[coat].from) ? coat + name.slice(DYES[coat].from.length) : name);
+function renamed(coat, what) {
+  if (typeof what === 'string') return its(coat, what);
+  if (Array.isArray(what)) return what.map((each) => renamed(coat, each));
+  if (!what || typeof what !== 'object') return what;
+  return Object.fromEntries(Object.entries(what).map(([key, each]) => [its(coat, key), renamed(coat, each)]));
+}
+for (const coat of DYED) {
+  for (const [name, { then, after, ...m }] of Object.entries(window.MOVES)) {
+    if (its(coat, name) !== name) window.MOVES[its(coat, name)] = { ...m, ...(then && { then: its(coat, then) }), ...(after && { after: its(coat, after) }), dye: [coat, name] };
+  }
+}
+
+/* And what goes by a coat or by the name of a film goes for the dyed one too, unless it has something of its own there. Called
+   when all of that is there. */
+function inherits() {
+  for (const coat of DYED) {
+    for (const table of [WAYS, UNTIL, ARM, BESIDE, TREADS, SHUT, PACED, JOINTS, CLAWS, WHEELS, STANDS, STARTS, HIGHS, LITTER]) {
+      for (const key of Object.keys(table)) if (its(coat, key) !== key) table[its(coat, key)] ??= renamed(coat, table[key]);
+    }
+    for (const move of SEATED) SEATED.add(its(coat, move));
+  }
+}
+
+/* A strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
    done beside the page, by a worker that runs this same file, so that no cat stops for it, and the worker is let go of when
    it has had nothing to do for a while. Whoever asked for a strip lets go of its address with URL.revokeObjectURL. */
 const dyeing = new Map(); // the number of what was asked for -> what to do when it is here; null until the worker has it
