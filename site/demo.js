@@ -3,7 +3,7 @@
    what is kept only until the page is closed. On top of that the page has buttons for the toys and is used with a finger.
 
    Of the scripts of the app this uses, by name (site/build.mjs looks whether they are still there):
-   global cats, rod, nip, menu, pressed, hauled, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, LINE, GROUND */
+   global cats, rod, nip, menu, pressed, hauled, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, photograph, LINE, GROUND */
 (() => {
   const root = document.documentElement;
   const stage = document.getElementById('stage');
@@ -177,7 +177,7 @@
   const tells = (name, payload) => heard[name]?.({ payload });
   let wants = false; // the strip takes clicks where the pointer is now
   const does = {
-    hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: false, ...spoken() }), // they run and jump whatever the system says; with `log` it says what it does, see `note`
+    hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: false, photo: true, ...spoken() }), // they run and jump whatever the system says; with `log` it says what it does, see `note`
     cats() {
       up = true;
       return sessions();
@@ -190,6 +190,7 @@
       } else fuss(cats.get(id), performance.now());
       return 'lost'; // there is no window to open here, and its bubble says that the app would
     },
+    photo: (png, { headers }) => shows(new File([png], `Purrlord ${headers.taken}.png`, { type: 'image/png' })), // under the name it has in the app
     grab({ on }) {
       wants = on;
       settles();
@@ -201,7 +202,7 @@
     },
   };
   window.PURRLORD = {
-    core: { invoke: async (name, args) => does[name]?.(args) },
+    core: { invoke: async (name, args, more) => does[name]?.(args, more) },
     event: { listen: async (name, hears) => void (heard[name] = hears) },
   };
 
@@ -345,9 +346,9 @@
 
   /* --- What comes up in front of it all --------------------------------------------------------------------------- */
 
-  /* The files there are of the app. The strip hears of no pointer meanwhile, and what was in the hand is let go of. */
+  /* The files there are of the app, or a photo. The strip hears of no pointer meanwhile, and what was in the hand is let go of. */
   function opens(dialog) {
-    if (opened()) return;
+    if (opened()) return; // a photo takes a moment, and something else may have been asked for since
     [held, mouse] = [null, null];
     rests();
     tells('lost');
@@ -417,6 +418,21 @@
     }
   });
 
+  /* A photo was taken. The app puts it into a folder; here it is shown, and saved or passed on from there. */
+  const photo = the('.photo');
+  const [share, save] = photo.querySelectorAll('.main');
+  let taken = null;
+  function shows(file) {
+    if (save.href) URL.revokeObjectURL(save.href);
+    taken = file;
+    [save.href, save.download] = [URL.createObjectURL(file), file.name];
+    photo.querySelector('img').src = save.href;
+    share.hidden = !(HANDHELD && navigator.canShare?.({ files: [file] }));
+    save.className = share.hidden ? 'main' : 'other';
+    opens(photo);
+  }
+  share.addEventListener('click', () => navigator.share({ files: [taken] }).catch(() => {})); // thought better of
+
   /* --- The toys ----------------------------------------------------------------------------------------------- */
 
   const toys = all('[data-toy]');
@@ -440,6 +456,7 @@
   function brings(kind, from) {
     const now = performance.now();
     if (menu) shut('other');
+    if (kind === 'photo') return void photograph();
     if (kind !== 'pet' && kind === out()) return kind === 'nip' ? sweep('press', now) : quit('press', now);
     if (onHand() || (rod && kind === 'nip')) quit('other', now);
     const cat = somebody();

@@ -48,6 +48,7 @@
           <button type="button" data-toy="ball" aria-pressed="false"><i></i><span data-says="menu.ball">{{menu.ball}}</span></button>
           <button type="button" data-toy="spray" aria-pressed="false"><i></i><span data-says="menu.spray">{{menu.spray}}</span></button>
           <button type="button" data-toy="nip" aria-pressed="false"><i></i><span data-says="menu.nip">{{menu.nip}}</span></button>
+          <button type="button" data-toy="photo"><i></i><span data-says="photo">{{photo}}</span></button>
         </div>
       </div>
     </main>
@@ -67,6 +68,14 @@
         <p data-says="windows-opens">{{windows-opens}}</p>
       </section>
       <form method="dialog"><button data-says="close">{{close}}</button></form>
+    </dialog>
+    <dialog class="photo" tabindex="-1" aria-label="{{photo}}" data-label="photo">
+      <img alt="" aria-label="{{shot}}" data-label="shot" width="1600" height="840">
+      <form method="dialog">
+        <button class="main" type="button" data-says="share" hidden>{{share}}</button>
+        <a class="main" data-says="save">{{save}}</a>
+        <button data-says="close">{{close}}</button>
+      </form>
     </dialog>
   </div>
   <div class="floor"></div>

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fontTools import subset
 
-BUTTONS = ['get', 'send', 'm', 'intel', 'setup']  # .main and .other in site.css
+BUTTONS = ['get', 'send', 'm', 'intel', 'setup', 'share', 'save']  # .main and .other in site.css
 here = Path(__file__).parent
 words = [json.loads(file.read_text('utf8')) for file in (here.parent / 'text').glob('*.json')]
 ascii_ = ''.join(map(chr, range(0x20, 0x7F))) + '’–·…'

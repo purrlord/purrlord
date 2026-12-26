@@ -26,14 +26,14 @@ fs.rmSync(path.join(out, 'fonts/subset.py'));
    something else now, better no page than one with dead buttons. */
 const strip = scripts.map((src) => read(ui, src)).join('\n');
 const [, uses] = /global (.+?) \*\//s.exec(read(site, 'demo.js'));
-const missing = uses.split(/[\s,]+/).filter((name) => !new RegExp(`^(?:function\\*? |const |let )${name}\\b`, 'm').test(strip));
+const missing = uses.split(/[\s,]+/).filter((name) => !new RegExp(`^(?:(?:async )?function\\*? |const |let )${name}\\b`, 'm').test(strip));
 if (missing.length) throw new Error(`site/demo.js uses what app/ui does not have any more: ${missing.join(', ')}`);
 
 /* The words: those of the page, and of the app's own the ones that are seen here. */
 const said = {};
 for (const lang of ['en', 'ko', 'ja', 'zh-Hans']) {
   const [own, app] = [read(site, 'text', `${lang}.json`), read(ui, 'words', `${lang}.json`)].map((text) => JSON.parse(text));
-  said[lang] = { ...own, language: app.language, strip: { ...app.strip, lost: own.lost }, menu: app.menu, samples: { ...app.samples, tests: own.tests } };
+  said[lang] = { ...own, language: app.language, strip: { ...app.strip, lost: own.lost, 'photo-done': own.snapped, 'photo-at': '' }, menu: app.menu, samples: { ...app.samples, tests: own.tests } };
   for (const key of Object.keys(said.en)) if (!said[lang][key]) throw new Error(`site/text/${lang}.json lacks "${key}"`);
 }
 fs.writeFileSync(path.join(out, 'said.js'), `window.SAID = ${JSON.stringify(said)};\n`);

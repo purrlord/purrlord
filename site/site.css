@@ -236,6 +236,11 @@ h1:lang(ko),
 [data-toy="spray"] { --nth: 4; }
 [data-toy="nip"] { --nth: 5; }
 
+/* The camera is the last in the other picture of the app: see .as-photo in cats.css. */
+[data-toy="photo"] i {
+  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+}
+
 @media (hover: hover) {
   .toys button:hover {
     background: var(--panel);
@@ -266,7 +271,7 @@ h1:lang(ko),
   outline-offset: 2px;
 }
 
-/* The files there are of the app. */
+/* The files there are of the app, and a photo that was taken. */
 dialog {
   box-sizing: border-box;
   width: min(520px, 100% - 32px);
@@ -324,6 +329,17 @@ dialog form button:not([class]) {
   color: var(--text);
   font: 400 16px/1.35 var(--font);
   cursor: pointer;
+}
+
+dialog.photo {
+  width: min(720px, 100% - 32px);
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
 }
 
 .floor {
