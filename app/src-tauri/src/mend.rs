@@ -77,12 +77,17 @@ pub fn fell(app: &AppHandle, name: &str, whole: bool) {
             show(&window, &shared, false);
         }
         thread::sleep(wait);
-        let Some(window) = app.get_webview_window(&name) else { return };
-        if !shared.falls.turn(&name) {
+        // First of all, or the next time it dies would be taken for this one.
+        let whole = shared.falls.turn(&name);
+        // There may be no window: somebody closed it, or the last try to make one failed.
+        let window = app.get_webview_window(&name);
+        if let (false, Some(window)) = (whole, &window) {
             let _ = window.reload();
             return;
         }
-        let _ = window.destroy();
+        if let Some(window) = window {
+            let _ = window.destroy();
+        }
         if name != STRIP_NAME {
             return; // it is opened again from the menu
         }

@@ -7823,20 +7823,24 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   timers.clear();
 }
 
-{ // The page died while the strip was hidden, and was loaded again: it waits for the curtain.
+// The page died while the strip was hidden, and was loaded again: it waits for the curtain. That may go up at any time,
+// also before the page has read the answer that says it is down.
+for (const early of [false, true]) {
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
   stage.children = [];
-  const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? { log: false, away: true, tags: 'full', ...said('en') } : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
+  const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? (early && heard.curtain({ payload: true }), { log: false, away: true, tags: 'full', ...said('en') }) : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
   const world = vm.createContext(page(own));
   for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
   assert.equal(vm.runInContext('cats.size', world), 1);
   let fires = 0;
   advance(10_000, () => fires++);
-  assert.equal(fires, 0, 'nothing moves where nobody sees it');
-  heard.curtain({ payload: true });
-  advance(10_000, () => fires++);
+  if (!early) {
+    assert.equal(fires, 0, 'nothing moves where nobody sees it');
+    heard.curtain({ payload: true });
+    advance(10_000, () => fires++);
+  }
   assert.ok(fires > 10, 'and then it does');
   timers.clear();
 }

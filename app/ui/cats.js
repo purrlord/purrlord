@@ -3711,6 +3711,12 @@ stage.addEventListener('contextmenu', (event) => {
 
 (async () => {
   fit();
+  // Before anything is asked: the strip may be shown or hidden right after the answer.
+  let [pause, heard] = [() => {}, false];
+  await listen('curtain', (event) => {
+    [onstage, heard] = [event.payload, true];
+    pause();
+  });
   const said = await invoke('hello');
   logging = said.log;
   speaks(said);
@@ -3724,7 +3730,7 @@ stage.addEventListener('contextmenu', (event) => {
   SYSTEM.addEventListener?.('change', () => {
     if (chosen == null) hush(SYSTEM.matches);
   });
-  const pause = () => {
+  pause = () => {
     paused = !onstage || covered;
     if (paused && menu) shut('hidden');
     if (paused && rod) quit('hidden', performance.now());
@@ -3734,14 +3740,8 @@ stage.addEventListener('contextmenu', (event) => {
     poke();
     fly();
   };
-  if (said.away) { // it died while the strip was out of sight, and was loaded again
-    onstage = false;
-    pause();
-  }
-  await listen('curtain', (event) => {
-    onstage = event.payload;
-    pause();
-  });
+  if (said.away && !heard) onstage = false; // it died while the strip was out of sight, and was loaded again
+  if (!onstage) pause();
   document.addEventListener('visibilitychange', () => {
     covered = document.hidden;
     say({ covered });
