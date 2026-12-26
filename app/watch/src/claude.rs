@@ -991,7 +991,7 @@ mod tests {
         };
         let (thinks, retries) = (["claude:s Work think [my.proj] [] 0"], ["claude:s Work retry [my.proj] [] 0"]);
         assert_eq!(shows(&[error(1, 1_000, 512.3), error(2, 100, 60_000.0)], "busy"), thinks, "that happens, and is over in a moment");
-        assert_eq!(shows(&[error(2, 2_000, 1_000.0), error(3, 1_000, 60_000.7)], "busy"), retries);
+        assert_eq!(shows(&[error(2, 21_000, 1_000.0), error(3, 20_000, 60_000.7)], "busy"), retries);
         assert_eq!(shows(&[error(9, 34_000, 32_000.0), sent.clone()], "busy"), retries, "it has only just tried again");
         assert_eq!(shows(&[error(9, 60_000, 32_000.0), sent], "busy"), thinks, "it was heard, and the answer takes long");
         assert_eq!(shows(&[error(9, 1_000, 32_000.0), says("다시 됩니다.")], "busy"), thinks);
