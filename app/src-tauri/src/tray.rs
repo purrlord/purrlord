@@ -241,9 +241,9 @@ mod tests {
     #[test]
     fn who_waits_is_at_the_top_and_a_bar_under_them() {
         let line = |name: &str, text: &str| (name.to_string(), text.to_string());
-        let waiting = vec![line("claude:1", "R&D\tplan · Asking · 2m"), line("codex:2", "Tests · Reported · just now")];
+        let waiting = vec![line("claude:1", "R&D\tplan · Needs your reply · 2m"), line("codex:2", "Tests · Reported · just now")];
         let both = top(waiting.clone(), Some("older: 3".into()), Some("Get version 9.9.9…".into()));
-        assert_eq!(both, [line("go-claude:1", "R&&D plan · Asking · 2m"), line("go-codex:2", "Tests · Reported · just now"), line("unread", "older: 3"), line("bar", ""), line("newer", "Get version 9.9.9…")]);
+        assert_eq!(both, [line("go-claude:1", "R&&D plan · Needs your reply · 2m"), line("go-codex:2", "Tests · Reported · just now"), line("unread", "older: 3"), line("bar", ""), line("newer", "Get version 9.9.9…")]);
         assert_eq!(both[0].0.strip_prefix(GO), Some("claude:1"), "a click finds the session by it");
         assert_eq!(top(waiting, None, None).last(), Some(&line("bar", "")));
         assert_eq!(top(Vec::new(), None, Some("new".into())), [line("newer", "new")], "nobody waits, and there is nothing to draw a bar under");

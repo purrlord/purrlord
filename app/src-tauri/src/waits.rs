@@ -207,17 +207,17 @@ mod tests {
         waits.follow(&[cat("claude:1", "ask", 12, 1), cat("codex:2", "permit", 0, 2), cat("gemini:3", "report", 3, 3)]);
         let said = |waits: &mut Waits, tags| waits.said(words, tags).into_iter().map(|(_, text)| text).collect::<Vec<_>>();
         for tags in [Tags::Full, Tags::Brief, Tags::Mine] {
-            assert_eq!(said(&mut waits, tags), ["name of claude:1 · Asking · 12m", "name of codex:2 · Allow? · just now", "name of gemini:3 · Reported · 3m ago"]);
+            assert_eq!(said(&mut waits, tags), ["name of claude:1 · Needs your reply · 12m", "name of codex:2 · Needs approval · just now", "name of gemini:3 · Reported · 3m ago"]);
         }
-        assert_eq!(said(&mut waits, Tags::None), ["Claude Code · Asking · 12m", "Codex · Allow? · just now", "Gemini CLI · Reported · 3m ago"], "no names while the bubbles are hidden");
+        assert_eq!(said(&mut waits, Tags::None), ["Claude Code · Needs your reply · 12m", "Codex · Needs approval · just now", "Gemini CLI · Reported · 3m ago"], "no names while the bubbles are hidden");
         waits.asked("codex:2", "lost");
         assert_eq!(said(&mut waits, Tags::Brief)[1], "name of codex:2 · No window found");
         waits.asked("claude:1", "");
-        assert_eq!(said(&mut waits, Tags::Brief)[1], "name of codex:2 · Allow? · just now", "another one was opened since");
+        assert_eq!(said(&mut waits, Tags::Brief)[1], "name of codex:2 · Needs approval · just now", "another one was opened since");
         waits.asked("codex:2", "bare");
         waits.follow(&[cat("codex:2", "code", 0, 2)]);
         waits.follow(&[cat("codex:2", "ask", 0, 2)]);
-        assert_eq!(said(&mut waits, Tags::Brief), ["name of codex:2 · Asking · just now"], "it has gone on since");
+        assert_eq!(said(&mut waits, Tags::Brief), ["name of codex:2 · Needs your reply · just now"], "it has gone on since");
         assert!(!said(&mut waits, Tags::Full)[0].contains("secret"), "what is asked is on its tag only");
     }
 }

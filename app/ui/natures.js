@@ -1,5 +1,4 @@
-/* What a cat is like. Each has one of six natures, whatever its coat and its age, and keeps it: a session's cat is the same
-   one tomorrow. Its nature says how it plays, what it makes of catnip and water, what it likes to do when it rests, and
+/* What a cat is like. Each has one of six natures, whatever its coat and its age, and keeps it (family.js). Its nature says how it plays, what it makes of catnip and water, what it likes to do when it rests, and
    which small things of its own it does now and then. It says nothing about work: a cat at work, one that calls you and one
    that shoves a mug do so alike, or nobody could tell what a session is doing.
 
@@ -78,27 +77,15 @@ const NATURES = {
     airs: ['leg', 'sock'], kit: ['wash'],
   },
 };
-/* Before there were natures each coat had some of this. A cat that has been here since then begins with the nature that is
-   most like it. */
+/* Before there were natures each coat had some of this. A cat from then begins with the nature that is most like it. */
 const KINDRED = { tabby: 'lookout', calico: 'lounger', cheese: 'rascal', tuxedo: 'tease', black: 'lovebug', gray: 'lookout', white: 'neatnik' };
 
-const natures = (() => { // session -> its cat's nature
-  try {
-    return JSON.parse(localStorage.getItem('natures')) || {};
-  } catch {
-    return {};
-  }
-})();
-
-/* The nature of a cat that comes: what it had, or else one there is least of on the strip. To be asked before its coat is
-   written down: a session that has a coat and no nature was here before. */
-function natured(cat) {
-  if (NATURES[natures[cat.id]]) return natures[cat.id];
-  if (KINDRED[coats[cat.id]]) return KINDRED[coats[cat.id]];
-  const many = (kind) => [...cats.values()].filter((each) => each !== cat && each.nature === kind && each.state !== 'gone').length;
+/* The nature of a cat that moves in, or of a guest: one there is least of on the strip, and then in the house. */
+function natured() {
   const kinds = Object.keys(NATURES);
-  const least = Math.min(...kinds.map(many));
-  return any(kinds.filter((kind) => many(kind) === least));
+  const fewest = (list, count) => list.filter((kind) => count(kind) === Math.min(...list.map(count)));
+  const out = (kind) => [...cats.values()].filter((each) => each.nature === kind && each.state !== 'gone').length;
+  return any(fewest(fewest(kinds, out), (kind) => family.cats.filter((each) => each.nature === kind).length));
 }
 
 /* How it goes after a toy. A kitten does it as a kitten can: it is slow to jump, comes neither high nor far, and has not
@@ -209,8 +196,8 @@ function sobered(cat, now) {
    like now. */
 function tempers(cat, kind, now) {
   if (cat.nature === kind) return;
-  cat.nature = natures[cat.id] = kind;
-  remembers();
+  cat.self.nature = kind;
+  saves();
   if (cat.sport) cat.sport.ways = playful(cat);
   cat.airy = 0;
   say({ cat: cat.id, nature: kind });

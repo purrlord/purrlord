@@ -20,7 +20,14 @@ class El {
   get textContent() { return this.text + this.kids.map((kid) => kid.textContent).join(''); }
   set textContent(text) { [this.text, this.kids] = [text, []]; }
   get options() { return this.kids; }
-  append(kid) { this.kids.push(Object.assign(kid, { up: this })); }
+  append(...kids) { for (const kid of kids) this.kids.push(Object.assign(kid, { up: this })); }
+  get children() { return this.kids; }
+  get className() { return [...this.classes].join(' '); }
+  set className(names) { this.classes = new Set(names.split(' ').filter(Boolean)); }
+  setAttribute(name, value) { this.attrs[name] = value; }
+  scrollIntoView() { El.scrolled = this; }
+  select() { El.selected = this; }
+  blur() { if (El.focused === this) El.focused = null; }
   remove() { this.up.kids = this.up.kids.filter((kid) => kid !== this); }
   get all() { return this.kids.flatMap((kid) => [kid, ...kid.all]); }
   fits(one) {
@@ -74,9 +81,9 @@ async function opens(name, lang, more = {}) {
   const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
   const strip = [];
   const context = vm.createContext({
-    document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), getElementById: (id) => root.querySelector(`#${id}`), createElement: (tag) => new El(tag) },
+    document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), createElement: (tag) => new El(tag), get activeElement() { return El.focused; }, getElementById: (id) => root.querySelector(`#${id}`), createElement: (tag) => new El(tag) },
     __TAURI__: {
-      core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : void asked.push(args?.what ?? what)) },
+      core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : what === 'household' ? own.lives?.() : void asked.push(args?.change ? { ...args.change } : args?.what ?? what)) },
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
     },
     addEventListener: (...args) => own.addEventListener(...args),
@@ -93,7 +100,7 @@ async function opens(name, lang, more = {}) {
   return { root, heard, asked, now, context, strip, own, ticks, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
 }
 
-for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings', 'help', 'first']) {
+for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings', 'help', 'first', 'profiles']) {
   // Nothing in a window is without words, and nothing that can be used is without a name.
   const page = await opens(name, lang);
   assert.equal(page.root.lang, lang);
@@ -120,7 +127,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual(languages.options.map((each) => [each.value, each.textContent]), [['system', 'Same as system'], ['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文']]);
 
   for (const el of $$('[data-pick]')) el.fire(el.tag === 'button' ? 'click' : 'change');
-  assert.deepEqual(asked.splice(0), ['login', 'toggle', 'motion', 'keys-off', 'keys-wait', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'wsl', 'news', 'newer', 'help']);
+  assert.deepEqual(asked.splice(0), ['login', 'toggle', 'profiles', 'motion', 'keys-off', 'keys-wait', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'wsl', 'news', 'newer', 'help']);
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
   assert.deepEqual(asked, ['language-ja', 'house-3', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide', 'screen-main']);
@@ -141,6 +148,74 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   own.fire('focus');
   await settle();
   assert.ok(on().includes('login'), 'which shows when somebody comes back');
+}
+
+{ // Who lives here: a row for each, and what is changed in it is asked of the strip. It says who there is and how they are.
+  const first = { id: 'c1', name: 'Mochi', coat: 'tabby', kit: false, nature: 'tease', hearts: 2, fond: true, days: 12, at: 'work', aide: false };
+  const second = { id: 'c4', name: '', coat: 'white', kit: true, nature: 'neatnik', hearts: 0, fond: false, days: 1, at: '', aide: false };
+  const { $, $$, asked, heard, own } = await opens('profiles', 'en');
+  assert.ok($$('.cat').length === 0 && $('#none').hidden, 'nothing is said before the strip has said something');
+  heard.family({ cats: [], full: false });
+  assert.ok(!$('#none').hidden && $('#cats').hidden, 'nobody lives here yet');
+  heard.family({ cats: [first, second], full: false });
+  assert.ok($('#none').hidden && !$('#cats').hidden);
+  const texts = (which) => $$(which).map((el) => el.textContent);
+  const picks = () => $$('.cat').map((el) => el.querySelectorAll('select').map((one) => one.value));
+  assert.deepEqual([$$('.called').map((el) => el.value), picks()], [['Mochi', ''], [['tabby', 'tease', 'grown'], ['white', 'neatnik', 'kitten']]]);
+  assert.deepEqual([texts('.at'), texts('.since'), $$('.face').map((el) => el.className)], [['Working', ''], ['Days together: 12', 'Days together: 1'], ['face tabby', 'face white kitten']]);
+  assert.deepEqual($$('.hearts').map((el) => [el.ariaLabel, el.querySelectorAll('.full').length]), [['Hearts: 2', 2], ['Hearts: 0', 0]]);
+  assert.deepEqual(texts('.does'), ['tease', 'neatnik'].map((nature) => said('en').words.menu[`${nature}-does`]), 'what comes of its nature');
+  for (const el of [...$$('select'), ...$$('.called')]) assert.ok(el.ariaLabel, 'each has a name');
+
+  const [name, coat, nature, age] = [$('.called'), ...$('.cat').querySelectorAll('select')];
+  for (const [el, value] of [[name, 'Toast'], [coat, 'gray'], [nature, 'rascal'], [age, 'kitten']]) Object.assign(el, { value }).fire('change');
+  assert.deepEqual(asked.splice(0), [['name', 'Toast'], ['coat', 'gray'], ['nature', 'rascal'], ['age', 'kitten']].map(([what, to]) => ({ id: 'c1', what, to })));
+  // What the strip says is what is shown, but for a name somebody is just writing.
+  name.focus();
+  name.value = 'Toa';
+  heard.family({ cats: [{ ...first, coat: 'gray' }, second], full: false });
+  assert.deepEqual([name.value, picks()[0]], ['Toa', ['gray', 'tease', 'grown']]);
+  name.fire('keydown', { key: 'Enter', isComposing: true });
+  assert.equal(El.focused, name, 'that was the end of a syllable');
+  name.fire('keydown', { key: 'Escape' });
+  assert.deepEqual([name.value, El.focused], ['Mochi', null]);
+  heard.family({ cats: [{ ...first, aide: true }, second], full: false });
+  assert.deepEqual([age.disabled, coat.disabled], [true, false]);
+
+  // One that is fond of you leaves only when that is said twice, any other at once. The keyboard goes to the next one.
+  const [ends, asks] = $('.cat').querySelectorAll('.line').slice(2);
+  const [yes, no] = asks.querySelectorAll('button');
+  $('.leave').click();
+  assert.ok(ends.hidden && !asks.hidden && El.focused === no && asked.length === 0 && asks.textContent.includes('hearts will be gone'));
+  no.click();
+  assert.ok(!ends.hidden && asks.hidden && El.focused === $('.leave'));
+  $('.leave').click();
+  asks.fire('keydown', { key: 'Escape' });
+  assert.ok(asks.hidden && asked.length === 0);
+  $('.leave').click();
+  yes.click();
+  assert.deepEqual(asked.splice(0), [{ id: 'c1', what: 'leave', to: '' }]);
+  assert.equal(El.focused, $$('.called')[1]);
+  heard.family({ cats: [second], full: false });
+  assert.equal($$('.cat').length, 1);
+  $('.leave').click();
+  assert.deepEqual(asked.splice(0), [{ id: 'c4', what: 'leave', to: '' }]);
+  assert.equal(El.focused, $('#add'));
+
+  // One more: it is named first. With as many as can live here there is no asking.
+  $('#add').click();
+  assert.deepEqual(asked.splice(0), [{ id: '', what: 'add', to: '' }]);
+  heard.family({ cats: [second, { ...first, id: 'c5' }], full: true });
+  assert.ok(El.focused === $$('.called')[1] && El.selected === El.focused && $('#add').disabled && !$('#full').hidden);
+  // Asked for in a cat's menu while the window is there: it shows that one, once.
+  own.lives = () => ({ news: { cats: [second, first], full: false }, about: 'c4' });
+  heard.about();
+  await settle();
+  assert.equal(El.focused, $$('.called')[0]);
+  El.focused = null;
+  heard.words(said('ko'));
+  assert.equal(El.focused, null);
+  assert.deepEqual([texts('.since').at(-1), $('select').options[0].textContent], ['함께한 지 12일', '고등어']);
 }
 
 { // Which screen: nothing is asked with one, and with more there are those that are there, whenever one comes or goes.
@@ -274,7 +349,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual(added.map((el) => el.src), scripts.map((name) => `${name}.js`), 'the same scripts in the same order as in index.html');
   assert.ok(added.every((el) => el.async === false));
   const kept = context.window.localStorage;
-  assert.deepEqual(Object.keys(JSON.parse(kept.getItem('coats'))), ['a', 'b']);
+  assert.deepEqual(JSON.parse(kept.getItem('family')).who, { a: 'c1', b: 'c2' });
   kept.setItem('fond', '{}');
   assert.equal(kept.getItem('fond'), '{}');
   const { invoke } = context.PURRLORD.core;

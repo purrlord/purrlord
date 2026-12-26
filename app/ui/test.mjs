@@ -37,14 +37,14 @@ function advance(ms, each) {
 let tagWide = 120;
 /* The choices of a menu, which stand in groups, and where each is, as cats.css has it. Of a cat: petting, and beside it the
    toys; under these the session's window, if it has one, and a photo, if there can be one, and beside that the coats and
-   the age, and under all of that its nature. Of a piece of furniture: its looks side by side, and beside them putting it away. */
+   the age, and under all of that its nature, and a line that says what comes of it. Of a piece of furniture: its looks side by side, and beside them putting it away. */
 const rows = (menu) => menu.children.flatMap((group) => group.children);
 const being = (menu) => menu.children.find((group) => group.classList.contains('being'));
 const dyes = (group) => group.children.length > 5; // with the dyed coats there are two rows of faces, and everything beside them stands in the middle
 const wide = (menu) => {
   const [first, second] = menu.children.map((group) => group.children.length);
   if (menu.classList.contains('looks')) return [second ? 116 * first + 13 : 0, 72, second ? 124 : 72];
-  return [113, Math.max(332, 64 * second + 8), dyes(being(menu)) ? 290 : 246]; // the left, how wide and how high all of it is
+  return [113, Math.max(332, 64 * second + 8), dyes(being(menu)) ? 314 : 270]; // the left, how wide and how high all of it is
 };
 const placed = (el) => {
   const [group, menu] = [el.parent, el.parent.parent];
@@ -81,14 +81,14 @@ function element(tag = 'div') {
     prepend(kid) { kid.remove(); kid.parent = this; this.children.unshift(kid); },
     remove() { if (this.parent) this.parent.children = this.parent.children.filter((k) => k !== this); },
     get offsetLeft() { return classes.has('choice') ? placed(this)[0] : 0; },
-    get offsetTop() { return classes.has('choice') ? placed(this)[1] : 0; },
+    get offsetTop() { return classes.has('choice') ? placed(this)[1] : classes.has('does') ? wide(this.parent)[2] - 24 : 0; },
     get offsetWidth() { // as cats.css has it
       if (classes.has('menu')) return wide(this)[0] + wide(this)[1];
       if (classes.has('choice')) return placed(this)[2];
       if (stage.classList.contains('bare')) return 0;
       return Math.min(tagWide, classes.has('small') || classes.has('slim') ? 92 : classes.has('name') ? 132 : Infinity);
     },
-    get offsetHeight() { return classes.has('menu') ? wide(this)[2] : classes.has('choice') ? placed(this)[3] : classes.has('terse') ? 26 : classes.has('name') ? 24 : 44; },
+    get offsetHeight() { return classes.has('menu') ? wide(this)[2] : classes.has('choice') ? placed(this)[3] : classes.has('does') ? 24 : classes.has('terse') ? 26 : classes.has('name') ? 24 : 44; },
     swings: [], // what was animated by hand
     animate(frames, how) { const swing = [frames, how]; this.swings.push(swing); return { cancel: () => void (swing.over = true) }; },
     heard: {},
@@ -102,7 +102,7 @@ function element(tag = 'div') {
 const said = (lang) => ({ lang, words: JSON.parse(read(`words/${lang}.json`)) }); // as the other side says it
 const stage = element();
 const root = {}; // the page's own element: it says which language the page is in
-const calls = { curtain: [], note: [], grab: [], moving: [], back: [], toy: [], go: [], things: [] };
+const calls = { curtain: [], note: [], family: [], profile: [], grab: [], moving: [], back: [], toy: [], go: [], things: [] };
 let opens = ''; // the word for why the window of a clicked cat does not open: none if it does
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const kept = { seats: JSON.stringify({ s3: [1300, Date.now() - WEEK / 2], old: [500, Date.now() - WEEK - 1], 2: 700 }), things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: false } }) }; // what the page keeps between runs: the cat of s3 was moved before, that of another session as well, but more than a week ago, there is a seat as they were kept once, by its number, and the furniture was taken away
@@ -156,6 +156,7 @@ vm.runInContext(read('ball.js'), context);
 vm.runInContext(read('nip.js'), context);
 vm.runInContext(read('kits.js'), context);
 vm.runInContext(read('natures.js'), context);
+vm.runInContext(read('family.js'), context);
 vm.runInContext(read('water.js'), context);
 vm.runInContext(read('love.js'), context);
 vm.runInContext(read('cup.js'), context);
@@ -167,13 +168,20 @@ await new Promise((done) => setImmediate(done));
 assert.ok(heard.cats && heard.curtain, 'the page listens for cats and for the curtain');
 // Which cat a session had and which came last is not kept, but where that is what is looked at: the rounds say who is who
 // by the order they come in.
-const remembers = (on) => vm.runInContext(on ? 'wears = keeps' : 'for (const id of Object.keys(coats)) delete coats[id]; wears = () => {}', context);
-vm.runInContext('var keeps = wears', context);
-vm.runInContext('natured = (cat) => KINDRED[grown(cat.coat)]', context); // so that each is known by its coat here too. Natures have a test of their own
+/* The cat of each session as it is written down, and the other way round. */
+const household = () => {
+  const { cats: all, who } = JSON.parse(kept.family);
+  return Object.fromEntries(Object.entries(who).map(([id, one]) => [id, typeof one === 'string' ? all.find((each) => each.id === one) : one]));
+};
+const each_ = (what) => Object.fromEntries(Object.entries(household()).map(([id, one]) => [id, one[what]]));
+const settles = (list) => (kept.family = JSON.stringify({ cats: Object.values(list).map((one, i) => ({ id: `c${i + 1}`, name: `N${i + 1}`, coat: 'calico', nature: 'lounger', ...one })), who: Object.fromEntries(Object.keys(list).map((id, i) => [id, `c${i + 1}`])) }));
+const remembers = (on) => vm.runInContext(on ? 'welcomes = keeps' : 'Object.assign(family, { cats: [], who: {} }); welcomes = (cat, first) => family.who[cat.id] || guest(fur(cat, first), Boolean(cat.child))', context);
+vm.runInContext('var keeps = welcomes', context);
+vm.runInContext('natured = (coat) => KINDRED[coat]', context); // so that each is known by its coat here too. Natures have a test of their own, and so has who lives here
 remembers(false);
 
 { // The files share one scope: of two functions with the same name only the last would be there.
-  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
+  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
   assert.deepEqual(names.filter((each, i) => names.indexOf(each) !== i), []);
 }
 const cats = vm.runInContext('cats', context);
@@ -603,9 +611,9 @@ assert.equal(calls.back.length, 0, 'and is not put away and brought up again by 
 assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['쓰다듬기', '낚싯대', '레이저', '공 던지기', '물뿌리개', '캣잎', '세션 열기', '고등어', '삼색이', '치즈', '턱시도', '아기로 되돌리기', '요망이', '껌딱지', '빼꼼이', '장꾸', '늘보', '깔끔이']);
 { // None of that is written there but its nature: it is all pictures, and what a screen reader says. What belongs together is in one group.
   const all = (el) => [el, ...el.children.flatMap(all)];
-  assert.ok(menus()[0].children.slice(0, -1).flatMap(all).every((el) => el.textContent === '' && !el.title));
+  assert.ok(menus()[0].children.slice(0, -2).flatMap(all).every((el) => el.textContent === '' && !el.title));
   assert.deepEqual(rows(menus()[0]).slice(-6).map((el) => el.children[0].textContent), ['요망이', '껌딱지', '빼꼼이', '장꾸', '늘보', '깔끔이']);
-  assert.deepEqual(menus()[0].children.map((group) => group.children.length), [1, 5, 1, 5, 6]);
+  assert.deepEqual(menus()[0].children.map((group) => group.children.length), [1, 5, 1, 5, 6, 0]);
 }
 assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`, `as-${pressed.nature}`], 'and which of the four it is, and what it is like');
 { // Each has a picture of its own in the one sheet, and a press between two of them, or in the rim, chooses the nearer.
@@ -620,10 +628,11 @@ assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now'))
   const { left, top } = vm.runInContext('menu', context);
   const at = (x, y) => vm.runInContext('row', context)(left + x, top + y);
   assert.deepEqual([at(1, 1), at(112, 60), at(113, 60), at(181, 60), at(182, 60), at(444, 1), at(28, 128), at(28, 129), at(338, 165), at(444, 198), at(1, 245), at(444, 245)], [0, 0, 1, 1, 2, 5, 0, 6, 11, 11, 12, 17]);
-  assert.deepEqual([at(-1, 40), at(445, 40), at(40, -1), at(40, 246)], [-1, -1, -1, -1]);
+  assert.deepEqual([at(-1, 40), at(445, 40), at(40, -1), at(40, 270)], [-1, -1, -1, -1]);
+  assert.deepEqual([at(40, 246), at(40, 269)], [-1, -1], 'the line under the natures is no choice');
 }
 const besides = pressed.home + 4 + 445 > window.innerWidth - 4 ? pressed.home - 4 - 445 : pressed.home + 4; // left of the pointer where there is no room on its right
-assert.deepEqual([menus()[0].style.left, menus()[0].style.top], [`${besides}px`, `${floor - 30 - 4 - 246}px`], 'by the pointer and over it');
+assert.deepEqual([menus()[0].style.left, menus()[0].style.top], [`${besides}px`, `${floor - 30 - 4 - 270}px`], 'by the pointer and over it');
 assert.equal(grabbed(), 'takes clicks empty-handed');
 
 // The pointer goes from the cat to the menu: the strip goes on taking clicks, and the row under the pointer is marked.
@@ -5048,6 +5057,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(20_000, look);
   assert.equal(looks(), looked);
   clear();
+  // Four live here now, and one that is alone is each of them in turn.
+  come(...['t1', 't2', 't3', 't4'].map((id) => of(id, id, 'work')));
+  advance(20_000, look);
+  clear();
   const singly = [];
   for (const id of ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8']) {
     come(of(id, id, 'work'));
@@ -5077,7 +5090,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
       stage.heard.pointerup({});
       assert.equal(cat.coat, had[0].endsWith('kit') ? `${coat}kit` : coat);
       assert.equal(cat.state, had[1], 'it goes on with what its session does');
-      assert.equal(JSON.parse(context.localStorage.getItem('coats'))[id], coat, 'and that is kept');
+      assert.equal(household()[id].coat, coat, 'and that is kept');
       advance(rand_(300, 9_000), look);
       assert.ok(cat.move.startsWith(`${cat.coat}-`), `${cat.coat}: ${cat.move}`);
       swaps++;
@@ -5623,9 +5636,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 }
 
 { // Fondness: hearts while a cat is petted, and one more of them in its menu for every so many times.
-  const love = (coat) => JSON.parse(kept.fond || '{}')[coat] || 0;
+  const love = (coat) => by(coat).self.fond;
   const above = (cat) => cat.body.children.filter((el) => el.className === 'heart');
-  const set = (coat, n) => vm.runInContext('fondness', context)[coat] = n;
+  const set = (coat, n) => (by(coat).self.fond = n);
   const waits = (cat) => above(cat).map((el) => parseFloat(el.style.animationDelay));
   heard.point({ payload: null });
   heard.cats({ payload: [] });
@@ -5756,8 +5769,6 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   assert.equal(none, '');
   const [came, fonder_] = ends_({ bat: 2 });
   assert.ok(came.includes('calico') && fonder_ === came, `${came} came, and ${fonder_} are fonder`);
-  // A kitten counts as one of its coat.
-  assert.equal(vm.runInContext('hearts', context)('calicokit'), vm.runInContext('hearts', context)('calico'));
   heard.cats({ payload: [] });
   advance(12_000);
 }
@@ -6260,8 +6271,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const list = (...others) => doing.map(([state, what, more], i) => session(state, i, { doing: what, ...more, ...others[i] }));
   // Who goes about and who sits is a matter of coats: these as they come, and two sets that once went wrong.
   const worn = [null, ['calico', 'cheese', 'tuxedo', 'tabby', 'calico', 'cheese'], ['tabby', 'calico', 'cheese', 'tuxedo', 'cheese', 'calico']][run('seed') % 3];
-  if (worn) run(`Object.assign(coats, ${JSON.stringify(Object.fromEntries(worn.map((coat, i) => [`s${i}`, coat])))})`);
+  if (worn) worn.forEach((coat, i) => run(`family.who.s${i} = guest('${coat}', false)`));
   heard.cats({ payload: list() });
+  run('family.who = {}');
+  if (worn) assert.deepEqual([...cats.values()].map(({ coat }) => coat).sort(), [...worn].sort());
   advance(40_000, check);
   const [asks, , , reports, works, rests] = [...cats.values()];
   const lines = ['! 답 기다림 · 배포할까요? / 세션 0', '! 허락 기다림 · cargo publish / 세션 1', '! 권한 창 확인 · 9분째 / 세션 2', '! 보고 올림 · 3분 전 / 세션 3', '코딩 중 · cats.js / 세션 4', '쉬는 중 · 12분째 / 세션 5'];
@@ -6878,7 +6891,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const [all, TAKES_, things] = ['cats', 'TAKES', 'things'].map((name) => vm.runInContext(name, world));
   assert.ok(!vm.runInContext('calm', world) && things.has('tower') && things.has('wheel') && Object.keys(TAKES_).length > 60, 'it is all there');
@@ -7004,13 +7017,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 { // What the hand, the toys and the furniture did to each other when they came at the same time. Each of these happened.
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
+  delete kept.family;
   Object.assign(kept, { seats: '{}', coats: '{}', things: JSON.stringify({ wheel: { up: true }, tower: { up: false }, bowl: { up: false }, basin: { up: false } }) });
   [stage.children, tagWide, system.matches] = [[], 120, false];
   const real = { ...window };
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const run = (code, more = {}) => vm.runInContext(code, Object.assign(world, { now_: now }, more));
   const all = run('cats');
@@ -7188,13 +7202,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 { // Out of the bowl it is on the ground, and so is its tag: whoever comes next finds room for theirs.
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
+  delete kept.family;
   Object.assign(kept, { seats: '{}', coats: JSON.stringify({ g0: 'cheese' }), things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: true }, basin: { up: true } }) });
   [stage.children, tagWide, system.matches] = [[], 120, false];
   const real = { ...window, innerWidth: 1920 };
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const all = vm.runInContext('cats', world);
   const tell = (state) => heard.cats({ payload: [{ ...session(state, 0), id: 'g0' }] });
@@ -7232,7 +7247,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const { MOVES, PROPS } = real;
   const [all, things, clawing, scratchAt] = ['cats', 'things', 'clawing', 'scratchAt'].map((name) => vm.runInContext(name, world));
@@ -7388,12 +7403,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     timers.clear();
     for (const each of Object.keys(heard)) delete heard[each];
     const born = Object.fromEntries(['tabby', 'tuxedo', 'cheese', 'calico'].map((coat, i) => [`m${i}`, coat]));
+    delete kept.family;
     Object.assign(kept, { seats: '{}', coats: JSON.stringify(baby ? born : {}), ages: JSON.stringify(baby ? Object.fromEntries(Object.keys(born).map((id) => [id, true])) : {}), things: JSON.stringify({ wheel: { up: false }, tower: { up: put }, bowl: { up: false } }) });
     [stage.children, tagWide, system.matches] = [[], 120, false];
     const world = vm.createContext(page({ ...window, innerWidth: 3008 }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     const [all, mugs, things] = ['cats', 'mugs', 'things'].map((name) => vm.runInContext(name, world));
     let list = [];
@@ -7489,7 +7505,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   for (const [put, least] of [[true, 8], [false, 5]]) assert.ok([...coats].filter((each) => each.endsWith(put)).length >= least, `all of them do it: ${[...coats]}`);
 
   { // None for a report, for one that had been waiting for long before, or while it is held in the air.
-    const { all, mugs, tell, wait_ } = await open(false);
+    const { world, all, mugs, tell, wait_ } = await open(false);
     tell(session('wait', 0, { id: 'r' }));
     wait_(11);
     assert.ok(all.get('r').begged == null && !mugs.size, 'a report can wait');
@@ -7499,6 +7515,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     tell(asks(0, { id: 'long', mins: 40 }));
     wait_(5);
     assert.ok(!mugs.size, 'it had been waiting before the app was there');
+    vm.runInContext("family.who.late = guest('tuxedo', false)", world);
     tell(asks(0, { id: 'late', mins: 7 }));
     wait_(1.4);
     const mug = mugs.get(all.get('late'));
@@ -7573,7 +7590,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   // each does all there is to do at its other age, in pictures of its own, and its seat goes by whose session it is.
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
-  for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+  for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each];
   Object.assign(kept, { things: JSON.stringify({ wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } }) });
   [stage.children, tagWide, system.matches] = [[], 120, false];
   const opened = async () => { // the page comes up, as it does when the app starts again
@@ -7583,10 +7600,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
+  settles(Object.fromEntries(Object.entries({ a: 'tabby', b: 'tabbykit', c: 'calicokit', d: 'cheese', e: 'tuxedo', f: 'tuxedokit', x: 'cheese', y: 'calico', z: 'calicokit' }).map(([id, coat]) => [id, { coat: coat.replace('kit', ''), kit: coat.endsWith('kit') }]))); // each has its own cat
   let { own, run, all } = await opened();
   const crew = [['a', 'a'], ['b', 'a', true], ['c', 'a', true], ['d', ''], ['e', 'e'], ['f', 'e', true], ['x', ''], ['y', 'y'], ['z', 'y', true]].map(([id, kin, child = false]) => ({ ...session('rest', 0), id, kin: kin && `local_${kin}`, child, title: id }));
   const crowd = (...ids) => heard.cats({ payload: crew.filter(({ id }) => ids.includes(id)).map((each) => ({ ...each })) });
@@ -7644,7 +7662,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     assert.equal(cat.coat, was ? coat : `${coat}kit`, 'of the same coat');
     assert.equal(cat.state, state, 'it goes on with what its session does');
     if (!cat.child) assert.equal(cat.slot, slot, 'where it was');
-    assert.equal(JSON.parse(kept.ages)[id], !was, 'and that is kept');
+    assert.equal(household()[id].kit, !was, 'and that is kept');
     look();
   };
   const settle = (cat, ms = 30_000) => { for (let t = 0; t < ms && (cat.busy || cat.arc || cat.sport || cat.held || cat.hung); t += 250) advance(250, steady); };
@@ -7744,8 +7762,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   }
 
   // Started again, everybody is as old as it was made, and nobody else is.
-  assert.deepEqual(JSON.parse(kept.ages), { a: true, b: false, d: true, f: false, y: true, z: false, x: true });
-  const coats = JSON.parse(kept.coats);
+  const kits_ = each_('kit');
+  assert.deepEqual(['a', 'b', 'd', 'f', 'y', 'z', 'x'].map((id) => kits_[id]), [true, false, true, false, true, false, true]);
+  const coats = each_('coat');
   ({ own, run, all } = await opened());
   crowd(...crew.map(({ id }) => id).slice(0, 6));
   advance(30_000, steady);
@@ -7789,7 +7808,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 { // House cats: they live here while there is no session, with every film there is, as in the app.
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
-  for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+  for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each];
   Object.assign(kept, { things: JSON.stringify({ wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } }) });
   [stage.children, tagWide, system.matches] = [[], 120, false];
   const opened = async () => {
@@ -7799,7 +7818,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     let points = 0; // how much is drawn: the size of every frame that comes up
     world.drew = (move) => { const { w, h } = own.MOVES[move]; points += w * h; };
@@ -7897,7 +7916,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   stage.heard.pointerup({ type: 'pointerup' });
   assert.deepEqual([one.busy, calls.go.length, calls.back.length], ['pet', went, gave + 1]);
   until('it had enough', MINUTE, () => !one.busy);
-  assert.equal(JSON.parse(kept.fond)[one.coat], 1, 'and it is fonder of you');
+  assert.equal(household()[one.id].fond, 1, 'and it is fonder of you');
   until('it can be seen', 3 * MINUTE, () => free(one));
   stage.heard.pointerdown(right(...spot(one)));
   assert.deepEqual(rows(menus()[0]).map((el) => el.tagClasses[1]), ['as-pet', 'as-rod', 'as-laser', 'as-ball', 'as-spray', 'as-nip', 'as-tabby', 'as-calico', 'as-cheese', 'as-tuxedo', 'as-age', ...run('Object.keys(NATURES)').map((kind) => `as-${kind}`)]);
@@ -7981,8 +8000,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   assert.deepEqual([small.coat, [...bathed]], [`${two.coat}kit`, ['basin']]);
 
   // Started again after many sessions and more than a week they are as they were, however long ago that is.
-  const coats = Object.fromEntries(Object.entries(JSON.parse(kept.coats)).filter(([id]) => id.startsWith('house:')));
+  const coats = Object.fromEntries(Object.entries(each_('coat')).filter(([id]) => id.startsWith('house:')));
   assert.deepEqual(Object.keys(coats).sort(), ['house:1', 'house:2', 'house:3']);
+  kept.ages = JSON.stringify(each_('kit'));
+  delete kept.family;
   kept.coats = JSON.stringify({ ...coats, ...Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`t${i}`, 'tabby'])) });
   kept.seats = JSON.stringify({ ...JSON.parse(kept.seats), 'house:1': [3000 - put, Date.now() - 5 * WEEK] });
   ({ own, draws, run, all } = await opened());
@@ -7991,7 +8012,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   work();
   later(MINUTE);
   ({ own, draws, run, all } = await opened());
-  assert.ok(Object.keys(JSON.parse(kept.coats)).length <= 303);
+  assert.ok(Object.keys(household()).length <= 303);
   at_home(2);
   later(30_000);
   const old = [...all.values()];
@@ -8038,7 +8059,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const all36 = Array.from({ length: 36 }, (_, i) => i);
   const goes = new Set(['greet', 'crab']); // two steps
   const made = (move) => ({ w: 130, h: 80, n: 36, cols: 12, px: 1.5, per: 0.041667, loop: false, tall: all36.map(() => 60), order: all36, holds: all36.map(() => 1), ...(goes.has(move) ? { phases: { walk: all36.slice(10, 30) }, paces: { walk: 40 } } : { stay: 24 }) });
-  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'natures', 'fond']) delete kept[each]; };
+  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
   const opened = async ({ films = true, up = false } = {}) => {
     timers.clear();
     for (const each of Object.keys(heard)) delete heard[each];
@@ -8048,7 +8069,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
       vm.runInContext(read(name), world);
       if (name !== 'sprites/moves.js') continue;
       for (const move of Object.keys(own.MOVES)) if (AIR.test(move)) delete own.MOVES[move]; // the real ones look like these, only that they are not all there
@@ -8073,7 +8094,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   send(...six);
   assert.deepEqual(natureOf(all).sort(), [...KINDS].sort());
   const had = Object.fromEntries([...all].map(([id, cat]) => [id, cat.nature]));
-  assert.deepEqual(JSON.parse(kept.natures), had);
+  assert.deepEqual(each_('nature'), had);
   advance(20_000);
   run("swap(cats.get('a'), 'cheese', performance.now()); swap(cats.get('b'), grown(cats.get('b').coat), performance.now(), true)");
   assert.deepEqual([all.get('a').nature, all.get('b').nature, all.get('b').coat.endsWith('kit')], [had.a, had.b, true]);
@@ -8081,6 +8102,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(30_000);
   send(...six.filter(([id]) => id !== 'c'), ['g', 'rest']);
   assert.equal(all.get('g').nature, had.c, 'the one that is not there');
+  assert.deepEqual(household().g, household().c, 'and it is that one');
   ({ run, all } = await opened());
   send(...[...six].reverse());
   assert.deepEqual(Object.fromEntries([...all].map(([id, cat]) => [id, cat.nature])), had, 'the same as yesterday');
@@ -8098,18 +8120,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   // Whoever was here before there were natures has the one that is most like what its coat did then.
   forgets();
   const before = { a: 'tabby', b: 'calico', c: 'cheese', d: 'tuxedo', e: 'cheese' };
+  delete kept.family;
   Object.assign(kept, { coats: JSON.stringify(before), ages: JSON.stringify({ e: true }) });
   ({ run, all } = await opened());
   send(...Object.keys(before).map((id) => [id, 'rest']));
   assert.deepEqual(natureOf(all), ['lookout', 'lounger', 'rascal', 'tease', 'rascal']);
   assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
   assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
-  kept.coats = JSON.stringify(Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`t${i}`, 'tabby'])));
-  kept.natures = JSON.stringify(Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`t${i}`, 'tease'])));
-  ({ run, all } = await opened());
-  send(['a', 'rest']);
-  assert.ok(Object.keys(JSON.parse(kept.natures)).length <= 300, 'and they are forgotten with their coats');
-
   // What is written about each is all there, and of things that exist.
   const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom']);
   for (const kind of KINDS) {
@@ -8123,7 +8140,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 
   const alone = async (nature, { coat = 'calico', id = 'x', state = 'rest', baby = false, ...more } = {}) => {
     forgets();
-    Object.assign(kept, { coats: JSON.stringify({ [id]: coat }), natures: JSON.stringify({ [id]: nature }), ages: JSON.stringify(baby ? { [id]: true } : {}) });
+    settles({ [id]: { coat, nature, kit: baby } });
     ({ run, all } = await opened(more));
     send([id, state]);
     return all.get(id);
@@ -8159,7 +8176,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 
   // What only its kind does: while its session rests, one of them at a time, the same thing not twice in ninety seconds.
   forgets();
-  kept.natures = JSON.stringify(Object.fromEntries(KINDS.map((kind) => [kind, kind])));
+  settles(Object.fromEntries(KINDS.map((kind) => [kind, { nature: kind }])));
   ({ run, all } = await opened());
   send(...KINDS.map((kind) => [kind, 'rest']));
   advance(60_000);
@@ -8202,17 +8219,15 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 
   // Two that are alike do not do it one after the other, and to change its mind and back does not make one do it again.
   forgets();
-  kept.natures = JSON.stringify({ a: 'rascal', b: 'rascal' });
+  settles({ a: { nature: 'rascal' }, b: { nature: 'rascal', coat: 'tabby' } });
   ({ run, all } = await opened());
   send(['a', 'rest'], ['b', 'rest']);
-  let done = [];
+  const done = [];
   advance(2 * HOUR, () => {
-    const who_ = [...all.values()].find(air)?.id;
-    if (who_ && who_ !== done.at(-1)?.[0]) done.push([who_, now]);
-    else if (!who_ && done.at(-1)?.[0]) done.push([null, now]);
+    const at = run('aired').crab;
+    if (at !== undefined && at !== done.at(-1)) done.push(at);
   });
-  done = done.filter(([id]) => id);
-  assert.ok(done.length > 10 && done.every(([, at], i) => !i || at - done[i - 1][1] >= 90_000), 'ninety seconds between them');
+  assert.ok(done.length > 10 && done.every((at, i) => !i || at - done[i - 1] >= 90_000), `ninety seconds between them: ${done.map((at, i) => at - (done[i - 1] ?? 0))}`);
 
   // Kittens have theirs, and without pictures nobody does anything.
   for (const kind of KINDS) {
@@ -8274,7 +8289,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const marked = [...run('menu').rows].filter(({ el }) => el.classList.contains('now')).map((row) => row.kind);
     assert.deepEqual(marked, [run('grown')(cat.coat), cat.nature]);
     run('choose')(kind, now);
-    assert.deepEqual([cat.nature, JSON.parse(kept.natures).x, run('menu')], [kind, kind, null]);
+    assert.deepEqual([cat.nature, household().x.nature, run('menu')], [kind, kind, null]);
     advance(200);
     assert.ok(own_[kind].includes(air(cat)), `${kind} shows ${cat.move}`);
   }
@@ -8294,9 +8309,294 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   forgets();
 }
 
+{ // The cats that live here: a session does not bring a cat of its own, one of these takes it on, and stays the cat of that session.
+  const told = [];
+  const asked = [];
+  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
+  let run, all;
+  const opens_ = async (lang = 'ko', more = {}) => {
+    timers.clear();
+    for (const each of Object.keys(heard)) delete heard[each];
+    [stage.children, tagWide, system.matches] = [[], 120, false];
+    kept.things = JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: false, asked: true } });
+    const invoke = async (name, args) => (name === 'hello' ? { log: false, tags: 'brief', profiles: true, ...said(lang), ...more } : name === 'cats' ? [] : void (name === 'family' ? told.push(JSON.parse(JSON.stringify(args.news))) : name === 'profile' ? asked.push(args.id) : 0));
+    const own = { ...window, innerWidth: 3000, __TAURI__: { ...window.__TAURI__, core: { invoke } } };
+    const world = vm.createContext(page(own));
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    run = (code, more_) => vm.runInContext(code, Object.assign(world, more_));
+    all = vm.runInContext('cats', world);
+  };
+  const send = (...ids) => {
+    heard.cats({ payload: ids.map((each, i) => {
+      const [id, state = 'work', more] = [each].flat();
+      return { ...session(state, i), id, title: id.startsWith('house') ? '' : `title of ${id}`, ...more };
+    }) });
+    advance(1_000);
+  };
+  const names = () => Object.fromEntries([...all].map(([id, cat]) => [id, cat.self.id]));
+  const lives = () => [...run('family').cats];
+  const news = () => told.at(-1);
+  const amend = (id, what, to = '') => { heard.amend({ payload: { id, what, to } }); advance(1_000); };
+  const LONG = 60_000;
+
+  // The first ones move in as sessions come. They have names, no two the same. One that is free takes on the next session.
+  forgets();
+  await opens_();
+  assert.deepEqual(news(), { cats: [], full: false });
+  send('a', 'b');
+  assert.deepEqual([lives().length, new Set(lives().map(({ name }) => name)).size], [2, 2]);
+  const had = names();
+  assert.ok(said('ko').words.strip.names.split(', ').includes(all.get('a').self.name));
+  assert.deepEqual(news().cats.map(({ id, at, days, hearts, fond }) => [id, at, days, hearts, fond]), [[had.a, 'work', 1, 0, false], [had.b, 'work', 1, 0, false]]);
+  assert.ok(!JSON.stringify(told).includes('title of'), 'what it works on is said to nobody');
+  send('b');
+  advance(LONG);
+  assert.deepEqual(news().cats.map(({ at }) => at), ['', 'work']);
+  send('b', 'c');
+  assert.deepEqual([names().c, lives().length], [had.a, 2], 'nobody moves in while there is one at home');
+  send('c');
+  advance(LONG);
+  send('b', 'c');
+  assert.deepEqual(names(), { b: had.b, c: had.a }, 'the same session has the same cat');
+  // Started again, and whoever is named first: a session that is there gets its own, not one that is new.
+  await opens_('en');
+  send('new', 'c', 'b');
+  assert.deepEqual([names().c, names().b, lives().length], [had.a, had.b, 3]);
+  assert.ok(said('en').words.strip.names.split(', ').includes(all.get('new').self.name), 'whoever moves in now has a name of this language');
+  assert.ok(said('ko').words.strip.names.split(', ').includes(all.get('b').self.name), 'and the others keep theirs');
+  // Its session's cat is out for another one: then it has somebody else, and keeps that one.
+  send('b');
+  advance(LONG);
+  send('b', 'x', 'y');
+  const [other] = ['x', 'y'].filter((id) => names()[id] === had.a);
+  assert.ok(other);
+  send('b', 'x', 'y', 'c');
+  assert.notEqual(names().c, had.a);
+  const { c } = names();
+  send('b', 'x', 'y');
+  advance(LONG);
+  send('b', 'x', 'y', 'c');
+  assert.equal(names().c, c);
+
+  // Seven grown ones and seven kittens move in by themselves. After that whoever comes is a guest, and the same one again.
+  forgets();
+  await opens_();
+  const many = (n, more) => Array.from({ length: n }, (_, i) => [`${more ? 'k' : 'g'}${i}`, 'work', more]);
+  send(...many(9));
+  assert.deepEqual([lives().length, new Set(lives().map(({ coat }) => coat)).size, [...all.values()].filter((cat) => !cat.self.id).length], [7, 4, 2]);
+  const guest = all.get('g8');
+  assert.deepEqual([guest.self.name, news().cats.length], ['', 7]);
+  guest.treat('pet', now);
+  advance(30_000);
+  assert.equal(guest.self.fond, 1);
+  const { coat: worn, nature: like } = guest.self;
+  send(...many(9), ...many(9, { child: true, kin: 'g0' }));
+  assert.deepEqual([lives().length, lives().filter(({ kit }) => kit).length], [14, 7]);
+  await opens_();
+  send(...many(9));
+  assert.deepEqual([all.get('g8').self.id, all.get('g8').self.coat, all.get('g8').self.nature, all.get('g8').self.fond], [undefined, worn, like, 1]);
+  // The cats of the house are some of them too.
+  forgets();
+  await opens_();
+  send(['house:1', 'rest'], ['house:2', 'rest']);
+  assert.equal(lives().length, 2);
+  assert.deepEqual(news().cats.map(({ at }) => at), ['out', 'out']);
+
+  // From before anybody lived here: how fond a coat was is what the first of that coat is now, and who is on the strip looks as
+  // it did and sits where it was.
+  forgets();
+  Object.assign(kept, {
+    coats: JSON.stringify({ a: 'cheese', b: 'cheese', c: 'tabby', d: 'calico', 'house:1': 'tuxedo' }), ages: JSON.stringify({ c: true }), fond: JSON.stringify({ cheese: 30, calico: 4, white: 0 }),
+    seats: JSON.stringify({ a: [700, Date.now()] }),
+  });
+  await opens_();
+  assert.deepEqual(lives().map(({ coat, fond, kit }) => [coat, fond, kit]), [['calico', 4, false], ['cheese', 30, false]]);
+  assert.ok(news().cats.every(({ name }) => name));
+  send(['a', 'rest'], 'b', 'c', 'd');
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => all.get(id).coat), ['cheese', 'cheese', 'tabbykit', 'calico']);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => all.get(id).self.fond), [30, 0, 0, 4]);
+  assert.equal(all.get('a').home, 2300);
+  assert.deepEqual([lives().length, new Set(Object.values(names())).size], [4, 4]);
+  const before = names();
+  await opens_();
+  send('d', 'c', 'b', 'a');
+  assert.deepEqual(names(), { d: before.d, c: before.c, b: before.b, a: before.a });
+  // All of a coat were kittens: then its hearts are those of a kitten.
+  forgets();
+  Object.assign(kept, { coats: JSON.stringify({ a: 'tabby' }), ages: JSON.stringify({ a: true }), fond: JSON.stringify({ tabby: 42 }) });
+  await opens_();
+  send('a');
+  assert.deepEqual([all.get('a').coat, all.get('a').self.fond, lives().length], ['tabbykit', 42, 1]);
+  // What cannot be read is begun again, and what is wrong in it is left out.
+  for (const broken of ['{', '[]', '7', '{"cats":7}', '{"cats":[null,7,{"id":"c1"},{"id":"c2","coat":"plaid"}],"who":{"a":"c1","b":null,"c":{"coat":"plaid"}}}', '{"cats":[],"who":[1,2]}']) {
+    forgets();
+    kept.family = broken;
+    await opens_();
+    send('a');
+    assert.ok(lives().length === 1 && all.get('a').self.id && household().a.id, broken);
+  }
+  forgets();
+  kept.family = JSON.stringify({ cats: [{ id: 'c3', coat: 'cheese', fond: -2, nature: 'grumpy', name: `  much${' '.repeat(5)}too long a name for a cat ` }, { id: 'c3', coat: 'tabby' }], who: { a: 'c3', b: 'c9' } });
+  await opens_();
+  send('a', 'b');
+  assert.deepEqual([all.get('a').coat, all.get('a').self.fond, all.get('a').nature, all.get('a').self.name, names().b], ['cheese', 0, 'rascal', 'much too long a', 'c4']);
+
+  // Changed in the window: the cat on the strip changes at once, and so does one that is not there. What makes no sense changes
+  // nothing, and the window hears again how it is.
+  const [one, two] = lives();
+  const cat = all.get('a');
+  amend(one.id, 'name', '  Bean  Bag ');
+  assert.deepEqual([one.name, news().cats[0].name, household().a.name], ['Bean Bag', 'Bean Bag', 'Bean Bag']);
+  amend(one.id, 'coat', 'calico');
+  assert.deepEqual([cat.coat, one.coat, news().cats[0].coat], ['calico', 'calico', 'calico']);
+  amend(one.id, 'nature', 'lounger');
+  assert.deepEqual([cat.nature, news().cats[0].nature], ['lounger', 'lounger']);
+  amend(one.id, 'age', 'kitten');
+  assert.deepEqual([cat.coat, one.kit, news().cats[0].kit], ['calicokit', true, true]);
+  amend(one.id, 'age', 'grown');
+  assert.equal(cat.coat, 'calico');
+  let heard_ = told.length;
+  for (const [id, what, to] of [[one.id, 'coat', 'plaid'], [one.id, 'nature', 'toString'], [one.id, 'coat', 'constructor'], ['c77', 'name', 'x'], [one.id, 'fly', '']]) amend(id, what, to);
+  assert.deepEqual([one.coat, one.nature, one.name, told.length - heard_], ['calico', 'lounger', 'Bean Bag', 5]);
+  // It is changed in its menu: the window hears of that too.
+  run('tempers')(cat, 'rascal', now);
+  run('swap')(cat, 'tuxedo', now);
+  assert.deepEqual([news().cats[0].nature, news().cats[0].coat], ['rascal', 'tuxedo']);
+  send('b');
+  advance(LONG);
+  amend(one.id, 'coat', 'tabby');
+  amend(one.id, 'age', 'kitten');
+  assert.deepEqual([all.size, one.coat, one.kit], [1, 'tabby', true], 'one that is not on the strip');
+  amend(one.id, 'age', 'grown');
+
+  // Its name is in its tag while the pointer is on it, and in its menu, with the way to its profile. A guest has neither.
+  send(['a', 'rest'], ['b', 'rest']);
+  advance(LONG);
+  const shown = all.get('a');
+  const over_ = (x) => { heard.point({ payload: x && { x, y: floor - 30 } }); advance(300); };
+  const there = () => all.get('a').where(now);
+  assert.equal(shown.who.textContent, 'title of a');
+  over_(there());
+  assert.equal(shown.who.textContent, 'Bean Bag · title of a');
+  over_(null);
+  assert.equal(shown.who.textContent, 'title of a');
+  run('ask')(there(), floor - 30, now);
+  const group = [...run('menu').el.children].at(-1);
+  assert.deepEqual([group.className, [...group.children].map((el) => el.children[0]?.textContent || el.textContent)], ['group names', ['Bean Bag', said('ko').words.menu.profile]]);
+  // What comes of its nature is said in a line, and of another one while the pointer is on that.
+  const line_ = () => [...run('menu').el.children].find((el) => el.className === 'does').textContent;
+  const { words: { menu: tells_ } } = said('ko');
+  assert.equal(line_(), tells_[`${shown.nature}-does`]);
+  run('menu').on = run('menu').rows.findIndex(({ kind }) => kind === 'neatnik');
+  run('tells')();
+  assert.equal(line_(), tells_['neatnik-does']);
+  run('menu').on = -1;
+  run('tells')();
+  assert.equal(line_(), tells_[`${shown.nature}-does`]);
+  Object.assign(run('menu'), { mute: [200, 224], w: 400, h: 400 });
+  assert.equal(run('row')(run('menu').left + 40, run('menu').top + 210), -1, 'a press on the line chooses nothing');
+  run('menu').mute = null;
+  run('choose')('profile', now);
+  assert.deepEqual([asked, run('menu')], [[one.id], null]);
+  shown.self = { ...shown.self, id: undefined };
+  run('ask')(there(), floor - 30, now);
+  assert.ok(run('menu').rows.every(({ kind }) => kind !== 'profile'));
+  run('shut')('test');
+  shown.self = one;
+
+  // One leaves while it is at work: somebody who is free takes that on, or else a guest, and nobody moves in for it. Its
+  // session keeps whoever that is.
+  send('a', 'b');
+  const seat_ = all.get('a').home;
+  amend(one.id, 'leave');
+  assert.ok(!lives().includes(one) && lives().length === 1 && all.get('a').self.id === undefined && all.get('a').state === 'work');
+  assert.deepEqual([all.get('a').home, news().cats.map(({ id }) => id)], [seat_, [two.id]]);
+  amend('', 'add');
+  assert.equal(lives().length, 2);
+  const { id: third } = lives()[1];
+  assert.ok(lives()[1].name && news().cats[1].at === '');
+  amend(two.id, 'leave');
+  assert.equal(names().b, third);
+  await opens_();
+  send('a', 'b');
+  assert.deepEqual(names(), { a: undefined, b: third });
+  amend(third, 'leave');
+  send();
+  advance(LONG);
+  send('z');
+  assert.ok(lives().length === 1 && names().z !== third, 'with nobody left the next one moves in');
+  // One in the hand, or in the air, changes when it is down.
+  advance(LONG);
+  const held = all.get('z');
+  held.pick(now, held.where(now), 30);
+  run('carried = cat_', { cat_: held });
+  const { coat: was } = held;
+  const to = was === 'calico' ? 'tabby' : 'calico';
+  amend(held.self.id, 'coat', to);
+  assert.equal(held.coat, was);
+  stage.heard.pointerup({});
+  advance(10_000);
+  assert.equal(held.coat, to);
+  // Sent away while its session was away: when that comes back somebody else has it, and is in the list.
+  send();
+  advance(LONG);
+  const [gone_] = lives();
+  amend(gone_.id, 'leave');
+  assert.equal(household().z, undefined);
+  send('z');
+  assert.ok(names().z && names().z !== gone_.id && news().cats.some(({ id }) => id === names().z));
+  // It is a cat of the house by now, and its session comes back: that has the same cat still.
+  const mine = names().z;
+  send();
+  advance(LONG);
+  send(['house:1', 'rest']);
+  assert.equal(names()['house:1'], mine);
+  send('z');
+  assert.equal(names().z, mine);
+  // Changed on its way out, and back before it had left: it looks as the window says.
+  advance(LONG);
+  send();
+  assert.equal(all.get('z').state, 'gone');
+  heard.amend({ payload: { id: mine, what: 'age', to: 'kitten' } });
+  send('z');
+  advance(5_000);
+  assert.ok(all.get('z').coat.endsWith('kit') && news().cats.find(({ id }) => id === mine).kit);
+  // The kitten of an agent grew up while that was away. The next agent by this name has a small one again.
+  const boss = ['z', 'work', { kin: 'z' }];
+  const helper = { kin: 'z', child: true, aide: true };
+  amend(mine, 'age', 'grown');
+  send(boss, ['z:1', 'work', helper]);
+  const small_ = names()['z:1'];
+  assert.ok(lives().find(({ id }) => id === small_).kit);
+  send(boss);
+  advance(LONG);
+  amend(small_, 'age', 'grown');
+  send(boss, ['z:1', 'work', helper]);
+  assert.ok(names()['z:1'] !== small_ && all.get('z:1').coat.endsWith('kit'));
+  // There is a place for one only later, with no news of any session: it is written down and the window hears of it.
+  const lodges_ = run('lodges');
+  run('lodges = (s) => s.id !== "z:2" && lodges_(s)', { lodges_ });
+  send(boss, ['z:1', 'work', helper], ['z:2', 'work', helper]);
+  assert.ok(!all.has('z:2'));
+  run('lodges = () => true');
+  advance(10_000);
+  assert.ok(household()['z:2'] && news().cats.some(({ id }) => id === names()['z:2']));
+  run('lodges = lodges_');
+
+  // As many as can live here, and no more.
+  for (let i = 0; i < 30; i++) amend('', 'add');
+  assert.deepEqual([lives().length, news().full, new Set(lives().map(({ name }) => name)).size, new Set(lives().map(({ id }) => id)).size], [20, true, 20, 20]);
+  // Nowhere to keep anything: they live here until the app closes.
+  timers.clear();
+  forgets();
+}
+
 { // The dyed coats: cats like the others, in pictures that are made here and let go of again. Where nothing can be dyed there are none.
-  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
-  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each]; };
+  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
+  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
   const FURNISHED = { wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } };
   const live = new Set(); // the pictures that were made and are still held
   const dyer = { takes: 60, fails: false, made: 0 }; // ms
@@ -8386,6 +8686,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   // Those who were here before the update stay who they were, at home and at work, and whoever is new is one of the new.
   forgets();
   const before = { 'house:1': 'calico', 'house:2': 'cheese', a: 'tuxedo', b: 'tabby', c: 'tuxedo', d: 'cheese' };
+  delete kept.family;
   Object.assign(kept, { coats: JSON.stringify(before), ages: JSON.stringify({ b: true }) });
   ({ own, run, all } = await opened());
   send(['house:1', 'rest'], ['house:2', 'rest']);
@@ -8394,7 +8695,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   send(['d', 'work'], ['c', 'wait'], ['b', 'rest'], ['a', 'work'], ['n', 'work']);
   advance(60_000, steady);
   assert.deepEqual(coatOf(), { d: 'cheese', c: 'tuxedo', b: 'tabbykit', a: 'tuxedo', n: 'black' });
-  assert.deepEqual(JSON.parse(kept.coats), { ...before, n: 'black' });
+  assert.deepEqual(each_('coat'), { ...before, n: 'black' });
 
   // In a menu there are seven faces, four in a row. With one of them the cat becomes that one, at the age it is, and stays it.
   const menuOf = (cat) => {
@@ -8419,7 +8720,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
       assert.deepEqual([el.children[0].className, el.ariaLabel], [`icon ${coat}${kit ? ' baby' : ''}`, said('ko').words.menu[coat]]);
       run('choose')(coat, now);
       assert.equal(cat.coat, `${coat}${kit ? 'kit' : ''}`);
-      assert.equal(JSON.parse(kept.coats)[id], coat);
+      assert.equal(household()[id].coat, coat);
       advance(10_000, steady);
       assert.ok(cat.move.startsWith(`${cat.coat}-`), `${cat.coat} is shown in ${cat.move}`);
     }
@@ -8428,6 +8729,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   // Each of them at everything there is, grown up and as a kitten.
   forgets();
   kept.things = JSON.stringify(FURNISHED);
+  delete kept.family;
   Object.assign(kept, { coats: JSON.stringify({ a: 'black', b: 'gray', c: 'white', d: 'black', e: 'gray', f: 'white' }), ages: JSON.stringify({ d: true, e: true, f: true }) });
   ({ own, run, all } = await opened());
   const crew = { a: 'rest', b: 'work', c: 'wait', d: 'work', e: 'wait', f: 'rest' };
@@ -8562,6 +8864,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 
   // It cannot be dyed after all: then it is shown as the tuxedo it is made of, and nothing stops.
   forgets();
+  delete kept.family;
   kept.coats = JSON.stringify({ a: 'black' });
   dyer.fails = true;
   ({ own, run, all } = await opened());
@@ -8573,6 +8876,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   dyer.fails = false;
 
   // Or it is dyed, and cannot be read: the same, and it is let go of.
+  delete kept.family;
   kept.coats = JSON.stringify({ a: 'black' });
   spoilt = /^blob:/;
   ({ own, run, all } = await opened());
@@ -8585,6 +8889,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 
   // Nothing here can dye: there are the four, and who was a black one is one of them.
   forgets();
+  delete kept.family;
   Object.assign(kept, { coats: JSON.stringify({ a: 'black', b: 'white', c: 'cheese' }), ages: JSON.stringify({ b: true }) });
   ({ own, run, all } = await opened(false));
   send(['a', 'work'], ['b', 'rest'], ['c', 'wait']);
@@ -8592,9 +8897,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   assert.deepEqual([...run('DYED')], []);
   const there = Object.values(coatOf());
   assert.ok(there.every((coat) => ['tabby', 'calico', 'cheese', 'tuxedo'].includes(coat.replace(/kit$/, ''))) && there[1].endsWith('kit') && there[2] === 'cheese', there.join());
-  assert.deepEqual(JSON.parse(kept.coats), { a: 'black', b: 'white', c: 'cheese' }, 'and is a black one again where it can be dyed');
+  assert.deepEqual(each_('coat'), { a: 'black', b: 'white', c: 'cheese' }, 'and is a black one again where it can be dyed');
   run('swap')(all.get('a'), 'calico', now);
-  assert.equal(JSON.parse(kept.coats).a, 'calico', 'unless somebody chose another');
+  assert.equal(household().a.coat, 'calico', 'unless somebody chose another');
   heard.cats({ payload: [] });
   advance(60_000);
   forgets();
@@ -8624,7 +8929,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
 { // A photo: the page draws the cats and the furniture once more, and nothing else. The other side keeps it.
   timers.clear();
   for (const each of Object.keys(heard)) delete heard[each];
-  for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+  for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each];
   Object.assign(kept, { things: JSON.stringify({ wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } }) });
   [stage.children, tagWide, system.matches] = [[], 120, false];
   const [drawn, written, photos, canvases] = [[], [], [], []];
@@ -8651,7 +8956,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(own));
   world.document.createElement = (tag) => (tag === 'canvas' ? canvas() : element(tag));
   world.getComputedStyle = (el) => ({ display: 'block', visibility: 'visible', opacity: '1', left: '0px', top: '0px', width: '96px', height: '96px', transform: 'none', transformOrigin: '48px 96px', translate: 'none', scale: 'none', clipPath: 'none', overflow: 'visible', backgroundSize: '96px 96px', backgroundPositionX: '0px', backgroundPositionY: '0px', zIndex: 'auto', backgroundImage: el.style?.backgroundImage || 'none', getPropertyValue: () => 'sans-serif' });
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   const soon = async () => { for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done)); };
   await soon();
   const run = (code, more) => vm.runInContext(code, Object.assign(world, more));
@@ -8718,7 +9023,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(60_000);
   const menu = element();
   run('offered')(all.get('house:1'), menu);
-  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', 1], ['being', 5], ['natures', 6]]);
+  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', 1], ['being', 5], ['natures', 6], [undefined, 0]]);
   assert.ok(menu.children[2].children[0].classList.contains('as-photo'));
 
   // Nobody there: there is nothing to take a photo of.
@@ -8736,14 +9041,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     timers.clear();
     stage.children = [];
     for (const each of [...Object.keys(heard)]) delete heard[each];
-    for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+    for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each];
     for (const [name, all] of Object.entries(had)) kept[name] = JSON.stringify(all);
     kept.things = JSON.stringify(Object.fromEntries(['wheel', 'tower', 'bowl'].map((kind) => [kind, { up, asked: true }])));
     const own = { ...window, innerWidth: wide };
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -8852,7 +9157,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(20_000);
   const menu = element();
   run('offered')(all.get('m0:1'), menu);
-  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4], ['natures', 6]], 'it does not grow up: it would need a seat of its own');
+  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4], ['natures', 6], [undefined, 0]], 'it does not grow up: it would need a seat of its own');
 
   // Put somewhere by hand it stays there, but the next agent that has this kitten does not begin there.
   tell(mum(0), aide(0, 1));
@@ -8889,7 +9194,7 @@ for (const early of [false, true]) {
   stage.children = [];
   const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? (early && heard.curtain({ payload: true }), { log: false, away: true, tags: 'full', ...said('en') }) : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
   const world = vm.createContext(page(own));
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
   assert.equal(vm.runInContext('cats.size', world), 1);
   let fires = 0;

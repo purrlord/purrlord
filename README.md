@@ -30,7 +30,7 @@ They type at a small desk, carry papers in, stamp them, explain a plan at the bo
 
 Leave a question unanswered for five minutes and the cat has a mug beside it. It gives the mug a shove every minute, looking at you, and after ten minutes the mug goes over the edge. A kitten does the same and gets a fright when it falls.
 
-You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger, a tuxedo, or a black, gray or white one, grown up or a kitten. Every cat has a nature too: tease, lovebug, lookout, rascal, lounger or neatnik. It shows in how the cat plays and rests, never in how it works or waits for you, and the same menu changes it. If all that is too much, "Reduce motion" keeps every cat in its seat.
+You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger, a tuxedo, or a black, gray or white one, grown up or a kitten. Every cat has a personality too: aloof, clingy, curious, cheeky, lazy or tidy. It shows in how the cat plays and rests, never in how it works or waits for you, and the same menu changes it. Your cats stay with you: when a session is over its cat goes home and takes on another one later. In the settings, under Cats, you give them names, change them, take one in or let one go. If all that is too much, "Reduce motion" keeps every cat in its seat.
 
 "Take a photo", in that menu and in the one under the cat in the menu bar, makes a picture of your cats to show around. The app draws it itself instead of capturing the screen, so only the cats and their furniture are on it: no speech bubbles, no session names, no other windows. It is saved in the folder `Purrlord` in your Pictures folder and is on the clipboard, ready to paste.
 
@@ -47,7 +47,7 @@ Purrlord reads the records these tools keep on your disk anyway, so it can only 
 | OpenCode | at once | not recorded | from about version 2.3 |
 | Gemini CLI | at once | not recorded | not recorded |
 
-Where a permission prompt is not recorded, a call that has had no answer for ten minutes turns the bubble yellow with "Stuck?". Where nothing says whether you read a report, the cat stops waiting after ten minutes.
+Where a permission prompt is not recorded, a call that has had no answer for ten minutes turns the bubble yellow with "Check for a prompt". Where nothing says whether you read a report, the cat stops waiting after ten minutes.
 
 Claude Code is what the app has been used with. Codex 0.180 was checked on a Mac with real sessions in a terminal: working, asking, waiting for a permission, done, stopped and closed. Turns inside the Codex app and in its editor extension were not. OpenCode and Gemini CLI were written from their public source and from old records, and tested with made-up ones, so a wrong state there is likely and [worth a report](https://github.com/purrlord/purrlord/issues/new?template=wrong-state.yml). Codex sessions show up from the versions of August 2026 on. Cursor is missing because its records have no times and no end of a turn. None of these formats is documented, so an update of a tool can break what the app knows about it until somebody mends it here.
 
@@ -98,7 +98,7 @@ Every two seconds it looks at these records and only reads them:
 - OpenCode: its database in `~/.local/share/opencode`, while OpenCode is running
 - Gemini CLI: `~/.gemini/tmp`
 
-What it writes stays in its own settings: your choices, how fond each coat is of you, what the house cats look like and where they sit, and the ids of the last 300 sessions, so that each keeps its cat. "Open at login" adds the app to the login items of your Mac, or to the programs that Windows starts, and turning it off takes it out again. It keeps no titles and nothing of what was said. Only the photos you take go elsewhere, into the folder `Purrlord` in your Pictures folder and onto the clipboard. When you click a cat on a Mac it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
+What it writes stays in its own settings: your choices, who your cats are (name, coat, personality, how fond of you, since when), where they sit, and the ids of the last 300 sessions, so that each keeps its cat. "Open at login" adds the app to the login items of your Mac, or to the programs that Windows starts, and turning it off takes it out again. It keeps no titles and nothing of what was said. Only the photos you take go elsewhere, into the folder `Purrlord` in your Pictures folder and onto the clipboard. When you click a cat on a Mac it asks `ps`, `lsof` and, inside tmux, `tmux` where the session runs, and macOS asks you once whether it may bring a tab of Terminal or iTerm to the front.
 
 ## What it costs
 

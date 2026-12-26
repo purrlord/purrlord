@@ -1,5 +1,5 @@
-/* Fondness. A cat that is petted or played with grows fonder of you. That is counted for each coat and not for each cat,
-   because a cat goes when its session is over: the next one of that coat remembers. Nothing ever takes it away. It shows in
+/* Fondness. A cat that is petted or played with grows fonder of you. That is counted for each of them and kept with all
+   else about it (family.js). Nothing ever takes it away. It shows in
    hearts that pop up over the cat's head and are gone like steam, more of them the fonder it is, and as five small hearts
    in its menu, beside the petting. No number is shown anywhere. */
 
@@ -10,14 +10,7 @@ const GREETS = 180_000; // …but not again for so many ms
 const BURST = [0, 110, 200, 320, 450]; // ms: when it has got another heart
 const RUB = { turn: 10, turns: 3, within: 1400 }; // points, times, ms: a pointer that turns back so often on a cat pets it
 
-const fondness = (() => { // coat -> how often
-  try {
-    return JSON.parse(localStorage.getItem('fond')) || {};
-  } catch {
-    return {};
-  }
-})();
-const hearts = (coat) => FOND.filter((n) => (fondness[grown(coat)] || 0) >= n).length;
+const hearts = ({ fond }) => FOND.filter((n) => fond >= n).length; // of one that lives here, or a guest
 
 /* Hearts pop up beside a cat's head, one after each of so many ms, and go along with the cat. Petted beside what it sits
    at, a cat is drawn so far aside of where it stands (`leans`). */
@@ -49,24 +42,20 @@ function pop(cat, waits, move = cat.move) {
 function woo(cat, move, ms) {
   const first = Math.min(700 + NATURES[cat.nature].shy, ms / 2);
   const most = 1 + Math.floor((ms - first) / 700); // a kitten is not petted for long
-  const n = Math.min(1 + hearts(cat.coat), most);
+  const n = Math.min(1 + hearts(cat.self), most);
   pop(cat, Array.from({ length: n }, (_, i) => first + (i * (ms - first)) / n), move);
 }
 
-/* It was petted to the end, or these were played with: each of their coats is fonder of you by one. */
+/* It was petted to the end, or these were played with: each of them is fonder of you by one. */
 function fonder(list, shows = true) {
-  for (const coat of new Set(list.map((cat) => grown(cat.coat)))) {
-    const had = hearts(coat);
-    fondness[coat] = (fondness[coat] || 0) + 1;
-    const more = hearts(coat) > had;
-    for (const cat of list) if (grown(cat.coat) === coat && (more || shows)) pop(cat, more ? BURST : [rand(0, 500)]);
+  for (const cat of list) {
+    const had = hearts(cat.self);
+    cat.self.fond++;
+    const more = hearts(cat.self) > had;
+    if (more || shows) pop(cat, more ? BURST : [rand(0, 500)]);
   }
-  try {
-    localStorage.setItem('fond', JSON.stringify(fondness));
-  } catch {
-    // nowhere to keep it: it lasts until the app closes
-  }
-  say({ fond: fondness });
+  saves();
+  say({ fond: Object.fromEntries(list.map((cat) => [cat.id, cat.self.fond])) });
 }
 
 /* A toy is put away. If it was a game, all that came to it are fonder of you; if it was the water, those that like that. */
@@ -77,12 +66,12 @@ function played({ kind, did }) {
 }
 
 /* The five small hearts in a cat's menu. */
-function meter(coat) {
+function meter({ self }) {
   const el = document.createElement('span');
   el.className = 'fond';
   el.append(...FOND.map((_, i) => {
     const one = document.createElement('i');
-    if (i < hearts(coat)) one.className = 'full';
+    if (i < hearts(self)) one.className = 'full';
     return one;
   }));
   return el;
@@ -114,7 +103,7 @@ function fuss(cat, now) {
 
 /* The pointer has come to a cat that is fond of you. */
 function greet(cat, now) {
-  if (cat.busy || hearts(cat.coat) < KEEN || now - (cat.greeted ?? -Infinity) < GREETS) return;
+  if (cat.busy || hearts(cat.self) < KEEN || now - (cat.greeted ?? -Infinity) < GREETS) return;
   cat.greeted = now;
   pop(cat, [250]);
 }

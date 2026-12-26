@@ -15,6 +15,7 @@ mod login;
 mod mend;
 mod news;
 mod photo;
+mod profiles;
 mod screens;
 mod settings;
 mod tray;
@@ -88,6 +89,8 @@ struct Shared {
     wsl: AtomicBool,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
+    /// The cats that live here, as the strip said last. The page keeps them between runs.
+    profiles: profiles::Profiles,
     /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
     news: AtomicBool,
     /// The newer version there is.
@@ -175,6 +178,8 @@ struct Hello {
     spread: &'static str,
     /// Whether the photos it makes can be kept. In the browser there is nobody to do that.
     photo: bool,
+    /// Whether there is a window that shows who lives here. In the browser and in the introduction there is none.
+    profiles: bool,
     /// Whether the strip stays out of sight until the page hears otherwise.
     away: bool,
     /// The words for all it says, and which language that is.
@@ -199,6 +204,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
         tags: shared.tags.lock().unwrap().name(),
         spread: shared.spread.lock().unwrap().name(),
         photo: true,
+        profiles: true,
         away,
         language: shared.language(),
     }
@@ -782,7 +788,7 @@ fn main() {
     let builder = builder.activate_ignoring_other_apps(false).on_web_content_process_terminate(|page| mend::fell(page.app_handle(), page.label(), false));
     builder
         .manage(shared.clone())
-        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, settings::settings, settings::words, settings::choose, settings::shut])
+        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, profiles::family, profiles::household, profiles::amend, profiles::profile, settings::settings, settings::words, settings::choose, settings::shut])
         .setup(move |app| {
             // No Dock icon and no menu of its own: it lives in the menu bar.
             #[cfg(target_os = "macos")]
@@ -939,7 +945,7 @@ fn main() {
                     kind @ ("wheel" | "tower" | "bowl" | "basin" | "tower-new" | "tower-old" | "wheel-new" | "wheel-ears" | "wheel-rope" | "wheel-old") => {
                         let _ = app.emit("thing", kind);
                     }
-                    "settings" | "help" | "first" => settings::open(app, item),
+                    "settings" | "help" | "first" | profiles::NAME => settings::open(app, item),
                     "quit" => app.exit(0),
                     _ if item.starts_with(tray::GO) => return send(app, &state, item[tray::GO.len()..].to_string()),
                     _ => {

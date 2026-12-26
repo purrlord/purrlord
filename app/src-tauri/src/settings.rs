@@ -3,7 +3,7 @@
 //! that changes.
 
 use crate::words::{self, Language, Tongue};
-use crate::{login, news, screens, Shared};
+use crate::{login, news, profiles, screens, Shared};
 use purrlord_watch::Tool;
 use serde::Serialize;
 use std::path::Path;
@@ -13,10 +13,10 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1128.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [480.0, 1176.0]), (profiles::NAME, "profiles.title", [560.0, 752.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
 /// pressed, and the screens. Quitting is left to the menu.
-const CHOICES: [&str; 40] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
+const CHOICES: [&str; 41] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];

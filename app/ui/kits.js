@@ -19,53 +19,33 @@ const LITTER = {
   calico: { sits: ['file'], hauls: 'report', calls: 0, slips: 'spill' },
 };
 
-/* What coat each session's cat has, the one that came last at the end. A session keeps its cat when the app starts again,
-   and one that lives here stays who it is however many sessions there were. */
-const HAD = 300; // so many sessions are remembered
-const [coats, ages] = ['coats', 'ages'].map((name) => { // session -> coat; and those that were made a kitten (true) or grown up (false) by hand
-  try {
-    return JSON.parse(localStorage.getItem(name)) || {};
-  } catch {
-    return {};
-  }
-});
-function wears(id, coat) {
-  delete coats[id];
-  coats[id] = grown(coat);
-  for (const old of Object.keys(coats).filter((each) => !housed({ id: each })).slice(0, -HAD)) delete coats[old];
-  for (const each of [ages, natures]) for (const old of Object.keys(each)) if (!coats[old]) delete each[old];
-  remembers();
-}
-function remembers() {
-  try {
-    for (const [name, each] of Object.entries({ coats, ages, natures })) localStorage.setItem(name, JSON.stringify(each));
-  } catch {
-    // nowhere to keep it: it lasts until the app closes
-  }
-}
+const HAD = 300; // the cats of so many sessions are remembered: see family.js
 
-/* The coat of a cat that comes: what its session's cat had before, or else the coat there is least of, and of those the
-   one that has not come for the longest time. A litter is as mixed as they are: only its first kitten looks like the cat
-   whose session started it, and no two are alike while there are coats left. A cat whose kittens are there already looks
-   like the first of them. A session that another one started has a kitten, unless its menu said otherwise. */
+/* The coat for a cat that comes, if it is to be a new one: the one there is least of on the strip, then in the house, and
+   of those the one that has not come for the longest time. For a litter see `comes`. */
 function fur(cat, first) {
   const list = first === 'work' ? AT_WORK : AT_REST;
   const mates = kin(cat);
   const litter = mates.filter((each) => each.child);
-  const came = Object.values(coats);
+  const came = Object.values(family.who).map((each) => each.coat);
   const rarest = (...counts) => {
     const less = (a, b) => counts.map((count) => count(a) - count(b)).find(Boolean) < 0;
     return list.reduce((a, b) => (less(b, a) ? b : a));
   };
   const all = (coat) => wearing(coat) + wearing(`${coat}kit`);
+  const house = (coat) => family.cats.filter((each) => each.coat === coat && each.kit === Boolean(cat.child)).length;
   const last = (coat) => came.lastIndexOf(coat);
-  const had = SCRIPTS[coats[cat.id]] && coats[cat.id]; // or it cannot be dyed here
-  const aged = (coat, baby) => (baby && SCRIPTS[`${coat}kit`] ? `${coat}kit` : coat);
-  if (!cat.child) return aged(had || (litter.length ? grown(litter[0].coat) : rarest(wearing, all, last)), ages[cat.id]);
+  if (!cat.child) return litter.length ? grown(litter[0].coat) : rarest(wearing, all, house, last);
   const like = mates.find((each) => !each.child);
   const inLitter = (coat) => litter.filter((each) => grown(each.coat) === coat).length;
-  const coat = had || (like && !inLitter(grown(like.coat)) ? grown(like.coat) : rarest(inLitter, all, last));
-  return SCRIPTS[`${coat}kit`] ? aged(coat, ages[cat.id] ?? true) : rarest(wearing, all, last); // there are no pictures of kittens
+  return like && !inLitter(grown(like.coat)) ? grown(like.coat) : rarest(inLitter, all, house, last);
+}
+
+/* How it looks here: as it is, or where its coat cannot be dyed in another one. */
+function appears(cat, first) {
+  const { coat, kit } = cat.self;
+  const shown = SCRIPTS[coat] ? coat : fur(cat, first);
+  return kit && SCRIPTS[`${shown}kit`] ? `${shown}kit` : shown;
 }
 
 /* Another coat or another age for a cat that is here, chosen in its menu: it is gone in a wink, and there sits the other one
@@ -73,21 +53,23 @@ function fur(cat, first) {
 function swap(cat, coat, now, baby = young(cat.coat)) {
   const to = baby ? `${coat}kit` : coat;
   if (to === cat.coat || !SCRIPTS[to]) return;
-  const grows = baby !== young(cat.coat); // or the other way round
+  const was = cat.coat;
+  const grows = baby !== young(was); // or the other way round
   if (cat.sport) retire(cat, now);
   if (cat.prop) cat.prop.remove();
   cat.aside(0);
   if (cat.place) vacate(cat);
   [cat.coat, cat.busy, cat.prop, cat.did, cat.curl, cat.leans, cat.was] = [to, null, null, null, null, 0, null];
   if (grows) {
-    ages[cat.id] = baby;
     cat.el.classList.toggle('kit', baby);
     cat.el.classList.remove('moves');
     if (cat.child) resettles(cat);
     cat.trim(now);
     cat.lean();
   }
-  wears(cat.id, to);
+  if (coat !== grown(was)) cat.self.coat = coat; // one that cannot be dyed here is still what it is
+  cat.self.kit = baby;
+  saves();
   cat.body.classList.add('out');
   void cat.body.offsetWidth; // so that the other fades in from clear
   cat.body.classList.remove('out');
@@ -451,7 +433,9 @@ let gathered = 0; // when they looked last
 function gathers(now) {
   if (now < gathered + LOOKS && now >= gathered) return gathered + LOOKS;
   gathered = now;
+  const many = cats.size;
   tends(false);
+  if (cats.size > many) saves(); // somebody came
   for (const cat of cats.values()) {
     if (!cat.aide && little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
   }

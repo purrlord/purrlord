@@ -105,7 +105,7 @@ const FACES = ['tabby', 'calico', 'cheese', 'tuxedo', ...DYED]; // the cats ther
 // be played with: a feather on a string, the dot of a laser, a ball of wool, a bottle that sprays water, or catnip. Its
 // session's window, and a photo of them all. And who it is: one of the coats, a kitten or a grown one,
 // and what it is like, in words: a nature is hard to draw as small as that.
-const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'], natures: Object.keys(NATURES) };
+const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'], natures: Object.keys(NATURES), names: ['profile'] };
 const CLICK = [180, 4]; // ms, points: a press that is over sooner and has moved less is a click, and nobody is picked up
 const SORRY = 2600; // ms: how long a tag says that its session's window was not found
 const LINGER = 1000; // ms: the pointer off the menu and off its cat this long puts the menu away
@@ -190,6 +190,7 @@ const WORDS = {};
 function speaks({ lang, words }) {
   document.documentElement.lang = lang;
   Object.assign(WORDS, words.strip, words.menu);
+  christens();
   if (menu) shut('language');
   for (const cat of cats.values()) if (cat.session) cat.label(cat.session);
   poke();
@@ -2129,9 +2130,8 @@ class Cat {
     this.kin = of;
     this.child = child;
     this.aide = aide;
-    this.coat = fur(this, first);
-    this.nature = natures[id] = natured(this);
-    wears(id, DYES[coats[id]] && !DYED.length ? coats[id] : this.coat); // what cannot be dyed here is not forgotten
+    this.self = welcomes(this, first); // who it is: see family.js
+    this.coat = appears(this, first);
     this.slot = this.home = null;
     this.ashore = false; // it was put on the ground by hand, and is to stay off the furniture for now
     this.byHand = false; // and its seat is where it was put
@@ -2203,6 +2203,10 @@ class Cat {
     this.put(this.x);
   }
 
+  get nature() {
+    return this.self.nature;
+  }
+
   /* What it does, one step after another. Given something else to do it drops the step it was waiting to take. */
   get script() {
     return this.steps;
@@ -2235,8 +2239,7 @@ class Cat {
     this.told = s.state;
     begs(this, s, performance.now());
     crowded = true; // it may be wider now
-    const who = housed(this) ? '' : named(s);
-    if (who !== this.who.textContent) this.who.textContent = who;
+    this.signs();
     if (s.state !== this.tagged) {
       this.tagged = s.state;
       this.tag.className = `tag ${s.state}`;
@@ -2244,6 +2247,13 @@ class Cat {
       if (s.state === 'wait') this.hop();
     }
     this.lean();
+  }
+
+  /* Whose cat it is, and while all of the tag is there because of the pointer its own name as well. */
+  signs() {
+    if (!this.session) return;
+    const who = housed(this) ? '' : [(this.peeks || level === 'full') && this.self.name, named(this.session)].filter(Boolean).join(' · ');
+    if (who !== this.who.textContent) this.who.textContent = who;
   }
 
   /* Keeps the tag just over the cat's head for as long as this step lasts. */
@@ -2292,6 +2302,7 @@ class Cat {
     const [form, peeks] = this.meant(now);
     if (form === this.form && peeks === this.peeks) return;
     [this.form, this.peeks] = [form, peeks];
+    this.signs();
     this.lean();
   }
 
@@ -3147,12 +3158,14 @@ function greets(s) {
   }
   remains(cat);
   cat.label(s);
+  if (cat.stale) setTimeout(() => redress(cat)); // it was changed on its way out
 }
 
 /* The sessions changed: new ones get a cat, the others change what they do, and the missing ones leave. Their agents come
    once everybody else has a seat. */
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
+  expected = [...here];
   departs(here);
   errands = list.filter((s) => s.aide);
   list = list.filter((s) => !s.aide);
@@ -3165,6 +3178,7 @@ function apply(list) {
   }
   for (const [id, cat] of cats) if (!here.has(id)) cat.set('gone');
   tends(true);
+  saves();
   if (paused) vanish();
   if (menu && menu.cat.state === 'gone') shut('gone');
   if (rod && rod.cat.state === 'gone' && !housed(rod.cat)) quit('gone', performance.now()); // a cat of the house plays to the end
@@ -3322,10 +3336,12 @@ function point(at) {
    goes. It is put away by choosing, by a press anywhere else, by the pointer leaving the strip, or by its staying
    off the menu and off the cat for a while. A cat in hand or in the air is not asked, and neither is one that is
    running back from a game. */
-/* Which choice a point is on. Between two of them it is on the nearer one: a press anywhere on the menu chooses. */
+/* Which choice a point is on. Between two of them it is on the nearer one: a press anywhere on the menu chooses, but not on
+   the line that only tells something. */
 function row(x, y) {
   const [dx, dy] = [x - menu.left, y - menu.top];
   if (dx < 0 || dx >= menu.w || dy < 0 || dy >= menu.h) return -1;
+  if (menu.mute && dy >= menu.mute[0] && dy < menu.mute[1]) return -1;
   const off = menu.rows.map(({ box: [l, t, w, h] }) => Math.hypot(Math.max(l - dx, 0, dx - l - w), Math.max(t - dy, 0, dy - t - h)));
   return off.indexOf(Math.min(...off));
 }
@@ -3346,20 +3362,22 @@ const icon = (of = '') => Object.assign(document.createElement('i'), { className
 function offered(cat, all) {
   const [baby, coat] = [young(cat.coat) ? 'baby' : '', grown(cat.coat)];
   const pictures = {
-    pet: () => [icon(), meter(cat.coat)],
+    pet: () => [icon(), meter(cat)],
     age: () => [icon(`${coat} ${baby}`.trim()), Object.assign(document.createElement('i'), { className: 'turns' }), icon(baby ? coat : `${coat} baby`)],
   };
-  const there = (kind) => (kind === 'go' ? !housed(cat) : kind === 'age' ? !cat.aide : kind !== 'photo' || snaps); // an agent never has a seat of its own
+  const there = (kind) => (kind === 'profile' ? shelf && cat.self.id : kind === 'go' ? !housed(cat) : kind === 'age' ? !cat.aide : kind !== 'photo' || snaps); // an agent never has a seat of its own
   return Object.entries(GROUPS).map(([group, kinds]) => [group, kinds.filter(there)]).filter(([, kinds]) => kinds.length).flatMap(([group, kinds]) => {
     const el = document.createElement('div');
     el.className = `group ${group}`;
     el.role = 'group';
     all.append(el);
+    if (group === 'names') el.append(Object.assign(document.createElement('span'), { className: 'called', textContent: cat.self.name }));
+    if (group === 'natures') all.append(Object.assign(document.createElement('p'), { className: 'does', textContent: WORDS[`${cat.nature}-does`] }));
     return kinds.map((kind) => {
-      if (NATURES[kind]) {
-        const made = choice(kind, WORDS[kind], kind === cat.nature, Object.assign(document.createElement('span'), { textContent: WORDS[kind] }));
+      if (NATURES[kind] || kind === 'profile') {
+        const made = choice(kind, WORDS[kind], kind === 'profile' ? null : kind === cat.nature, Object.assign(document.createElement('span'), { textContent: WORDS[kind] }));
         el.append(made);
-        return { kind, el: made };
+        return { kind, el: made, at: kind === 'profile' ? el : made }; // its name leads to its profile too
       }
       const face = FACES.includes(kind);
       const name = WORDS[kind === 'age' ? (baby ? 'older' : 'younger') : kind];
@@ -3368,6 +3386,14 @@ function offered(cat, all) {
       return { kind, el: made };
     });
   });
+}
+
+/* Under the natures there is what the one the pointer is on makes of a cat, or else the one it has. */
+const teller = (el) => [...el.children].find((each) => each.className === 'does');
+function tells() {
+  const kind = menu.rows[menu.on]?.kind;
+  const line = menu.cat.coat && teller(menu.el);
+  if (line) line.textContent = WORDS[`${Object.hasOwn(NATURES, kind) ? kind : menu.cat.nature}-does`];
 }
 
 const around = (x, y) => x >= menu.left - ROOM && x < menu.left + menu.w + ROOM && y >= menu.top - ROOM && y < menu.top + menu.h + ROOM;
@@ -3393,8 +3419,13 @@ function ask(x, y, now) {
   const top = Math.max(4, y - 4 - h);
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
-  for (const r of rows) r.box = [r.el.offsetLeft, r.el.offsetTop, r.el.offsetWidth, r.el.offsetHeight];
-  menu = { cat: cat || thing, el, rows, left, top, w, h, at: [x, y], on: -1, off: null }; // a piece of furniture has one too
+  for (const r of rows) {
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = r.at || r.el;
+    r.box = [offsetLeft, offsetTop, offsetWidth, offsetHeight];
+  }
+  const line = cat && teller(el);
+  const mute = line && [line.offsetTop, line.offsetTop + line.offsetHeight];
+  menu = { cat: cat || thing, el, rows, left, top, w, h, mute, at: [x, y], on: -1, off: null }; // a piece of furniture has one too
   eye(menu.cat);
   stage.classList.remove('reach');
   stage.classList.remove('sprays');
@@ -3411,6 +3442,7 @@ function browse(at, now) {
   if (on !== menu.on) {
     menu.rows.forEach((r, i) => r.el.classList.toggle('on', i === on));
     menu.on = on;
+    tells();
   }
   if (on >= 0 || around(at.x, at.y) || (menu.cat.coat ? under(at.x, at.y, now) : thingAt(at.x, at.y)) === menu.cat) menu.off = null;
   else if (menu.off == null) menu.off = now;
@@ -3421,6 +3453,7 @@ function choose(kind, now) {
   const { cat } = menu;
   if (!cat.coat) return void (shut(kind), alter(cat, kind));
   const here = cats.get(cat.id) === cat && cat.state !== 'gone' && !cat.held && !cat.hung; // or it went meanwhile
+  if (kind === 'profile') return void (shut(kind), cat.self.id && invoke('profile', { id: cat.self.id }));
   if (kind === 'photo') return void (shut(kind), photograph(cat)); // everybody goes on with what they are at
   if (here && kind !== 'go' && cat.arc) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high); // it was on its way down from somewhere
   const again_ = spraying() && kind === 'spray';
@@ -3844,6 +3877,7 @@ stage.addEventListener('contextmenu', (event) => {
   speaks(said);
   chosen = said.calm ?? null;
   snaps = Boolean(said.photo);
+  shelf = Boolean(said.profiles);
   frugal = Boolean(said.lean);
   if (SPREADS[said.spread]) flank = said.spread;
   fit();
@@ -3879,6 +3913,7 @@ stage.addEventListener('contextmenu', (event) => {
   await listen('tags', (event) => voice(event.payload));
   await listen('words', (event) => speaks(event.payload));
   await listen('point', (event) => point(event.payload));
+  await listen('amend', (event) => amends(event.payload));
   await listen('lost', empties);
   await listen('sorry', ({ payload: [id, word] }) => cats.has(id) && sorry(cats.get(id), word));
   await listen('photo', () => photograph());

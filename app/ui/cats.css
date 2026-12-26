@@ -392,6 +392,15 @@ body {
   max-width: 92px;
 }
 
+/* What it needs of you is said to the end, in two lines where one is too short. */
+.tag.small .what {
+  line-height: 1.2;
+  text-wrap: balance;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .tag.name .what {
   display: none;
 }
@@ -703,6 +712,38 @@ body {
 
 .natures .choice {
   flex: 1 0 auto;
+  width: auto;
+  height: 28px;
+  padding: 0 8px;
+  font: 600 12px/1 var(--font);
+  white-space: nowrap;
+}
+
+/* What comes of that, of the one the pointer is on. */
+.does {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0 16px 8px;
+  font: 500 12px/16px var(--font);
+}
+
+/* And what it is called, with the way to its profile. */
+.names {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  padding-top: 0;
+}
+
+.called {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 8px;
+  font: 600 14px/28px var(--font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names .choice {
   width: auto;
   height: 28px;
   padding: 0 8px;

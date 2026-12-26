@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Purrlord</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="profiles.css">
+</head>
+<body>
+  <main data-name="profiles.title">
+    <p data-say="profiles.why"></p>
+    <ul class="sheet" id="cats" data-name="profiles.open"></ul>
+    <p id="none" data-say="profiles.none" hidden></p>
+    <footer>
+      <button type="button" id="add" aria-describedby="full" data-say="profiles.add"></button>
+      <span id="full" data-say="profiles.full" hidden></span>
+    </footer>
+  </main>
+  <script src="pages.js"></script>
+  <script src="profiles.js"></script>
+</body>
+</html>

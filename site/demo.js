@@ -32,8 +32,10 @@
   /* --- What the strip keeps ----------------------------------------------------------------------------------- */
 
   const kept = {
-    coats: JSON.stringify({ login: 'tuxedo', payment: 'cheese', docs: 'tabby', search: 'calico', tests: 'cheese' }),
-    natures: JSON.stringify({ login: 'tease', payment: 'rascal', docs: 'lookout', search: 'lounger', tests: 'lovebug' }), // their menus have the others
+    family: JSON.stringify({ // their menus have the other coats and natures
+      cats: [['tuxedo', 'tease'], ['cheese', 'rascal'], ['tabby', 'lookout'], ['calico', 'lounger'], ['cheese', 'lovebug']].map(([coat, nature], i) => ({ id: `c${i + 1}`, coat, nature })),
+      who: { login: 'c1', payment: 'c2', docs: 'c3', search: 'c4', tests: 'c5' },
+    }),
     get things() { // asked for when the pictures of the furniture are known, and the words are there
       return (laid = JSON.stringify(furniture()));
     },

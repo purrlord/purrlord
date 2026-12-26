@@ -45,11 +45,11 @@ const BEGS = [1.2, 2.6]; // s: while nothing comes out of it they jump at the bo
 const WETS = [1.2, 2.4]; // s: so long one splashes about
 const BASKS = [0.8, 1.5]; // s: and so long it enjoys it when it is hit
 
-/* Whether a cat is fond of water: by its nature, and where not all of those are alike by its session, so that it is the same
-   one tomorrow. */
+/* Whether a cat is fond of water: by its nature, and where not all of those are alike by who it is, or a guest by its session,
+   so that it is the same tomorrow. */
 function likesWater(cat) {
   let h = 2166136261;
-  for (const letter of `water ${cat.id}`) h = Math.imul(h ^ letter.codePointAt(0), 16777619);
+  for (const letter of `water ${cat.self?.id ?? cat.id}`) h = Math.imul(h ^ letter.codePointAt(0), 16777619);
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   h = Math.imul(h ^ (h >>> 13), 3266489909);
   return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32 < NATURES[cat.nature].wet;
