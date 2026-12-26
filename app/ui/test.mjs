@@ -5529,16 +5529,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       clear();
       vm.runInContext("ages.a = false; coats.a = 'tabby'", context);
       come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
-      let after = null;
-      for (let t = 0, since = null; t < 7_200_000 && after == null; t += 100) {
-        quiet();
-        advance(100, look);
-        const [by, one] = [cats.get('a'), cats.get('r')];
-        if (romping(one)) { if (since != null) after = now - since; since = null; continue; }
-        if (!vm.runInContext("groomed(cats.get('r')) && rompable(cats.get('r')).length > 0 && now_ - began > 130_000", Object.assign(context, { now_: now }))) { since = null; continue; }
-        if (by && since == null) [since] = [now, vm.runInContext('romped = performance.now() + 200_000', context)];
-      }
-      assert.ok(after != null && after < 6_000, `a little later: ${after}`);
+      advance(12_000, look);
+      const could = () => !romping(cats.get('r')) && vm.runInContext("rompable(cats.get('r')).length > 0 && nestled(cats.get('r')) && !groomed(cats.get('r')) && performance.now() - began > 130_000 && cats.get('a').step?.to == null", context);
+      for (let t = 0; t < 7_200_000 && !could(); t += 100) { quiet(); advance(100, look); }
+      assert.ok(could(), 'it lies beside its parent and has done nothing for a while');
+      vm.runInContext("{ romped = performance.now() + 200_000; const a = cats.get('a'); a.step = null; a.script = (function* () { yield rounds('tabby-groom', 14); yield* does(a); })(); a.next(performance.now()); }", context);
+      let after = 0;
+      for (; after < 20_000 && !romping(cats.get('r')); after += 100) { quiet(); advance(100, look); }
+      assert.ok(after >= 1_000 && after < 6_000, `a little later: ${after}`);
       vm.runInContext('delete ages.a; delete coats.a', context);
     }
 
