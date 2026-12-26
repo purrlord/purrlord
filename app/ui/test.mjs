@@ -8284,6 +8284,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.deepEqual([...run('DYED')], []);
   const there = Object.values(coatOf());
   assert.ok(there.every((coat) => ['tabby', 'calico', 'cheese', 'tuxedo'].includes(coat.replace(/kit$/, ''))) && there[1].endsWith('kit') && there[2] === 'cheese', there.join());
+  assert.deepEqual(JSON.parse(kept.coats), { a: 'black', b: 'white', c: 'cheese' }, 'and is a black one again where it can be dyed');
+  run('swap')(all.get('a'), 'calico', now);
+  assert.equal(JSON.parse(kept.coats).a, 'calico', 'unless somebody chose another');
   heard.cats({ payload: [] });
   advance(60_000);
   forgets();

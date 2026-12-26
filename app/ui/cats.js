@@ -2130,7 +2130,7 @@ class Cat {
     this.kin = of;
     this.child = child;
     this.coat = fur(this, first);
-    wears(id, this.coat);
+    wears(id, DYES[coats[id]] && !DYED.length ? coats[id] : this.coat); // what cannot be dyed here is not forgotten
     this.slot = this.home = null;
     this.ashore = false; // it was put on the ground by hand, and is to stay off the furniture for now
     this.byHand = false; // and its seat is where it was put
