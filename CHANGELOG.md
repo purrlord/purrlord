@@ -4,7 +4,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 ## Unreleased
 
-- A cat that walks to a pointer that holds still and sits down there can be clicked. Before, the click went to the app behind it
+- A cat that walks to a pointer that holds still and sits down there can be clicked. Before, the click went to the app behind it. The same goes for a pointer that holds still while Purrlord starts
 - On a narrower screen, cats you put somewhere no longer end up in one heap, and they go back to their places when the screen is wide again
 - A menu or a falling cat no longer ends up beyond the edge when the screen gets narrower
 - Cats of sessions that end while the cats are hidden no longer pile up, and nothing is kept about Claude Code sessions that have ended

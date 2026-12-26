@@ -80,6 +80,8 @@ struct Shared {
     full: AtomicBool,
     /// The pointer is on a cat: the strip takes clicks instead of letting them through.
     held: AtomicBool,
+    /// The page has just loaded and does not know yet where the pointer is.
+    fresh: AtomicBool,
     /// A cat is being carried.
     carrying: AtomicBool,
     /// A cat is being played with: a toy hangs from the pointer, and the page hears where the pointer is all over
@@ -186,9 +188,10 @@ fn things(app: AppHandle, shared: State<Arc<Shared>>, wheel: bool, tower: bool, 
     settings::tell(&app, &shared);
 }
 
-/// The cats right now, for a page that has just loaded.
+/// The cats right now, for a page that has just loaded. From here on it hears where the pointer is.
 #[tauri::command]
 fn cats(shared: State<Arc<Shared>>) -> Vec<Cat> {
+    shared.fresh.store(true, Ordering::Relaxed);
     shared.cats.lock().unwrap().clone()
 }
 
@@ -582,8 +585,10 @@ fn follow(window: WebviewWindow, shared: Arc<Shared>) {
                 noted = Instant::now();
                 keyboard(&window, Keyboard::Again);
             }
-            // While the pointer is on a cat the page hears every time: the cat may walk out from under it.
-            if at != told || (held && at.is_some()) || lost {
+            // While the pointer is on a cat the page hears every time: the cat may walk out from under it. A page that has just
+            // loaded has missed what was said before, and a pointer that holds still would not be heard of again.
+            let fresh = shared.fresh.swap(false, Ordering::Relaxed);
+            if at != told || fresh || (held && at.is_some()) || lost {
                 let _ = window.emit("point", if lost { None } else { at });
                 told = at;
             }
