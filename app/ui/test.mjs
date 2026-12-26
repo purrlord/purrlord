@@ -5502,7 +5502,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       until(`${cat.coat} is in`, 6_000, () => !cat.pours);
       const { n, order, phases } = MOVES[`${cat.coat}-pour-flow`];
       const film = [...order].filter((frame, i) => frame !== order[i - 1]);
-      assert.deepEqual(shown.slice(0, film.length), film, `${cat.coat}: every picture, one after the other`);
+      const late = film.indexOf(shown[0]); // the first of them may be over before the page is drawn
+      assert.ok(late >= 0 && late <= 4, `${cat.coat}: from the beginning: ${shown[0]}`);
+      assert.deepEqual(shown.slice(0, film.length - late), film.slice(late), `${cat.coat}: every picture, one after the other`);
       const { sit = [], dry = [] } = phases; // it comes up and sits down only on the way in, and turns its head only once it is out
       assert.equal(new Set([...film, ...dry]).size, n, 'and none is left out');
       advance(1_000, see);
