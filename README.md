@@ -30,7 +30,7 @@ They type at a small desk, carry papers in, stamp them, explain a plan at the bo
 
 Leave a question unanswered for five minutes and the cat has a mug beside it. It gives the mug a shove every minute, looking at you, and after ten minutes the mug goes over the edge. A kitten does the same and gets a fright when it falls.
 
-You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger or a tuxedo, grown up or a kitten. If all that is too much, "Reduce motion" keeps every cat in its seat.
+You can pick a cat up by the scruff, swing it and let go. With the right button you pet it, take out a feather wand, a laser, a ball, a water spray or catnip, or change who sits there: a tabby, a calico, a ginger, a tuxedo, or a black, gray or white one, grown up or a kitten. If all that is too much, "Reduce motion" keeps every cat in its seat.
 
 "Take a photo", in that menu and in the one under the cat in the menu bar, makes a picture of your cats to show around. The app draws it itself instead of capturing the screen, so only the cats and their furniture are on it: no speech bubbles, no session names, no other windows. It is saved in the folder `Purrlord` in your Pictures folder and is on the clipboard, ready to paste.
 
