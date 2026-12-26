@@ -135,7 +135,7 @@ const AIRS = {
   hide: { after: { water: ODDS, nap: ODDS }, stays: [2, 5] }, // paws before its face, and peeps
   crab: { after: { play: ODDS } }, // sideways, with its back up
   splat: { after: { bed: ODDS, pet: ODDS, play: ODDS }, stays: [15, 40] }, // flat on the ground, its hind legs out behind it
-  leg: { after: { pet: ODDS, play: ODDS, nap: ODDS }, stays: [0.5, 1.2] }, // one leg up, and has forgotten why
+  leg: { after: { pet: ODDS, play: ODDS, nap: ODDS }, stays: [1.5, 3] }, // one leg up, and looks at you with its tongue out
   sock: { after: { water: 0.75, nip: ODDS }, only: true }, // shakes a wet paw
   snug: { after: { pet: ODDS } },
   nod: {},

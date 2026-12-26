@@ -8064,7 +8064,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       stage.heard.pointerup({});
       heard.point({ payload: null });
       advance(4_000, steady);
-      if (place) assert.ok(cat.place?.thing === thing || cat.on?.thing === thing, `${cat.coat} is on the ${where}`);
+      if (place) assert.ok(cat.place?.thing === thing || cat.on?.thing === thing, `${cat.coat} is on the ${where}: ${JSON.stringify([cat.state, cat.busy, cat.up, cat.x - thing.x, cat.home - thing.x, cat.move, cat.arc?.t, cat.place?.sort, cat.perched?.sort, place.dx, place.cat?.id, cat.id])}`);
       if (place) { at(`on the ${where}`, 8_000); turnsUpThere(one, cat, where); }
     }
   };
@@ -8708,7 +8708,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
   }
   // One that lies flat does so for a while, breathing, and gets up into a loaf. It wants room on both sides for that.
-  for (const [move, name, part, least, most] of [['splat', 'splat-flow-end', 'loop', 13, 42], ['phone', 'phone-flow', 'listen', 2, 13]]) {
+  for (const [move, name, part, least, most] of [['splat', 'splat-flow-end', 'loop', 13, 42], ['phone', 'phone-flow', 'listen', 2, 13], ['leg', 'leg-flow', 'stare', 1.9, 6]]) {
     for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
       const one = await alone('lounger', { coat, films: 'real' });
       advance(20_000);

@@ -13,7 +13,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - Three more coats, grown up and as kittens: black, gray and white. Your cats keep the coats they have. On a Mac they need Safari 16.4 or later
 - Every cat has a personality: aloof, clingy, curious, cheeky, lazy or tidy. It decides how the cat plays, what it makes of catnip and water and what it likes to do when it rests, whatever its coat. Your cats begin with the one that is most like them, and a right-click changes it. Cats at work and cats that wait for you all behave alike
 - A cat that rests now and then looks at you and slowly blinks, most of all when you have petted it
-- Some personalities have a move of their own when they rest: a clingy cat comes up to you with its tail in the air, a curious one stands on its hind legs to look around, a cheeky one hops sideways with its back arched, and a lazy one lies flat on its belly
+- Some personalities have a move of their own when they rest: a clingy cat comes up to you with its tail in the air, a curious one stands on its hind legs to look around, a cheeky one hops sideways with its back arched, a lazy one lies flat on its belly, and a tidy one washes with a hind leg in the air and stops to look at you
 - While a session thinks, its cat often sits at its laptop and thinks too, with a paw at its chin
 - When its session is done and reports, a cat shuts its laptop, stretches and yawns before it waits for you
 - A cat that rests now and then picks up a telephone and listens. Kittens tilt their heads at you
