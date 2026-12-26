@@ -8,6 +8,7 @@
   const root = document.documentElement;
   const stage = document.getElementById('stage');
   const all = (what) => [...document.querySelectorAll(what)];
+  const the = (what) => document.querySelector(what);
   let up = false; // the scripts of the app are there
 
   /* --- The size of the strip ---------------------------------------------------------------------------------- */
@@ -46,7 +47,7 @@
   const PIECES = { tower: ['prop-tower', 150, 16], wheel: ['prop-wheel-ring', 72, 12], bowl: ['prop-bowl', 64, 12], basin: ['prop-bowl-small', 40, 240] };
   function furniture() {
     const range = document.createRange();
-    const words = all('h1 span, .lead, .get, .how').flatMap((el) => (range.selectNodeContents(el), [...range.getClientRects()]));
+    const words = all('h1 span, .lead, .trust, .get, .how').flatMap((el) => (range.selectNodeContents(el), [...range.getClientRects()]));
     words.push(...all('.toys button > *').map((el) => el.getBoundingClientRect())); // of the names a phone does not show no more than a point
     let from = 0;
     return Object.fromEntries(Object.entries(PIECES).map(([kind, [prop, over, by]]) => {
@@ -98,11 +99,11 @@
   function speak() {
     root.lang = lang;
     document.title = say('title');
-    document.querySelector('meta[name="description"]').content = say('lead');
+    the('meta[name="description"]').content = `${say('lead')} ${say('trust')}`;
     for (const el of all('[data-says]')) el.textContent = say(el.dataset.says);
     for (const el of all('[data-label]')) el.ariaLabel = say(el.dataset.label);
   }
-  const tongue = document.querySelector('.tongue');
+  const tongue = the('.tongue');
   tongue.append(...Object.entries(SAID).map(([each, { language }]) => Object.assign(new Option(language, each), { lang: each })));
   tongue.value = lang;
   tongue.addEventListener('change', () => {
@@ -183,13 +184,11 @@
     },
     go({ id }) { // a cat or its bubble was clicked
       const one = plays.find((each) => each.id === id);
-      if (state(one) !== 'wait') { // there is no window to open here, and its bubble says so. The cat is petted instead
-        fuss(cats.get(id), performance.now());
-        return 'lost';
-      }
-      goesOn(one);
-      acts();
-      return '';
+      if (state(one) === 'wait') { // as if it had been answered
+        goesOn(one);
+        acts();
+      } else fuss(cats.get(id), performance.now());
+      return 'lost'; // there is no window to open here, and its bubble says that the app would
     },
     grab({ on }) {
       wants = on;
@@ -214,6 +213,7 @@
   let mouse = null; // where that is, in points of the window
   let held = null; // the press that is the strip's: whose bubble it is on (`says`), and whether it only takes a toy along (`leads`)
   const local = ({ x, y }) => ({ x: x / scale, y: y / scale });
+  const opened = () => the('dialog[open]'); // something is in front of it all
   const button = (at) => at && document.elementsFromPoint(at.x, at.y).find((el) => !stage.contains(el))?.closest('a, button, select');
   const onHand = () => rod && rod.kind !== 'ball'; // a toy that goes where the pointer goes
 
@@ -265,7 +265,7 @@
   }
 
   function comes(event) {
-    if (!event.isPrimary || !up) return;
+    if (!event.isPrimary || !up || opened()) return;
     const at = { x: event.clientX, y: event.clientY };
     const finger = event.pointerType === 'touch';
     hands = finger ? 'finger' : 'mouse';
@@ -284,7 +284,7 @@
     settles();
   }
   function goes(event) {
-    if (!event.isPrimary || !up) return;
+    if (!event.isPrimary || !up || opened()) return;
     const at = { x: event.clientX, y: event.clientY };
     if (event.pointerType !== 'touch') {
       [hands, mouse] = ['mouse', at];
@@ -322,7 +322,7 @@
   addEventListener('pointerup', ends, first);
   addEventListener('pointercancel', ends, first);
   addEventListener('contextmenu', (event) => {
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || opened()) return;
     event.stopImmediatePropagation();
     if (hands === 'finger' ? held : takes(mouse)) event.preventDefault();
     if (hands === 'mouse' && takes(mouse)) passes('contextmenu', event, local(mouse));
@@ -342,6 +342,80 @@
     tells('point', local(mouse));
     settles();
   }, 40);
+
+  /* --- What comes up in front of it all --------------------------------------------------------------------------- */
+
+  /* The files there are of the app. The strip hears of no pointer meanwhile, and what was in the hand is let go of. */
+  function opens(dialog) {
+    if (opened()) return;
+    [held, mouse] = [null, null];
+    rests();
+    tells('lost');
+    tells('point', null);
+    settles();
+    dialog.showModal();
+    dialog.focus(); // and none of its buttons is marked before the keyboard has been to it
+  }
+  for (const dialog of all('dialog')) {
+    dialog.addEventListener('click', ({ clientX: x, clientY: y, detail }) => { // beside it. With the keyboard a click is nowhere
+      const { left, right, top, bottom } = dialog.getBoundingClientRect();
+      if (detail && (x < left || x > right || y < top || y > bottom)) dialog.close();
+    });
+  }
+
+  /* The app is for a computer. What this is on: a phone or a tablet, which some say is a Mac, or one of the two it runs on. */
+  const { userAgent, maxTouchPoints, userAgentData } = navigator;
+  const MAC = /Macintosh/.test(userAgent) && maxTouchPoints < 2;
+  const WINDOWS = /Windows NT/.test(userAgent);
+  const HANDHELD = /iPhone|iPad|Android/.test(userAgent) || (/Macintosh/.test(userAgent) && !MAC);
+
+  const files = the('.files');
+  const suits = (name) => all('[data-file]').forEach((el) => (el.className = el.dataset.file === name ? 'main' : 'other'));
+  if (WINDOWS) {
+    files.prepend(the('[data-file^="windows"]').closest('section'));
+    suits('windows-setup.exe');
+  } else if (MAC) {
+    suits('apple-silicon.zip'); // most have one, and only some browsers say so
+    userAgentData?.getHighEntropyValues?.(['architecture']).then(({ architecture }) => architecture === 'x86' && suits('intel.zip'), () => {});
+  }
+
+  /* The names of the files have the version in them, so GitHub is asked which are the newest, once somebody wants one. Without
+     an answer the links lead to the page of the newest release, where they are too. */
+  const NEWEST = 'https://api.github.com/repos/purrlord/purrlord/releases/latest';
+  let looked = false;
+  async function looks() {
+    if (looked) return;
+    looked = true;
+    try {
+      const { assets } = await (await fetch(NEWEST)).json();
+      for (const el of all('[data-file]')) el.href = assets.find(({ name }) => name.endsWith(`-${el.dataset.file}`))?.browser_download_url || el.href;
+    } catch {
+      looked = false; // the next time, perhaps
+    }
+  }
+  const [get, send, needs] = all('.get > *');
+  get.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || !files.showModal) return; // in a tab of its own, or a browser too old for this
+    event.preventDefault();
+    looks();
+    opens(files);
+  });
+
+  /* On a phone the address of the page is sent to the computer instead. */
+  if (HANDHELD) {
+    [get.hidden, send.hidden, needs.dataset.says] = [true, false, 'there'];
+    speak();
+  }
+  send.addEventListener('click', async () => {
+    const url = `${the('link[rel="canonical"]').href}?lang=${lang}`;
+    try {
+      if (navigator.share) return await navigator.share({ url });
+      await navigator.clipboard.writeText(url);
+      needs.textContent = say('sent');
+    } catch (error) {
+      if (error.name !== 'AbortError') needs.textContent = url; // to be copied by hand
+    }
+  });
 
   /* --- The toys ----------------------------------------------------------------------------------------------- */
 
@@ -427,9 +501,10 @@
     dangling = requestAnimationFrame(next);
   }
 
-  addEventListener('keydown', ({ key }) => {
+  addEventListener('keydown', (event) => {
     hands = 'keys';
-    if (up && key === 'Escape' && onHand() && !spraying()) quit('escape', performance.now()); // the menu and the bottle hear it themselves
+    if (opened()) event.stopImmediatePropagation(); // it is for what is in front
+    else if (up && event.key === 'Escape' && onHand() && !spraying()) quit('escape', performance.now()); // the menu and the bottle hear it themselves
   }, first);
   for (const el of toys) {
     el.addEventListener('click', () => {

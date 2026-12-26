@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{title}}</title>
-  <meta name="description" content="{{lead}}">
+  <meta name="description" content="{{lead}} {{trust}}">
   <link rel="canonical" href="https://purrlord.github.io/purrlord/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://purrlord.github.io/purrlord/">
@@ -32,9 +32,11 @@
     <main>
       <h1><span data-says="slogan.0">{{slogan.0}}</span> <span data-says="slogan.1">{{slogan.1}}</span></h1>
       <p class="lead" data-says="lead">{{lead}}</p>
+      <p class="trust" data-says="trust">{{trust}}</p>
       <p class="get">
-        <a href="https://github.com/purrlord/purrlord/releases" data-says="get">{{get}}</a>
-        <span data-says="needs">{{needs}}</span>
+        <a class="main" href="https://github.com/purrlord/purrlord/releases/latest" data-says="get">{{get}}</a>
+        <button class="main" type="button" data-says="send" hidden>{{send}}</button>
+        <span role="status" data-says="needs">{{needs}}</span>
       </p>
       <div class="play">
         <p class="how for-mouse" data-says="mouse">{{mouse}}</p>
@@ -49,6 +51,23 @@
         </div>
       </div>
     </main>
+    <!-- Each link leads to the page of the newest release until demo.js knows the address of the file itself. -->
+    <dialog class="files" tabindex="-1" aria-label="{{get}}" data-label="get">
+      <section>
+        <h2 data-says="mac">{{mac}}</h2>
+        <p class="choices">
+          <a class="other" href="https://github.com/purrlord/purrlord/releases/latest" data-file="apple-silicon.zip" data-says="m">{{m}}</a>
+          <a class="other" href="https://github.com/purrlord/purrlord/releases/latest" data-file="intel.zip" data-says="intel">{{intel}}</a>
+        </p>
+        <p data-says="mac-opens">{{mac-opens}}</p>
+      </section>
+      <section>
+        <h2 data-says="windows">{{windows}}</h2>
+        <p class="choices"><a class="other" href="https://github.com/purrlord/purrlord/releases/latest" data-file="windows-setup.exe" data-says="setup">{{setup}}</a></p>
+        <p data-says="windows-opens">{{windows-opens}}</p>
+      </section>
+      <form method="dialog"><button data-says="close">{{close}}</button></form>
+    </dialog>
   </div>
   <div class="floor"></div>
   <div id="stage" aria-hidden="true"></div>

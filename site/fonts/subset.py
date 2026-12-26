@@ -10,12 +10,13 @@ from pathlib import Path
 
 from fontTools import subset
 
+BUTTONS = ['get', 'send', 'm', 'intel', 'setup']  # .main and .other in site.css
 here = Path(__file__).parent
 words = [json.loads(file.read_text('utf8')) for file in (here.parent / 'text').glob('*.json')]
 ascii_ = ''.join(map(chr, range(0x20, 0x7F))) + '’–·…'
 shown = {
     'Heavy': ''.join(''.join(each['slogan']) for each in words),
-    'Bold': ''.join(each['get'] for each in words),
+    'Bold': ''.join(each[key] for each in words for key in BUTTONS),
 }
 for weight, text in shown.items():
     options = subset.Options(flavor='woff2', layout_features=['kern', 'liga', 'ccmp', 'locl'], name_IDs=[0, 1, 2, 3, 4, 5, 6, 13, 14, 16, 17])
