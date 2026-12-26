@@ -867,7 +867,7 @@ function nook(cat) {
 const PONDERS = 0.6;
 function* works(cat, ways) {
   const move = `${cat.coat}-think`;
-  const could = !calm && cat.doing === 'think' && cat.did !== move && TAKES[move] && (here(move) || !tight()) && (!cat.on || aloft(cat.on, move));
+  const could = !calm && cat.doing === 'think' && cat.did !== move && TAKES[move] && (here(move) || !tight()) && (!cat.on || (!DESK.has(cat.coat) && aloft(cat.on, move)));
   if (!could || Math.random() >= PONDERS) return yield* one(cat, ways);
   if (cat.coat === 'cheese') yield* home(cat, run);
   else if (!cat.on) yield* goes(cat, cat.home);

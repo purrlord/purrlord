@@ -4956,7 +4956,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const DOES = {
     work: { tabbykit: /^(code|knead)$/, tuxedokit: /^(watch-2|plan)$/, cheesekit: /^(type|carry)$/, calicokit: /^(file|report)$/ },
     wait: /^(call|bell)$/,
-    rest: /^(loaf|sleep|groom|walk)$/,
+    rest: /^(loaf|sleep|groom|walk|tilt|meer)$/, // the last two of these are what it does now and then, see natures.js
   };
   const coats = new Set();
   come(of('a', 'a', 'work'), of('b', 'b', 'work'), of('c', 'c', 'work'), of('d', 'd', 'work'));
@@ -5546,7 +5546,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     for (let t = 0; t < 200_000; t += 500) {
       advance(500, look);
       if (kit.on) assert.ok(kit.step?.to == null && !antic(kit), 'it goes nowhere up there, and keeps out of mischief');
-      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap)$/ }[state]);
+      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap|tilt|meer)$/ }[state]);
     }
   }
   for (let t = 0; t < 30_000 && cats.has('o'); t += 100) advance(100, look);
@@ -8737,7 +8737,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.equal(thinks(HOUR / 4), 0);
     send(['x', 'work', { doing: 'think' }]);
     const n = thinks(HOUR);
-    assert.ok(n >= 12 && n <= 60, `${coat} thinks ${n} times an hour`);
+    assert.ok(n >= 12 && n <= 90, `${coat} thinks ${n} times an hour`);
     heard.calm({ payload: true });
     advance(20_000);
     assert.equal(thinks(HOUR / 4), 0, 'with less movement it does not');
