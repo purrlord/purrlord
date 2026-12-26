@@ -90,7 +90,7 @@ function fill(r, now) {
   stage.classList.add('sprays');
   for (const name of Object.keys(PROPS)) if (/^prop-(water|pool)/.test(name)) readies(name);
   for (const each of cats.values()) {
-    for (const part of ['splash', 'shake', 'spook']) for (const name of [finest(`${each.coat}-${part}`), ...(TAKES[`${each.coat}-${part}`] || [])]) warm(name);
+    for (const part of likesWater(each) ? ['splash'] : ['shake', 'spook']) for (const name of [finest(`${each.coat}-${part}`), ...(TAKES[`${each.coat}-${part}`] || [])]) warm(name);
     if (each.sport && !likesWater(each)) retire(each, now); // still on its way back from the last game
   }
   waits(r);
@@ -298,10 +298,15 @@ function squirt(r) {
     }
   }
   for (const each of r.shakes) { // off a wet coat, to all sides
-    if (now > each.until || Math.random() > each.many * STEP) continue;
-    const { x, up } = each.cat;
+    const { x, up, coat, move, frame, flip } = each.cat;
+    if (now > each.until || (each.film && !(move === each.film && each.during.includes(frame))) || Math.random() > each.many * STEP) continue;
     const side = Math.random() < 0.5 ? -1 : 1;
-    spit(r, x + side * rand(8, 30), up + rand(24, 60), side * rand(90, 320), rand(60, 300));
+    const size = young(coat) ? 0.65 : 1;
+    if (each.low) { // from under its paws, which are on the ground before it
+      spit(r, x + (flip ? -1 : 1) * rand(20, 40), up + rand(2, 8), side * rand(30, 170), rand(120, 330));
+      continue;
+    }
+    spit(r, x + side * size * rand(8, 30), up + size * rand(24, 60), side * size * rand(90, 320), size * rand(60, 300));
   }
   r.shakes = r.shakes.filter((each) => now <= each.until);
   let kept_ = 0;
@@ -413,8 +418,9 @@ function wallows(cat, r, now) {
   if (soggy(r, b.x)) r.shakes.push({ cat, until: now + b.wait * 1000, many: 26 });
 }
 
-/* A kitten neither runs nor jumps, and plays with nothing on its own. When it is hit it stays where it is: it enjoys it,
-   or shakes itself and licks itself dry. */
+/* A kitten does not run, and plays with nothing on its own. When it is hit it stays near where it is: one that is fond of
+   water pats at it, another shakes itself and licks itself dry. The first time that one gets such a fright that it hops back,
+   every hair on end; after that it knows. */
 function drips(cat, r, now) {
   cat.rouse(now, 'water');
   cat.script = dabbed(cat, r);
@@ -424,8 +430,26 @@ function drips(cat, r, now) {
 
 function* dabbed(cat, r) {
   const film = (part, secs) => ({ ...reel(take(`${cat.coat}-${part}`) || best(`${cat.coat}-${part}`)), ms: secs * 1000, loop: true }); // of a kitten there are only films
-  if (likesWater(cat)) yield film('pet', rand(...BASKS));
+  const splash = likesWater(cat) && wetly(cat.coat, 'splash');
+  if (splash) { // it sits where it is and pats at the puddle until that is in its face
+    const shows = reel(splash);
+    const ms = (r.on || Math.random() < 0.5 ? 2 : 1) * shows.seq.length * shows.per;
+    const flip = r.nx < cat.x;
+    if (rod === r) {
+      const now = performance.now();
+      if (!cat.up) for (let i = 0; i < 3; i++) puddle(r, cat.x + (flip ? -30 : 30), now);
+      r.shakes.push({ cat, until: now + ms, many: 90, film: splash, during: MOVES[splash].phases.slap, low: true });
+      stirs(now);
+    }
+    yield { ...shows, ms, loop: true, flip };
+  } else if (likesWater(cat)) yield film('pet', rand(...BASKS));
   else {
+    if (!r.met.has(cat)) {
+      r.met.set(cat, { fled: false, runs: false, wet: false });
+      const flip = r.nx < cat.x;
+      if (!cat.up) yield* acting(cat, `${cat.coat}-spook`, flip, leeway(cat, flip ? 1 : -1) < 90); // not on top of the next one
+    }
+    if (calm || cat.state === 'gone') return yield* rested(cat);
     yield* shaken(cat, r, () => ({ flip: r.nx < cat.x }));
     yield film('groom', rand(2.5, 4));
   }
@@ -528,14 +552,16 @@ function* flees(cat, r) {
   yield* rested(cat);
 }
 
-/* It shakes the water out of its coat. */
+/* It shakes the water out of its coat. A kitten ducks before that and is thrown on its bottom by it: water only flies off it
+   in the frames named `shake` in the phases of its film. */
 function* shaken(cat, r, eyes) {
   const now = performance.now();
   const film = wetly(cat.coat, 'shake');
   const shows = film ? reel(film) : null;
   const long_ = shows ? shows.seq.length * shows.per : 700;
+  const during = film && MOVES[film].phases?.shake;
   if (rod === r) {
-    r.shakes.push({ cat, until: now + long_, many: 60 });
+    r.shakes.push({ cat, until: now + long_, many: 60, ...(during && { film, during }) });
     stirs(now);
   }
   if (shows) return void (yield { ...shows, ...eyes() });
@@ -556,11 +582,13 @@ function* endures(cat, r) {
   yield* rested(cat);
 }
 
-/* The bottle is put away. Those that kept away from it look a moment longer, each its own while, and go back. */
+/* The bottle is put away. Those that kept away from it look a moment longer, each its own while, and go back.
+   A kitten that shakes itself first gets up again. */
 function dries(why, now) {
   pack.forEach(treads);
   for (const cat of [...cats.values()]) {
     if (cat.busy !== 'water') continue;
+    if (why !== 'hidden' && !calm && cat.state !== 'gone' && young(cat.coat) && [wetly(cat.coat, 'spook'), wetly(cat.coat, 'shake')].includes(cat.move)) continue; // it has had its fright and is on its way to its bottom: that is seen to its end
     cat.script = dried(cat, why === 'hidden' || calm ? 0 : rand(0.1, 0.9));
     if (cat.arc) continue; // when it has landed
     cat.x = cat.where(now);

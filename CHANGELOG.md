@@ -15,6 +15,10 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - A cat that rests now and then looks at you and slowly blinks, most of all when you have petted it
 - Your cats stay. Each has a name, a coat, a personality, its hearts and the day it came, and takes on the next session when one is over. The settings have a window for them, and a right-click leads there. The hearts a coat had belong to the first cat of that coat now
 - The bubble of a kitten says all of what it needs from you, in two lines where one is too short. It used to be cut off. The faces of the kittens in the menu are sharper
+- Kittens have reactions of their own now. Hit by water, one hops back with every hair on end, shakes itself until it falls on its bottom, or splashes in the puddle if it likes water
+- Thrown, a kitten rolls up into a ball, lands on its belly, blinks and gets up
+- Catnip makes a kitten sneeze, and it pats at the powder
+- A kitten leans on your mug with all its weight until its feet slip away, and gets a fright when the mug falls
 - When cats that were just leaving are called back and another one comes with them, no two of them sit down in the same place any more
 - On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again
 - The cats come back by themselves when the system ends the process that draws them. On Windows the strip stayed empty or grey until the app was started again

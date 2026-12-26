@@ -25,6 +25,7 @@ const mugs = new Map(); // cat -> its mug
 const shoves = (coat) => TAKES[`${coat}-${young(coat) ? 'poke' : 'cup'}`]?.[0];
 const stares = (coat) => TAKES[`${coat}-${young(coat) ? 'poke' : 'peer'}`]?.[0];
 const GAPES = 9; // the frame in which a kitten that has crept back looks where the mug went
+const heaves = (coat) => (young(coat) && TAKES[`${coat}-cup`]?.[0]) || null; // a kitten with all its weight against it
 const jabs = ({ poke }) => poke.slice(0, 11); // of a kitten: from where it lies to where its paw is all the way out
 const pushes = ({ phases }) => phases.push || jabs(phases).slice(-3); // the frames in which the paw takes the mug along
 
@@ -127,7 +128,7 @@ function minds(now) {
     }
     if (cat.x !== mug.at) [mug.at, crowded] = [cat.x, true]; // the tower was moved, and the cat with it
     const film = MOVES[cat.move];
-    if (mug.shoved && cat.move === shoves(cat.coat) && pushes(film).includes(cat.frame)) {
+    if (mug.shoved && [shoves(cat.coat), heaves(cat.coat)].includes(cat.move) && pushes(film).includes(cat.frame)) {
       const paw = cat.frame === pushes(film).at(-1) ? mug.aim : cat.off + film.tips[cat.frame] - HOOKS;
       mug.left = Math.max(mug.left, Math.min(mug.aim, paw));
       if (mug.left >= mug.place.over) spills(mug, now);
@@ -276,7 +277,8 @@ function* peers(cat, look, face, secs) {
   yield shots(look, [...back, ...up], face());
 }
 
-/* A kitten lies in wait for the mug, as if that were alive, and pokes it with a paw that is hardly long enough. When it goes
+/* A kitten lies in wait for the mug, as if that were alive, and pokes it with a paw that is hardly long enough. Every other
+   time it leans against it with all its weight, until its feet slip away and it flops on its belly. When the mug goes
    over the kitten gets such a fright that it jumps. Then it creeps back, looks where it went, and up at you. */
 function* pokes(cat, mug) {
   const film = shoves(cat.coat);
@@ -304,6 +306,22 @@ function* pokes(cat, mug) {
     yield held(0, due ? rand(0.8, 1.8) : rand(4, 9), at);
     if (!mine()) return;
     if (due) [mug.aim, mug.shoved, mug.done] = [due >= NUDGES ? mug.place.over : mug.place.from + due * SHOVE, true, due];
+    const heave = due && due < NUDGES && due % 2 === 0 && heaves(cat.coat);
+    if (heave) {
+      const { tips: reaches, phases: { push, slip } } = MOVES[heave];
+      const { seq } = reel(heave);
+      const stands = Math.round(mug.left + HOOKS - reaches[push[0]]); // where its paws are on the mug
+      const goes = Math.round(mug.aim + HOOKS - reaches[push.at(-1)]);
+      const along = (frame) => clamp(push.indexOf(frame) / (push.length - 1), 0, 1);
+      const done = seq.lastIndexOf(slip[0]);
+      const at_ = (frame) => Math.round(push.includes(frame) ? stands + (goes - stands) * along(frame) : seq.indexOf(frame) < seq.indexOf(push[0]) ? stands : goes);
+      yield shots(heave, seq.slice(0, done), { flip: false, offs: Object.fromEntries(seq.map((frame) => [frame, at_(frame)])) });
+      mug.shoved = false;
+      if (mine()) mug.left = Math.max(mug.left, mug.aim);
+      yield shots(heave, seq.slice(done), { flip: false, off: goes });
+      at = lurks();
+      continue;
+    }
     const near = Math.round((due ? mug.aim : mug.left - 3) + HOOKS - tips[out]); // or it does not quite dare
     yield moved(reach.slice(1), at, near);
     mug.shoved = false;
@@ -315,7 +333,12 @@ function* pokes(cat, mug) {
   }
   if (!cat.spilt) return;
   const far = at - STARTLE[cat.on ? 0 : 1];
-  yield moved(phases.fright, at, far);
+  const spook = take(`${cat.coat}-spook`);
+  if (spook) { // every hair on end
+    const { start, hop } = MOVES[spook].phases;
+    const { seq } = reel(spook);
+    yield shots(spook, seq, { flip: false, offs: Object.fromEntries(seq.map((frame) => [frame, start.includes(frame) ? at : hop.includes(frame) ? Math.round(at + ((far - at) * (hop.indexOf(frame) + 1)) / hop.length) : far])) });
+  } else yield moved(phases.fright, at, far);
   yield held(creep[0], 0.6, far);
   yield moved(creep.slice(1, there + 1), far, (at += 6));
   yield held(look, 1.6, at);

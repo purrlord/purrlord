@@ -139,7 +139,9 @@ function* high(cat, mine, to) {
   }
   if (cat.up) yield { ...hop(cat, { x: within(cat.x + (Math.sign(to - cat.x) || 1) * (cat.up > 90 ? 104 : 150)), up: 0 }), along };
   if (Math.abs(cat.x - to) > 3) yield { ...rush(cat, to), ahead: along[0], along };
-  if (there()) yield bout(cat.coat, 'sniff', rand(...way.sniffs), { flip: faces(cat, mine.x), ahead: along.at(-1), along });
+  const nosy = young(cat.coat) && sniffs(cat);
+  if (nosy) yield* nosy('all', faces(cat, mine.x), there);
+  else if (there()) yield bout(cat.coat, 'sniff', rand(...way.sniffs), { flip: faces(cat, mine.x), ahead: along.at(-1), along });
   if (young(cat.coat) && there()) yield* tricks(cat, 'topple', faces(cat, mine.x)); // over it goes
   yield* rolling(cat, mine, there, along);
   if (young(cat.coat) && cat.state !== 'gone') yield* tricks(cat, 'blank', faces(cat, mine.x));
@@ -148,6 +150,26 @@ function* high(cat, mine, to) {
     yield* races(cat);
   } else if (cat.state !== 'gone') yield bout(cat.coat, 'daze', rand(...way.dazed), { flip: faces(cat, mine.x) });
   yield* rested(cat);
+}
+
+/* A kitten and the powder, <kitten>-sniff: it sniffs until it has to sneeze, which gives it a turn, and then pats at the
+   powder. `all` is the film from its beginning, `pat` only that. Its leaves fly when it sneezes and when it pats. */
+function sniffs(cat) {
+  const film = take(`${cat.coat}-sniff`);
+  const { phases } = MOVES[film] || {};
+  if (!phases?.pat) return null;
+  return function* (part, flip, there) {
+    const { seq } = reel(film);
+    const from = part === 'pat' ? seq.indexOf(phases.pat[0]) : 0;
+    const [sneeze, pat] = [seq.lastIndexOf(phases.sneeze.at(-1)) + 1, seq.indexOf(phases.pat[0])];
+    const flies = [Math.round(sneeze * 0.85), Math.round(pat + (seq.length - pat) * 0.3)];
+    const cuts = [0, flies[0], sneeze, pat, flies[1], seq.length];
+    for (const [i, a] of cuts.slice(0, -1).entries()) {
+      if (a < from || !there()) continue;
+      if (flies.includes(a)) kick(nip, cat.x + (flip ? -36 : 36), 0, 4); // not before it comes to that: it may be called away
+      yield shots(film, seq.slice(a, cuts[i + 1]), { flip });
+    }
+  };
 }
 
 /* Down on its back, a round of squirming twice as fast as it was filmed, over to the other side, and its face in it for a
@@ -188,17 +210,19 @@ function* rolling(cat, mine, there, along) {
         if (!there()) break;
       }
     }
-    if (way.rubs && there()) yield bout(cat.coat, 'rub', rand(...way.rubs), { flip, along });
+    const nosy = young(cat.coat) && sniffs(cat);
+    if (nosy) yield* nosy('pat', flip, there);
+    else if (way.rubs && there()) yield bout(cat.coat, 'rub', rand(...way.rubs), { flip, along });
     if (way.tail && there() && Math.random() < way.tail * taste(cat, 'tail')) yield* tricks(cat, 'tail', flip);
   }
 }
 
 /* The leaves where a cat comes down hop up and lie down again, `wait` ms from now. */
-function kick(mine, x, wait) {
+function kick(mine, x, wait, many = 8) {
   if (nip !== mine || calm) return;
   const floor = window.innerHeight - GROUND - mine.up;
   const up = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < many; i++) {
     const el = document.createElement('div');
     el.className = 'leaf hops';
     Object.assign(el.style, { left: `${(x + rand(-64, 64)).toFixed(0)}px`, top: `${floor - 2}px`, backgroundPosition: `${-rand(30, 72).toFixed(0)}px -3px`, animationDelay: `${(wait + rand(0, 90)).toFixed(0)}ms` });

@@ -383,18 +383,20 @@ function leeway(cat, side) {
 /* The side on which there is more of it: true is the left. */
 const roomier = (cat) => (leeway(cat, -1) === leeway(cat, 1) ? Math.random() < 0.5 : leeway(cat, -1) > leeway(cat, 1));
 
-/* A film once through, in which it goes on or back in some of the phases, as fast as is written with them. */
-function* acting(cat, move, flip) {
+/* A film once through, in which it goes on or back in some of the phases, as fast as is written with them, or stays. */
+function* acting(cat, move, flip, stays) {
   const film = take(move);
+  if (!film) return;
   const { phases = {}, paces = {} } = MOVES[film];
   const { seq, per } = reel(film);
   const pace = (frame) => paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0;
   for (let i = 0; i < seq.length; ) {
+    if (calm) return; // that was chosen in the middle of it
     let n = i;
     while (n < seq.length && pace(seq[n]) === pace(seq[i])) n++;
     const ms = (n - i) * per;
     const by = ((pace(seq[i]) * ms) / 1000) * (flip ? -1 : 1);
-    yield { move: film, seq: seq.slice(i, n), per, ms, flip, ...(by && { to: within(cat.x + by) }) };
+    yield { move: film, seq: seq.slice(i, n), per, ms, flip, ...(by && !stays && { to: within(cat.x + by) }) };
     i = n;
   }
 }

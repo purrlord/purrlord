@@ -1181,14 +1181,15 @@ function launch(h, edges, place) {
   const m = seen.has(h.flips) && MOVES[h.flips];
   const low = m && m.mid[m.phases.reach.at(-1)][1] - m.low[m.phases.reach.at(-1)];
   const enough = (ground) => lasts(ground) > (Math.abs(vx) > HURLED[0] ? HURLED[1] : HIGH);
-  const baby = young(h.coat); // no such film was drawn for a kitten: it goes over as it is
-  const way = (m && enough(low)) || (baby && enough(floor)) ? wayDown() : 'plain';
+  const baby = young(h.coat); // until its film is here it goes over as it is
+  let way = (m && enough(low)) || (baby && !m && enough(floor)) ? wayDown() : 'plain';
+  if (baby && m && way === 'whirl') way = 'flip'; // it is a ball of fluff, and not long enough for that
   if (way === 'spins' && vh > -LEAPT) vh = Math.min(Math.max(vh, LEAPT), most);
   let wait = way === 'whirl' && m && !vx && !vh ? HOVER : 0;
   const flip = m && way !== 'plain' ? somersault(m, lasts(low) + wait, side, off, way, wait, vh > LEAPT) : null;
   if (flip) [floor, long, wait] = [low, lasts(low) + flip.wait, flip.wait];
   else long = lasts(floor);
-  const over = baby && (way === 'spins' || way === 'whirl') ? 2 * Math.PI * clamp(Math.floor((0.85 * long) / (1.3 * OVERS[0])), 1, 2) : 0; // it is all legs: a little slower
+  const over = baby && !m && (way === 'spins' || way === 'whirl') ? 2 * Math.PI * clamp(Math.floor((0.85 * long) / (1.3 * OVERS[0])), 1, 2) : 0; // it is all legs: a little slower
   return {
     fall, soft, slip: flip ? flip.slip : soft ? fall.mid[landed][0] * side - off : 0,
     cx, ch, vx, vh, floor, ceil, t: 0, from: h.lean, phi: h.lean, flip, long, side,
@@ -2623,7 +2624,7 @@ class Cat {
     say({ cat: this.id, seat: this.slot, put: Math.round(this.x), from: Math.round(h.nh - h.tall), top: Math.round(h.top), swung: Math.round(h.wide * 57.3), frames: h.frames, ms: Math.round(h.age * 1000), thrown: [Math.round(a.vx), Math.round(a.vh)], air: Math.round(a.long * 1000), flips: Boolean(a.flip), way: a.flip ? a.flip.way : a.way, turns: a.flip ? a.flip.turns : a.over ? a.to / (2 * Math.PI) : 0, ...(place ? { onto: place.thing.kind, high: place.up } : null) });
     h.t = now;
     h.still = false;
-    this.wake = now + 2500; // by then it is down, whether or not the fall was drawn
+    this.wake = now + Math.max(2500, 1000 * (a.long + (a.flip?.sits || 0) + 0.5)); // by then it is down, whether or not the fall was drawn
     this.sway(now); // the first of its frames in the air, at once
     fly();
   }
