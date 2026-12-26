@@ -580,12 +580,13 @@ function handy(list, move) {
 }
 
 /* One of several ways to do a thing: by chance, never the same twice in a row. The first is the only one with less
-   movement. A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one
-   too. */
+   movement, but a cat that goes about at its work then does what it does sitting: it would be here and there at once.
+   A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one too. */
 function* one(cat, ways) {
   const last = ways.length > 1 ? ways.find(([move]) => move === cat.did) : null;
   const rest = ways.filter((each) => each !== last);
-  const way = calm ? ways[0] : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
+  const still = calm && cat.state === 'work' && ROAMS.has(cat.coat) && ways.find(([move]) => SEATED.has(move));
+  const way = calm ? still || ways[0] : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
   const again = cat.did === way[0];
   cat.did = way[0];
   yield* way[1](cat, again);
@@ -3153,7 +3154,7 @@ function reseat() {
     }
     if (cat.place || cat.arc || cat.up) continue; // it is on the furniture, or on its way
     if (walking && (cat.state === 'rest' || cat.state === 'wait') && cat.home !== were.get(cat)) again(cat, now); // it was on its way to the old seat, and would stay there
-    const roaming = out.has(cat) || (ROAMS.has(cat.coat) && cat.state === 'work');
+    const roaming = !calm && (out.has(cat) || (ROAMS.has(cat.coat) && cat.state === 'work'));
     const playing = ['play', 'nip', 'water', 'home'].includes(cat.busy);
     if (playing && cat.prop) cat.prop.style.transform = `translate3d(${Math.round(cat.home)}px,0,0)`; // what it sat at is at its seat, and it runs back there
     if (cat.state === 'gone' || cat.held || cat.hung || walking || roaming || playing) continue; // its next trip goes to the new seat
@@ -3732,7 +3733,7 @@ function hush(less) {
   if (rod) quit('calm', performance.now()); // a game is played one way or the other
   sweep('calm');
   if (calm) for (const cat of [...pack]) retire(cat, performance.now());
-  if (calm) for (const cat of cats.values()) if (mugs.has(cat) || cat.on?.thing.ring || cat.on?.thing.glass) again(cat, performance.now()); // nobody runs in the wheel or shoves a mug then, and one in the bowl holds still
+  if (calm) for (const cat of cats.values()) if (mugs.has(cat) || cat.on?.thing.ring || cat.on?.thing.glass || (cat.state === 'work' && ROAMS.has(cat.coat))) again(cat, performance.now()); // nobody runs in the wheel, shoves a mug or goes about at its work then, and one in the bowl holds still
   if (calm) for (const cat of cats.values()) { // and who is on its way is there
     if (cat.step?.to == null) continue;
     const now = performance.now();

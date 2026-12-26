@@ -6131,6 +6131,55 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.curtain({ payload: true });
   advance(1_000);
 
+  // With less movement nobody goes anywhere, also not from one moment to the next: the ones that go about at their work
+  // sit at it, and with the tower up they work on in the place they have.
+  const stood = [...run('things').keys()];
+  for (const kind of stood) heard.thing({ payload: kind });
+  heard.calm({ payload: true });
+  send('work', 'work', 'work', 'work');
+  for (const [tower, minutes] of [[false, 2], [true, 12]]) {
+    if (tower) heard.thing({ payload: 'tower' });
+    advance(5_000);
+    const at = new Map([...cats.values()].map((cat) => [cat, [cat.where(now), cat.up]]));
+    assert.deepEqual([...at.keys()].map((cat) => cat.coat).sort(), ['calico', 'cheese', 'tabby', 'tuxedo']);
+    for (let i = 0; i < minutes * 60; i++) {
+      advance(1_000);
+      for (const [cat, was] of at) assert.deepEqual([cat.where(now), cat.up], was, `${cat.coat} is where it was`);
+    }
+  }
+  send();
+  advance(20_000);
+  send('work', 'work', 'work', 'work', 'work', 'work', 'work', 'work');
+  advance(20_000);
+  const there = [...cats.values()].find((cat) => cat.place) || null;
+  assert.ok(there, 'those that come to work now may be up there');
+  const all = [...cats.values()].map((cat) => [cat, cat.where(now), cat.up]);
+  advance(1_200_000);
+  for (const [cat, x, up] of all) assert.deepEqual([cat.where(now), cat.up], [x, up], `${cat.coat} works on where it is`);
+  const below = [...cats.values()].filter((cat) => !cat.place).map((cat) => [cat, cat.where(now)]);
+  heard.cats({ payload: [...cats.keys()].filter((id) => id !== there.id).map((id) => session('work', Number(id.slice(1)))) });
+  advance(20_000);
+  for (const [cat, x] of below) assert.deepEqual([cat.where(now), cat.up], [x, 0], `${cat.coat} does not go up because somebody left`);
+  heard.thing({ payload: 'tower' });
+  // It is turned on while they go about, and the screen gets narrower then.
+  for (let i = 0; i < 20; i++) {
+    heard.calm({ payload: false });
+    wide(2560);
+    send('work', 'work', 'work', 'work');
+    advance(10_000 + 700 * i);
+    heard.calm({ payload: true });
+    advance(100);
+    const at = new Map([...cats.values()].map((cat) => [cat, cat.where(now)]));
+    advance(5_000, () => at.forEach((x, cat) => assert.equal(cat.where(now), x, `${cat.coat} stays there`)));
+    advance(60_000);
+    wide(1440);
+    for (const cat of cats.values()) assert.ok(Math.abs(cat.where(now) - cat.home) <= 3, `${cat.coat} is at ${cat.where(now)} and its seat at ${cat.home}`);
+  }
+  wide(2560);
+  heard.calm({ payload: false });
+  heard.thing({ payload: 'tower' });
+  heard.thing({ payload: 'tower' });
+  for (const kind of stood) heard.thing({ payload: kind });
   nobody();
   heard.seats();
   run(`seed = ${luck}`);

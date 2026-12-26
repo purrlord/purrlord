@@ -736,18 +736,18 @@ function begins(cat, now) {
 }
 
 /* Whether one that works on the ground is to go up with its work now: it has been down for long enough, and there is a
-   place to spare. */
+   place to spare. With less movement it stays where it is, up there or down here. */
 function due(cat) {
   const now = performance.now();
   const tower = things.get('tower');
-  if (!tower || cat.ashore || DESK.has(cat.coat) || !legs(cat.coat) || (!cat.lofty && now < cat.until) || !tower.places.some((each) => lets(each, cat) && empty(each))) return false;
+  if (calm || !tower || cat.ashore || DESK.has(cat.coat) || !legs(cat.coat) || (!cat.lofty && now < cat.until) || !tower.places.some((each) => lets(each, cat) && empty(each))) return false;
   return (cat.lofty = true);
 }
 
 /* At work up there, until it has been up for long enough. One that was put there stays. */
 function* toils(cat) {
   const ways = seated(cat.coat);
-  while (cat.perched || performance.now() < cat.until) yield* one(cat, ways);
+  while (cat.perched || calm || performance.now() < cat.until) yield* one(cat, ways);
   [cat.lofty, cat.until] = [false, performance.now() + rand(...SPELL.down) * 1000];
 }
 
@@ -1221,13 +1221,15 @@ function again(cat, now) {
 }
 
 /* Cats without a place look whether there is one for them now, in the order of who goes before whom, and then those
-   first whose kin is on it already. One that works on the tower leaves it for the wheel if nobody else wants that. */
+   first whose kin is on it already. One that works on the tower leaves it for the wheel if nobody else wants that. With
+   less movement one that works on the ground stays there. */
 function heed(now) {
   vacant = false;
   const along = (cat) => kin(cat).filter((each) => each.place && each.place.thing.kind === calls(cat, now)).length;
   for (const cat of [...cats.values()].sort((a, b) => Boolean(a.place) - Boolean(b.place) || rank(b) - rank(a) || along(b) - along(a))) {
     const kind = calls(cat, now);
     if (!kind || cat.held || cat.hung || cat.busy || cat.sport || cat.arc || cat === clawing()) continue;
+    if (calm && cat.state === 'work' && !cat.place) continue;
     if (cat.place && (kind !== 'wheel' || cat.place.thing.ring || now - cat.since < SETTLED)) continue;
     const thing = things.get(kind);
     if (thing && legs(cat.coat) && thing.places.some((each) => lets(each, cat) && empty(each))) again(cat, now);
