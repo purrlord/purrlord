@@ -27,7 +27,8 @@ body:
   - type: input
     id: system
     attributes:
-      label: macOS version and Mac
-      placeholder: macOS 26.6, M3, one external screen
+      label: Mac or Windows, and which version
+      description: Say also how many screens there are, if it is about what you see.
+      placeholder: macOS 26.6, M3, one external screen / Windows 11 25H2, 150 % scaling
     validations:
       required: true
