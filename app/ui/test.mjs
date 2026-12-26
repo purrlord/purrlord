@@ -9061,7 +9061,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       });
     }
   }
-  assert.ok(bellies.neatnik >= 12 && bellies.lounger > bellies.neatnik, JSON.stringify(bellies));
+  assert.ok(bellies.neatnik >= 12 && bellies.lounger >= 12, JSON.stringify(bellies));
+  // In 120 hours each it was 491 against 428 times, which a day does not tell apart: so it is asked what they would rather do.
+  const [lazy, clean] = ['lounger', 'neatnik'].map((nature) => run('taste')({ nature }, 'belly'));
+  assert.ok(lazy > clean, `${lazy}, ${clean}`);
 
   // Every kitten looks at you with its head on one side, and falls on its bottom and looks at its toes, now and then while it rests, and none of the grown ones.
   for (const [i, kind] of KINDS.entries()) {
