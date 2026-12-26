@@ -355,6 +355,7 @@ function frolic(now) {
   if (calm) return (frolics = 0) || next;
   if (!frolics) frolics = now + rand(...EVERY) * 1000;
   if (now < frolics) return Math.min(next, frolics);
+  if (kits.some(romping)) return Math.min(next, (frolics = now + 5000)); // one at a time: see romps.js
   const idle = (cat) => (cat.state === 'work' || cat.state === 'rest') && !(cat.held || cat.hung || cat.busy || cat.arc || cat.sport || cat.up || cat.place || cat.queued || cat.comes || cat.body.classList.contains('out'))
     && cat.step?.seq && cat.step.to == null && !cat.move.includes('-sleep') && Math.abs(cat.x - cat.home) <= 3;
   const able = kits.filter(idle);
