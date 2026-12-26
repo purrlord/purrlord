@@ -62,7 +62,7 @@ impl House {
     /// The cats, the same ones every time.
     fn cats(self) -> Vec<Cat> {
         (1..=self as u64)
-            .map(|n| Cat { id: format!("{HOUSE}{n}"), state: State::Rest, doing: "rest", title: String::new(), detail: String::new(), mins: 0, born: n, child: false, kin: String::new(), pid: 0, host: String::new() })
+            .map(|n| Cat { id: format!("{HOUSE}{n}"), state: State::Rest, doing: "rest", title: String::new(), detail: String::new(), mins: 0, born: n, child: false, aide: false, kin: String::new(), pid: 0, host: String::new() })
             .collect()
     }
 }

@@ -5,6 +5,9 @@
 //! (`~/.claude/projects/<folder>/<session>.jsonl`). The Claude desktop app keeps one more file for every session it
 //! runs, which says whether another session started this one and when you last opened it. A scan reads the small
 //! files and the end of each transcript.
+//!
+//! An agent that a session sends off has a transcript of its own and a small file beside it, in the folder `subagents`
+//! next to the transcript of the session. From 2.1.304 on that file says when the agent is done.
 
 use crate::system::alive;
 use crate::*;
@@ -12,12 +15,21 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
 use std::time::Duration;
 
 /// Where Claude Code keeps its records.
 pub fn folder() -> PathBuf {
     told("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home().join(".claude"))
 }
+
+/// The first version of Claude Code that writes down when an agent is done. Before it nothing tells one that is done from
+/// one that thinks for long.
+const MARKS: [u32; 3] = [2, 1, 304];
+/// So many agents of a session get a cat.
+const AIDES: usize = 2;
+/// And only those that have been at it for so many ms: most of the others would be gone before they sat down.
+const LASTS: u64 = 20_000;
 
 /// So much later than another copy a transcript was written to if it is the one that the session goes on in.
 const LATER: Duration = Duration::from_secs(10);
@@ -46,6 +58,11 @@ const WORTH: [&str; 6] = ["\"tool_use\"", "\"tool_result\"", "\"call-started\"",
 /// Reads transcript lines (one JSON object a line): the tool call that is still open, who opened the last turn,
 /// and how the last answer closes.
 fn analyze(text: &str) -> Tail {
+    follow(text, false)
+}
+
+/// The same, for a transcript of an agent (`aside`) or of a session, where the messages of agents are left out.
+fn follow(text: &str, aside: bool) -> Tail {
     let mut open: Vec<(String, Call, &Value)> = Vec::new(); // call id, the call, and the message it is in
     let mut started = HashSet::new(); // ids of the calls Claude Code marked as started
     let mut said: Option<&str> = None; // the answer the turn closes with, so far
@@ -57,7 +74,7 @@ fn analyze(text: &str) -> Tail {
         }
     }
     for entry in &entries {
-        if entry["isSidechain"].as_bool() == Some(true) {
+        if !aside && entry["isSidechain"].as_bool() == Some(true) {
             continue; // a subagent's own messages
         }
         let kind = entry["type"].as_str().unwrap_or("");
@@ -137,6 +154,8 @@ struct Entry {
     host: String,
     updated: u64,
     born: u64,
+    /// It writes down when an agent is done.
+    marks: bool,
 }
 
 impl Entry {
@@ -152,8 +171,81 @@ impl Entry {
             host: v["hostSessionId"].as_str().unwrap_or("").to_string(),
             updated: ms("statusUpdatedAt").or(ms("updatedAt")).or(ms("startedAt"))?,
             born: ms("startedAt").unwrap_or(0),
+            marks: v["version"].as_str().is_some_and(|version| version.split('.').map(|part| part.parse().unwrap_or(0)).ge(MARKS)),
         })
     }
+}
+
+/// An agent that a session sent off and that is not known to be done.
+struct Agent {
+    /// What its files are called, without what comes after the first dot.
+    name: String,
+    /// What it is to do, in a few words.
+    title: String,
+    /// When it began, in milliseconds since 1970, once its transcript says so.
+    began: Option<u64>,
+    said: Option<(u64, SystemTime)>, // the size and time of its small file when last read
+    read: Option<(u64, SystemTime, Option<Tail>)>, // those of its transcript, and what its end says, if it was not interrupted there
+}
+
+impl Agent {
+    /// Whether it may still be at work, or has to be looked at again. One that began before the session's process did ended
+    /// with the one before that, and one that another agent sent off is that one's.
+    fn goes_on(&mut self, folder: &Path, born: u64) -> bool {
+        let path = folder.join(format!("{}.meta.json", self.name));
+        let Ok(info) = fs::metadata(&path) else { return false };
+        let stamp = Some((info.len(), info.modified().unwrap_or(UNIX_EPOCH)));
+        if self.said != stamp {
+            // One caught half-written is read again the next time.
+            if let Some(meta) = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
+                if meta["finished"] == true || meta["stoppedByUser"] == true || meta["parentAgentId"].is_string() {
+                    return false;
+                }
+                (self.said, self.title) = (stamp, clip(meta["description"].as_str().unwrap_or(""), 30));
+            }
+        }
+        if self.began.is_none() {
+            self.began = began(&folder.join(format!("{}.jsonl", self.name)));
+        }
+        self.began.is_none_or(|began| began >= born)
+    }
+
+    /// What it does and on what, if it has been at it for long enough and has not gone quiet.
+    fn works(&mut self, folder: &Path, now: u64) -> Option<(&'static str, String)> {
+        self.began.filter(|began| now.saturating_sub(*began) >= LASTS)?;
+        let path = folder.join(format!("{}.jsonl", self.name));
+        let info = fs::metadata(&path).ok()?;
+        let written = info.modified().unwrap_or(UNIX_EPOCH);
+        if self.read.as_ref().is_none_or(|(size, time, _)| (*size, *time) != (info.len(), written)) {
+            let text = read_tail(&path, TAIL)?;
+            let cut = text.lines().last().is_some_and(|line| line.contains("\"[Request interrupted by user"));
+            self.read = Some((info.len(), written, (!cut).then(|| follow(&text, true))));
+        }
+        let tail = self.read.as_ref()?.2.as_ref()?;
+        let silent = SystemTime::now().duration_since(written).map(|d| d.as_secs() / 60).unwrap_or(0);
+        if silent >= if tail.pending.is_some() { REST_MIN } else { STUCK_MIN } {
+            return None;
+        }
+        let does = tail.pending.as_ref().map(|call| doing(&call.tool)).filter(|does| *does != "ask").unwrap_or("think"); // it has nobody to ask
+        let (_, does) = cut_off(Some(tail), (State::Work, does), now);
+        let about = tail.pending.as_ref().filter(|_| does != "retry").map(|call| call.about.clone());
+        Some((does, about.unwrap_or_default()))
+    }
+}
+
+/// When the first message of a transcript was written. It may be a long one, and a line without a time may be before it.
+fn began(path: &Path) -> Option<u64> {
+    let lines = BufReader::new(fs::File::open(path).ok()?.take(TAIL)).split(b'\n').map_while(Result::ok);
+    lines.take(8).find_map(|line| stamp(String::from_utf8_lossy(&line).split_once("\"timestamp\":\"")?.1.get(..24)?))
+}
+
+/// The agents a session sent off.
+#[derive(Default)]
+struct Crew {
+    listed: Option<SystemTime>, // when their folder had last changed as it was listed
+    known: HashSet<String>,     // the ones that were in it
+    open: Vec<Agent>,           // and of these the ones that may be at work
+    seats: [Option<String>; AIDES], // which of them have a cat
 }
 
 /// What the desktop app's file says about a session.
@@ -201,6 +293,7 @@ pub struct Claude {
     hosts: HashMap<String, Option<PathBuf>>,   // the app's name for a session -> the app's file, once looked for
     metas: HashMap<PathBuf, (u64, SystemTime, Meta)>, // the app's file -> its size and time when last read
     owed: HashMap<String, Owed>,               // session id -> the last thing it left for you to read
+    crews: HashMap<String, Crew>,              // session id -> the agents it sent off
     scans: u32,
 }
 
@@ -217,7 +310,7 @@ impl Claude {
     /// Watches one folder. The desktop app's files are looked for in `claude-code-sessions` inside it.
     pub fn at(root: PathBuf) -> Claude {
         let inside = root.join("claude-code-sessions");
-        Claude { root, desktop: Box::new(move || vec![inside.clone()]), entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
+        Claude { root, desktop: Box::new(move || vec![inside.clone()]), entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), crews: HashMap::new(), scans: 0 }
     }
 
     /// The end of a session's transcript, and how many minutes ago it was last written. With `deep`, a turn whose
@@ -243,6 +336,38 @@ impl Claude {
         }
         self.tails.insert(path, (meta.len(), written, dug || tail.origin.is_some(), tail.clone()));
         (Some(tail), silent)
+    }
+
+    /// The agents of a session that get a cat: the number each has, what it is to do, what it does just now and on what.
+    /// One that has a cat keeps it until it is done, and then the one that has been at it for longest gets one.
+    fn aides(&mut self, entry: &Entry, now: u64) -> Vec<(usize, String, &'static str, String)> {
+        let found = self.transcripts.get(&(entry.session.clone(), entry.cwd.clone())).cloned().flatten();
+        let Some(folder) = found.map(|path| path.with_extension("").join("subagents")) else { return Vec::new() };
+        let Ok(changed) = fs::metadata(&folder).and_then(|info| info.modified()) else { return Vec::new() };
+        let Crew { listed, known, open, seats } = self.crews.entry(entry.session.clone()).or_default();
+        if *listed != Some(changed) {
+            *listed = Some(changed);
+            for file in fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let file = file.file_name().to_string_lossy().into_owned();
+                let Some(name) = file.strip_suffix(".meta.json").filter(|name| name.starts_with("agent-")) else { continue };
+                if known.insert(name.to_string()) {
+                    open.push(Agent { name: name.to_string(), title: String::new(), began: None, said: None, read: None });
+                }
+            }
+        }
+        open.retain_mut(|agent| agent.goes_on(&folder, entry.born));
+        let has = |seats: &[Option<String>; AIDES], name: &str| seats.iter().position(|seat| seat.as_deref() == Some(name));
+        open.sort_by_key(|agent| (has(seats, &agent.name).is_none(), agent.began));
+        let at_work: Vec<_> = open.iter_mut().filter_map(|agent| agent.works(&folder, now).map(|(does, about)| (agent.name.clone(), agent.title.clone(), does, about))).take(AIDES).collect();
+        for seat in seats.iter_mut() {
+            seat.take_if(|name| !at_work.iter().any(|(each, ..)| each == name));
+        }
+        for (name, ..) in &at_work {
+            if has(seats, name).is_none() {
+                *seats.iter_mut().find(|seat| seat.is_none()).unwrap() = Some(name.clone());
+            }
+        }
+        at_work.into_iter().map(|(name, title, does, about)| (has(seats, &name).unwrap() + 1, title, does, about)).collect()
     }
 
     /// What the desktop app's file says about a session. `None` for a session the app does not run.
@@ -365,8 +490,15 @@ impl Source for Claude {
                 (state, doing, pending.filter(|_| doing != "retry").map(|call| call.about.clone()).unwrap_or_default(), mins)
             };
             let folder = entry.cwd.rsplit(['/', '\\']).next().unwrap_or("");
+            let id = format!("claude:{}", entry.session);
+            let kin = if entry.host.is_empty() { id.clone() } else { eldest(&entry.host, &parents).to_string() };
+            let host = if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() };
+            // Those of a session that is a kitten itself have no room beside it.
+            for (n, title, doing, detail) in if entry.marks && !child { self.aides(entry, now) } else { Vec::new() } {
+                cats.push(Cat { id: format!("{id}:{n}"), state: State::Work, doing, title, detail, mins: 0, born: entry.born, child: true, aide: true, kin: kin.clone(), pid: entry.pid, host: host.clone() });
+            }
             cats.push(Cat {
-                id: format!("claude:{}", entry.session),
+                id,
                 state,
                 doing,
                 title: clip(if entry.name.is_empty() { folder } else { &entry.name }, 30),
@@ -374,13 +506,15 @@ impl Source for Claude {
                 mins,
                 born: entry.born,
                 child,
-                kin: eldest(&entry.host, &parents).to_string(),
+                aide: false,
+                kin,
                 pid: entry.pid,
-                host: if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() },
+                host,
             });
         }
         // Nothing is kept of a session that ended.
         self.owed.retain(|session, _| live.iter().any(|entry| &entry.session == session));
+        self.crews.retain(|session, _| live.iter().any(|entry| &entry.session == session));
         self.transcripts.retain(|(session, _), _| live.iter().any(|entry| &entry.session == session));
         self.tails.retain(|path, _| self.transcripts.values().flatten().any(|found| found == path));
         self.hosts.retain(|host, _| live.iter().any(|entry| &entry.host == host));
@@ -819,7 +953,7 @@ mod tests {
     fn nothing_is_kept_of_sessions_that_ended() {
         let folder = Folder::new("ended");
         let mut claude = Claude::at(folder.root.clone());
-        let kept = |claude: &Claude| [claude.entries.len(), claude.transcripts.len(), claude.tails.len(), claude.hosts.len(), claude.metas.len(), claude.owed.len()];
+        let kept = |claude: &Claude| [claude.entries.len(), claude.transcripts.len(), claude.tails.len(), claude.hosts.len(), claude.metas.len(), claude.owed.len(), claude.crews.len()];
         for day in 0..5 {
             let id = format!("day-{day}");
             folder.app_session(&id, "idle", 1, 1, &folder.focused(3));
@@ -839,7 +973,7 @@ mod tests {
         for _ in 0..RETRY {
             claude.look(now_ms());
         }
-        assert_eq!(kept(&claude), [0; 6]);
+        assert_eq!(kept(&claude), [0; 7]);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 
@@ -883,6 +1017,97 @@ mod tests {
         assert_eq!(shows("task_notification", &[error("rate_limit")]), is("Wait limit", 0), "however soon it ended");
         assert_eq!(shows("scheduled", &[error("rate_limit")]), is("Rest rest", 0));
         assert_eq!(shows("human", &[error("rate_limit"), opens("human", &iso(now - 122_000)), says("됐습니다.")]), is("Wait report", 0), "that was the turn before");
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn the_agents_of_a_session_are_beside_it_until_they_are_done() {
+        let folder = Folder::new("aides");
+        let born = folder.now; // it cannot be before this process was started
+        let at = folder.root.join("projects/-tmp-my-proj/s/subagents");
+        fs::create_dir_all(&at).unwrap();
+        let session = |status: &str, version: &str| folder.session("s", status, 0, 0, &format!(r#","version":"{version}""#));
+        let meta = |name: &str, more: &str| fs::write(at.join(format!("agent-{name}.meta.json")), format!(r#"{{"agentType":"general-purpose","description":"Check {name}","toolUseId":"t"{more}}}"#)).unwrap();
+        let aside = |line: String| line.replacen('{', r#"{"isSidechain":true,"#, 1);
+        let task = "x".repeat(20_000);
+        let begins = |secs: u64| aside(format!(r#"{{"type":"user","message":{{"content":"{task}"}},"timestamp":"{}"}}"#, iso(born + secs * 1000)));
+        let writes = |name: &str, secs: u64, lines: &[String]| {
+            let path = at.join(format!("agent-{name}.jsonl"));
+            fs::write(&path, [&[begins(secs)], lines].concat().join("\n")).unwrap();
+            path
+        };
+        let mut claude = Claude::at(folder.root.clone());
+        let mut looks = |secs: u64| {
+            let Look { mut cats, .. } = claude.look(born + secs * 1000);
+            assert!(cats.iter().all(|cat| (cat.pid, cat.host.as_str(), cat.kin.as_str()) == (std::process::id(), "claude:/tmp/my.proj", "claude:s")), "a click leads to the session, and they belong together");
+            cats.sort_by(|a, b| a.id.cmp(&b.id));
+            shown(&Scan { cats: cats.into_iter().filter(|cat| cat.aide).collect(), ..Scan::default() })
+        };
+        let none: [&str; 0] = [];
+
+        session("busy", "2.1.304");
+        folder.transcript("s", &[opens("human", &iso(born)), call("t", "Agent")]);
+        meta("one", "");
+        writes("one", 1, &[aside(call("a", "Edit"))]);
+        assert_eq!(looks(15), none, "it may be over in a moment");
+        assert_eq!(looks(25), ["claude:s:1 Work code [Check one] [main.rs] 0 child"]);
+        session("busy", "2.1.299");
+        assert_eq!(looks(25), none, "that one does not say when they are done");
+        session("idle", "2.2.0");
+        assert_eq!(looks(25).len(), 1, "it goes on while the session does nothing");
+
+        // Not those that were interrupted, that another agent sent off, or that began before the session was opened again.
+        meta("cut", "");
+        writes("cut", 0, &[aside(call("a", "Bash")), aside(r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#.into())]);
+        meta("inner", r#","spawnDepth":2,"parentAgentId":"one""#);
+        writes("inner", 0, &[]);
+        meta("before", "");
+        fs::write(at.join("agent-before.jsonl"), aside(format!(r#"{{"type":"user","timestamp":"{}","message":{{"content":"x"}}}}"#, iso(born - 5000)))).unwrap();
+        fs::write(at.join("agent-half.meta.json"), "{\"descr").unwrap();
+        assert_eq!(looks(40), ["claude:s:1 Work code [Check one] [main.rs] 0 child"]);
+
+        // Two of them at most. Each keeps its cat until it is done, and then the eldest of the others gets that one.
+        meta("two", "");
+        writes("two", 3, &[]);
+        meta("three", "");
+        writes("three", 2, &[aside(call("a", "AskUserQuestion"))]);
+        meta("four", "");
+        writes("four", 4, &[aside(call("a", "Read"))]);
+        let [one, three] = ["claude:s:1 Work code [Check one] [main.rs] 0 child", "claude:s:2 Work think [Check three] [] 0 child"];
+        assert_eq!(looks(60), [one, three]);
+        meta("one", r#","finished":true"#);
+        assert_eq!(looks(62), ["claude:s:1 Work think [Check two] [] 0 child", three]);
+        meta("three", r#","finished":true"#);
+        assert_eq!(looks(64), ["claude:s:1 Work think [Check two] [] 0 child", "claude:s:2 Work read [Check four] [main.rs] 0 child"]);
+
+        // One that went quiet is gone: sooner if it was not waiting for a tool.
+        for (name, secs, lines) in [("two", 3, vec![]), ("four", 4, vec![aside(call("a", "Read"))])] {
+            let path = writes(name, secs, &lines);
+            fs::File::options().write(true).open(path).unwrap().set_modified(SystemTime::now() - Duration::from_secs(20 * 60)).unwrap();
+        }
+        assert_eq!(looks(66), ["claude:s:2 Work read [Check four] [main.rs] 0 child"]);
+        fs::remove_file(folder.root.join("sessions/s.json")).unwrap();
+        assert_eq!(looks(68), none);
+        assert!(claude.crews.is_empty(), "nothing is kept of a session that ended");
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_session_that_another_one_started_has_no_kittens() {
+        let folder = Folder::new("grandchildren");
+        for (id, more) in [("a", ""), ("b", r#","spawnedFrom":{"sessionId":"local_a"}"#)] {
+            folder.app_session(id, "busy", 0, 0, &format!("{}{more}", folder.focused(3)));
+            folder.session(id, "busy", 0, 0, &format!(r#","hostSessionId":"local_{id}","version":"2.1.310""#));
+            folder.transcript(id, &[opens("human", &iso(folder.now))]);
+            let at = folder.root.join(format!("projects/-tmp-my-proj/{id}/subagents"));
+            fs::create_dir_all(&at).unwrap();
+            fs::write(at.join("agent-x.meta.json"), r#"{"description":"Check"}"#).unwrap();
+            fs::write(at.join("agent-x.jsonl"), format!(r#"{{"isSidechain":true,"type":"user","timestamp":"{}","message":{{"content":"x"}}}}"#, iso(folder.now + 1000))).unwrap();
+        }
+        let cats = Claude::at(folder.root.clone()).look(folder.now + 60_000).cats;
+        let mut ids: Vec<_> = cats.iter().map(|cat| (cat.id.as_str(), cat.kin.as_str())).collect();
+        ids.sort();
+        assert_eq!(ids, [("claude:a", "local_a"), ("claude:a:1", "local_a"), ("claude:b", "local_a")]);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }

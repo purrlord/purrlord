@@ -36,7 +36,7 @@ const CAP = 32;
 const PATIENT = 4000; // ms a cat waits for the picture of what it does next
 const FIRST = 120; // from the right edge to the first seat
 const GAP = 232; // between seats: a tag is at most 216 wide
-const SEATS = 6; // the most cats the other side sends
+const SEATS = 6; // the most sessions the other side sends
 const NESTLE = 176; // between the seats of cats whose sessions belong together: as wide as a cat with what it works at
 const ELBOW = 200; // and from those to anybody else, at least
 const BODY = 120; // a seat that was moved by hand is not taken if somebody sits this near to it: a cat is about so wide
@@ -312,7 +312,7 @@ const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat
    there is no such place, it is the nearest to its kin, or else wherever there is most room. */
 function seat(cat) {
   if (little(cat)) return nestles(cat);
-  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
+  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && !each.aide);
   const mates = kin(cat).filter((each) => each.home != null);
   const others = there.filter((each) => !mates.includes(each));
   const clear = (x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
@@ -353,7 +353,7 @@ function recalls(cat) {
   lair[1] = Date.now();
   keep();
   const x = aside(within(width() - lair[0]));
-  if ([...cats.values()].some((each) => each.home != null && each.state !== 'gone' && Math.abs(each.home - x) * small(cat, each) < BODY)) return;
+  if ([...cats.values()].some((each) => each.home != null && each.state !== 'gone' && !each.aide && Math.abs(each.home - x) * small(cat, each) < BODY)) return;
   [moved[cat.slot], cat.home, cat.byHand, cat.ashore] = [lair[0], x, true, true];
 }
 /* All of them are at their first seats again, and nothing is known of where they were put. */
@@ -369,11 +369,12 @@ function seatAll() {
   const list = together([...cats.values()].filter((cat) => cat.state !== 'gone'));
   for (const cat of list) cat.home = null;
   const byHand = (cat) => moved[cat.slot] != null;
-  for (const cat of [...list.filter(byHand), ...list.filter((cat) => !byHand(cat))]) {
+  for (const cat of [...list.filter(byHand), ...list.filter((cat) => !byHand(cat) && !cat.aide), ...list.filter((cat) => !byHand(cat) && cat.aide)]) {
     seats.delete(cat.slot);
     seat(cat);
     seats.add(cat.slot);
   }
+  for (const cat of list) if (cat.aide && !lodges(cat)) cat.set('gone');
 }
 
 /* The same list with kin next to each other, the one that started them first. */
@@ -2091,10 +2092,11 @@ const AT_REST = ['calico', 'cheese', 'tuxedo', 'tabby'];
 const floats = (cat, step) => !calm && cat.up > 0 && step.to != null && !step.arc && Math.abs(step.to - cat.x) > 3;
 
 class Cat {
-  constructor(id, first, { kin: of = '', child = false } = {}) {
+  constructor(id, first, { kin: of = '', child = false, aide = false } = {}) {
     this.id = id;
     this.kin = of;
     this.child = child;
+    this.aide = aide;
     this.coat = fur(this, first);
     wears(id, this.coat);
     this.slot = this.home = null;
@@ -3054,15 +3056,26 @@ function airborne() {
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
   departs(here);
+  const agents = list.filter((s) => s.aide);
+  list = list.filter((s) => !s.aide);
   coming = list.filter((s) => lairs[s.id] && !cats.has(s.id)).map(({ id }) => ({ id, coat: '', home: aside(within(width() - lairs[id][0])) }));
-  for (const s of together(list)) {
+  const greets = (s) => {
     if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
     const cat = cats.get(s.id);
     [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
     remains(cat);
     cat.label(s);
-  }
+  };
+  together(list).forEach(greets);
   coming = [];
+  for (const s of agents) { // once everybody else has a seat
+    if (!lodges(s)) {
+      here.delete(s.id);
+      continue;
+    }
+    greets(s);
+    list.push(s);
+  }
   for (const s of [...list].sort((a, b) => RANKS.indexOf(b.state) - RANKS.indexOf(a.state))) cats.get(s.id).set(s.state); // those who go first onto the tower first
   if (things.size) {
     vacant = true;
@@ -3241,7 +3254,7 @@ function offered(cat, all) {
     pet: () => [icon(), meter(cat.coat)],
     age: () => [icon(`${coat} ${baby}`.trim()), Object.assign(document.createElement('i'), { className: 'turns' }), icon(baby ? coat : `${coat} baby`)],
   };
-  const there = (kind) => (kind === 'go' ? !housed(cat) : kind !== 'photo' || snaps);
+  const there = (kind) => (kind === 'go' ? !housed(cat) : kind === 'age' ? !cat.aide : kind !== 'photo' || snaps); // an agent never has a seat of its own
   return Object.entries(GROUPS).map(([group, kinds]) => [group, kinds.filter(there)]).filter(([, kinds]) => kinds.length).flatMap(([group, kinds]) => {
     const el = document.createElement('div');
     el.className = `group ${group}`;

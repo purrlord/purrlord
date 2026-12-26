@@ -83,6 +83,7 @@ impl Session {
             mins,
             born: self.born,
             child: false,
+            aide: false,
             kin: String::new(),
             pid: self.pid,
             host: self.host,

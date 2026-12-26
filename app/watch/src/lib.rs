@@ -80,8 +80,11 @@ pub struct Cat {
     pub born: u64,
     /// Another session started this one and reads its reports.
     pub child: bool,
-    /// What a session and the ones it started have in common: the desktop app's name for the first of them. Empty for
-    /// a session in a terminal.
+    /// This is no session but an agent that one has sent off. Its id is that of the session's cat, a colon and a number,
+    /// and it is a `child` of it. It takes no seat from a session.
+    pub aide: bool,
+    /// What a session and the ones it started have in common, and the agents it sent off: the desktop app's name for the
+    /// first of them, or in a terminal the id of its cat. Empty where nothing says that a session starts others.
     pub kin: String,
     /// Its process, by which the terminal it runs in is found. 0 for a made-up one. The page does not need it.
     #[serde(skip)]
@@ -275,12 +278,15 @@ fn rank(cat: &Cat) -> u8 {
     }
 }
 
-/// Keeps at most `most` cats, the newer of two that rank the same. Order by birth.
-pub fn crowd(mut cats: Vec<Cat>, most: usize) -> Vec<Cat> {
+/// Keeps the cats of at most `most` sessions, the newer of two that rank the same, and of their agents. Order by birth.
+pub fn crowd(cats: Vec<Cat>, most: usize) -> Vec<Cat> {
+    let (mut aides, mut cats): (Vec<Cat>, Vec<Cat>) = cats.into_iter().partition(|cat| cat.aide);
     if cats.len() > most {
         cats.sort_by_key(|cat| (rank(cat), std::cmp::Reverse(cat.born)));
         cats.truncate(most);
     }
+    aides.retain(|aide| cats.iter().any(|cat| aide.id.rsplit_once(':').is_some_and(|(of, _)| of == cat.id)));
+    cats.extend(aides);
     cats.sort_by(|a, b| (a.born, &a.id).cmp(&(b.born, &b.id)));
     cats
 }
@@ -479,7 +485,7 @@ pub fn demo(secs: u64) -> Vec<Cat> {
     for (born, (id, title, steps)) in plan.iter().enumerate() {
         let Some((from, Some((state, doing, detail)))) = steps.iter().rfind(|(from, _)| *from <= t) else { continue };
         let mins = if *state == Work { 0 } else { (t - from) / 4 }; // a demo minute is four seconds
-        cats.push(Cat { id: id.to_string(), state: *state, doing, title: title.to_string(), detail: detail.to_string(), mins, born: born as u64, child: false, kin: String::new(), pid: 0, host: String::new() });
+        cats.push(Cat { id: id.to_string(), state: *state, doing, title: title.to_string(), detail: detail.to_string(), mins, born: born as u64, child: false, aide: false, kin: String::new(), pid: 0, host: String::new() });
     }
     cats
 }
@@ -588,7 +594,7 @@ mod tests {
 
     #[test]
     fn seats_go_first_to_those_who_wait_for_you() {
-        let cat = |id: &str, state, doing, born, child| Cat { id: id.into(), state, doing, title: String::new(), detail: String::new(), mins: 0, born, child, kin: String::new(), pid: 0, host: String::new() };
+        let cat = |id: &str, state, doing, born, child| Cat { id: id.into(), state, doing, title: String::new(), detail: String::new(), mins: 0, born, child, aide: false, kin: String::new(), pid: 0, host: String::new() };
         let all = vec![
             cat("rest", State::Rest, "rest", 1, false),
             cat("report", State::Wait, "report", 2, false),
@@ -605,6 +611,10 @@ mod tests {
         assert_eq!(kept(6), ["report", "chip-work", "work", "ask", "chip-permit", "work-2"]);
         assert_eq!(kept(9).len(), 7);
         assert_eq!(asking(&all), 2, "a report does not need an answer");
+        // An agent takes nobody's seat, and goes with its session.
+        let aide = |id: &str, born| Cat { aide: true, ..cat(id, State::Work, "code", born, true) };
+        let more = [all, vec![aide("rest:1", 1), aide("ask:1", 5), aide("ask:2", 5)]].concat();
+        assert_eq!(crowd(more, 4).into_iter().map(|c| c.id).collect::<Vec<_>>(), ["report", "ask", "ask:1", "ask:2", "chip-permit", "work-2"]);
     }
 
     #[test]
@@ -612,7 +622,7 @@ mod tests {
         let seen: HashSet<String> = (0..64).flat_map(demo).map(|c| format!("{:?}", c.state)).collect();
         assert_eq!(seen.len(), 3);
         assert!(demo(63).iter().all(|c| c.id == "demo:a"));
-        assert_eq!(serde_json::to_string(&demo(0)).unwrap(), r#"[{"id":"demo:a","state":"work","doing":"read","title":"fix the login bug","detail":"auth.ts","mins":0,"born":0,"child":false,"kin":""}]"#);
+        assert_eq!(serde_json::to_string(&demo(0)).unwrap(), r#"[{"id":"demo:a","state":"work","doing":"read","title":"fix the login bug","detail":"auth.ts","mins":0,"born":0,"child":false,"aide":false,"kin":""}]"#);
         let kinds: HashSet<&str> = (0..64).flat_map(demo).map(|c| c.doing).collect();
         assert!(["read", "code", "run", "think", "talk", "ask", "permit", "report", "rest"].iter().all(|k| kinds.contains(k)), "{kinds:?}");
     }

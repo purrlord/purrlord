@@ -7827,6 +7827,77 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   timers.clear();
 }
 
+{ // The agents that sessions have sent off: kittens beside the cat of their session, as long as there is room there.
+  const open = async (wide, up) => {
+    timers.clear();
+    stage.children = [];
+    for (const each of [...Object.keys(heard)]) delete heard[each];
+    for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+    kept.things = JSON.stringify(Object.fromEntries(['wheel', 'tower', 'bowl'].map((kind) => [kind, { up, asked: true }])));
+    const world = vm.createContext(page({ ...window, innerWidth: wide }));
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    return { run: (code) => vm.runInContext(code, world), all: vm.runInContext('cats', world) };
+  };
+  const mum = (i, state = 'work') => ({ ...session(state, i), id: `m${i}`, kin: `m${i}`, child: false, aide: false });
+  const aide = (i, n) => ({ ...session('work', i), id: `m${i}:${n}`, kin: `m${i}`, child: true, aide: true });
+  const tell = (...list) => heard.cats({ payload: list });
+  const here = (all) => [...all.values()].filter((cat) => cat.state !== 'gone');
+  let lodged = 0;
+  for (const wide of [1280, 1440, 1920, 2560]) for (const up of [false, true]) {
+    const homes = [];
+    for (const n of [0, 2]) { // the sessions come one after the other, with no agent at work and with two each
+      const { all, run } = await open(wide, up);
+      const list = [];
+      for (let i = 0; i < 6; i++) {
+        list.push(mum(i, i % 2 ? 'rest' : 'work'), ...Array.from({ length: n }, (_, k) => aide(i, k + 1)));
+        tell(...list);
+        advance(3_000);
+        run('gathered = -Infinity; gathers(performance.now())'); // somebody may have gone up the tower a moment ago
+        const grown = here(all).filter((cat) => !cat.aide);
+        assert.equal(grown.length, i + 1, 'every session has a cat');
+        for (const kit of here(all).filter((cat) => cat.aide)) {
+          assert.ok(kit.coat.endsWith('kit') && kit.slot >= 100, 'a kitten, in nobody else\'s seat');
+          const { place } = all.get(kit.kin);
+          const far = (cat) => Math.abs((cat === all.get(kit.kin) && place ? place.thing.x : cat.home) - kit.home);
+          assert.ok(far(all.get(kit.kin)) <= (place ? 330 : 180), `${kit.id} is beside ${kit.kin}: ${far(all.get(kit.kin))}`);
+          for (const other of grown) assert.ok(other.id === kit.kin || far(other) > far(all.get(kit.kin)), `and not beside ${other.id}`);
+          lodged++;
+        }
+      }
+      homes.push(here(all).filter((cat) => !cat.aide).map((cat) => cat.home));
+      if (!n) continue;
+      // They are done, and go.
+      tell(...list.filter((each) => !each.aide));
+      advance(60_000);
+      assert.equal(all.size, 6);
+      assert.equal(run('seats.size'), 6);
+    }
+    assert.deepEqual(homes[1], homes[0], `on ${wide} every session has the seat it would have without them`);
+  }
+  assert.ok(lodged > 60, `there is room for many of them: ${lodged}`);
+
+  const { all, run } = await open(1920, false);
+  tell(mum(0), aide(0, 1), aide(0, 2));
+  advance(20_000);
+  assert.deepEqual([...all.keys()], ['m0', 'm0:1', 'm0:2'], 'both, while there is nobody else');
+  const second = all.get('m0:2').home;
+  const hugs = (off) => run(`hugs(cats.get('m0:1'), cats.get('m0').home - ${off})`);
+  assert.deepEqual([107, 178, 200].map(hugs), [true, true, false], 'beside it is no farther than that');
+  tell(mum(0), aide(0, 1), aide(0, 2), mum(1));
+  assert.ok(all.get('m1') && Math.abs(all.get('m1').home - second) < 80, 'somebody comes who sits where the second one is');
+  assert.ok(all.get('m0:2').state === 'gone' || Math.abs(all.get('m0:2').home - all.get('m1').home) >= 80, 'and that one makes room');
+  advance(20_000);
+  all.get('m1').home = all.get('m0').home - 300;
+  assert.deepEqual([107, 178].map(hugs), [true, false], 'nor where somebody else is nearer');
+  const menu = element();
+  run('offered')(all.get('m0:1'), menu);
+  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4]], 'it does not grow up: it would need a seat of its own');
+  timers.clear();
+}
+
 console.log(`timer fires a second: 4 working ${busy.toFixed(1)}, 4 waiting ${waiting.toFixed(2)}, 4 resting ${resting.toFixed(3)}, hidden ${hidden.toFixed(1)}`);
 assert.ok(busy < 17, 'four working cats change frames together: some 16 timer fires a second, which is one a beat');
 assert.ok(waiting < 5, 'waiting cats are still between one thing and the next');
