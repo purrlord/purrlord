@@ -21,6 +21,7 @@ class El {
   set textContent(text) { [this.text, this.kids] = [text, []]; }
   get options() { return this.kids; }
   append(kid) { this.kids.push(Object.assign(kid, { up: this })); }
+  remove() { this.up.kids = this.up.kids.filter((kid) => kid !== this); }
   get all() { return this.kids.flatMap((kid) => [kid, ...kid.all]); }
   fits(one) {
     const [, tag, id, name, attr, value] = one.match(/^(\w+)?(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/);
@@ -67,7 +68,7 @@ const settle = () => new Promise((done) => setImmediate(done));
 async function opens(name, lang, more = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
-    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', house: '3', claude: true, codex: false, opencode: true, gemini: false,
+    shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', screen: 'main', screens: null, away: false, house: '3', claude: true, codex: false, opencode: true, gemini: false,
     found: ['claude', 'opencode'], language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', login: false, keys: null, listens: false, refused: null, news: false, newer: null, ...more,
   };
   const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
@@ -107,9 +108,9 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   const { $, $$, asked, heard, now, own, root } = await opens('settings', 'en');
   const on = () => $$('[data-is]').filter((box) => box.checked).map((box) => box.dataset.is);
   assert.deepEqual(on(), ['shown', 'wheel', 'bowl', 'claude', 'opencode']);
-  assert.deepEqual($$('select').map((one) => one.value), ['system', '3', 'mine']);
+  assert.deepEqual($$('select').map((one) => one.value), ['system', '3', 'mine', 'main']);
   assert.deepEqual($$('input[data-one]').filter((one) => one.checked).map((one) => `${one.attrs['data-one']} ${one.value}`), ['wheel rope', 'tower old', 'spread wide']);
-  assert.deepEqual($$('[data-when]').map((el) => el.hidden), [true, false, true, true], 'what a piece can look like is there while it is up');
+  assert.deepEqual($$('[data-when]').map((el) => el.hidden), [true, false, true, true, true, true], 'what a piece can look like is there while it is up');
   assert.deepEqual($$('[data-unless]').filter((el) => !el.hidden).map((el) => el.dataset.unless), ['codex', 'gemini'], 'whose records were not found');
   assert.equal($('[data-version]').textContent, '9.9.9');
   assert.ok($$('[data-sight]').length === 6 && $$('[data-sight]').every((el) => /url\(sprites\/prop-(wheel|tower)/.test(el.kids[0].style.backgroundImage)), 'there is a picture of each');
@@ -120,7 +121,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual(asked.splice(0), ['login', 'toggle', 'motion', 'keys-off', 'keys-wait', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'news', 'newer', 'help']);
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
-  assert.deepEqual(asked, ['language-ja', 'house-3', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide']);
+  assert.deepEqual(asked, ['language-ja', 'house-3', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide', 'screen-main']);
 
   heard.words(said('ja'));
   heard.settings({ ...now, language: 'ja', calm: true });
@@ -138,6 +139,29 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   own.fire('focus');
   await settle();
   assert.ok(on().includes('login'), 'which shows when somebody comes back');
+}
+
+{ // Which screen: nothing is asked with one, and with more there are those that are there, whenever one comes or goes.
+  const { $, asked, heard, now } = await opens('settings', 'en');
+  const [row, one] = [$('[data-when="screens"]'), $('[data-one="screen"]')];
+  const there = () => one.options.map((each) => [each.value, each.textContent]);
+  const main = ['main', said('en').words.settings['screen-main']];
+  assert.deepEqual([row.hidden, there()], [true, [main]]);
+  heard.settings({ ...now, screens: [['a1', 'Built in'], ['b2', 'Wide']], screen: 'b2' });
+  assert.deepEqual([row.hidden, one.value, there()], [false, 'b2', [main, ['a1', 'Built in'], ['b2', 'Wide']]]);
+  const kids = [...one.options];
+  heard.settings({ ...now, screens: [['a1', 'Built in'], ['b2', 'Wide']], screen: 'b2', calm: true });
+  assert.ok(one.options.every((each, i) => each === kids[i]), 'the list is left alone while it says the same');
+  assert.ok($('[data-when="away"]').hidden);
+  heard.settings({ ...now, screens: [['a1', 'Built in'], ['b2', 'Wide']], screen: 'b2', away: true });
+  assert.ok(one.value === 'b2' && !$('[data-when="away"]').hidden, 'it was unplugged');
+  heard.settings({ ...now, screens: [['c3', 'Tall'], ['b2', 'Wide']], screen: 'b2' });
+  assert.deepEqual([one.value, there()], ['b2', [main, ['c3', 'Tall'], ['b2', 'Wide']]], 'another one is there');
+  one.value = 'c3';
+  one.fire('change');
+  assert.deepEqual(asked, ['screen-c3']);
+  heard.settings(now);
+  assert.deepEqual([row.hidden, one.value, there()], [true, 'main', [main]]);
 }
 
 { // The keys that lead to who waits: none at first, then those that are pressed while the other side waits for some.

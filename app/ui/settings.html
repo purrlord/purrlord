@@ -100,6 +100,14 @@
           <label><input type="radio" name="spread" data-one="spread" value="right"><span data-say="settings.right"></span></label>
           <label><input type="radio" name="spread" data-one="spread" value="wide"><span data-say="settings.wide"></span></label>
         </div>
+        <label class="row" data-when="screens">
+          <span class="name"><span data-say="settings.screen"></span><small data-when="away" data-say="settings.screen-away"></small></span>
+          <span class="one">
+            <select data-one="screen">
+              <option value="main" data-say="settings.screen-main"></option>
+            </select>
+          </span>
+        </label>
         <div class="row">
           <span class="name" id="moved" data-say="settings.moved"></span>
           <button type="button" data-pick="seats" aria-describedby="moved" data-say="settings.put-back"></button>

@@ -25,10 +25,16 @@ function speaks(said) {
 let shown = () => {}; // and with the news
 function shows(now) {
   for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
-  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, house: now.house, language: now.language };
+  const is = { tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, screen: now.screen, house: now.house, language: now.language };
+  const more = { language: now.languages, screen: now.screens ?? [] }; // what there is to choose behind the one that is always there
   for (const one of all('select[data-one]')) {
-    if (one.dataset.one === 'language') for (const [lang, name] of now.languages) if (![...one.options].some((each) => each.value === lang)) one.append(Object.assign(new Option(name, lang), { lang }));
-    one.value = is[one.dataset.one];
+    const about = one.dataset.one;
+    const had = [...one.options].slice(1);
+    if (more[about] && String(had.map((each) => [each.value, each.text])) !== String(more[about])) {
+      for (const each of had) each.remove();
+      for (const [value, name] of more[about]) one.append(Object.assign(new Option(name, value), about === 'language' && { lang: value }));
+    }
+    one.value = is[about];
   }
   for (const one of all('input[data-one]')) one.checked = one.value === is[one.dataset.one];
   for (const el of all('[data-when]')) el.hidden = !now[el.dataset.when];
