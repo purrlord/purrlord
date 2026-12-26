@@ -1116,7 +1116,7 @@ mod tests {
             if no_screen() {
                 return;
             }
-            let root = std::env::temp_dir().join(format!("purrlord agents {}", std::process::id()));
+            let root = std::env::temp_dir().join(format!("purrlord folders {}", std::process::id())); // a new window has this in its title: not what is waited for below
             let [one, two, three] = ["one", "two", "three"].map(|name| root.join(name));
             for folder in [&one, &two, &three] {
                 std::fs::create_dir_all(folder).unwrap();
@@ -1156,6 +1156,10 @@ mod tests {
             }
             drop((first, more));
             let again = start(&one, "..\\again.cmd");
+            let until = Instant::now() + Duration::from_secs(10);
+            while show(&three) == none && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(50)); // the second one takes a moment to start
+            }
             assert_ne!(show(&three), none);
             assert_eq!(show(&one), none, "that is only where it was started first");
             let second = here::clients("gemini").into_iter().flatten().find(|(_, parent)| *parent == again.0.id()).unwrap().0;
