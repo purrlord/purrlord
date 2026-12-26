@@ -4,6 +4,7 @@
   const SEATS = { a: [360, Date.now()], b: [128, Date.now()] }; // points from the right edge
   const kept = {
     coats: JSON.stringify({ a: 'tabby', b: 'tuxedo' }),
+    natures: JSON.stringify({ a: 'lovebug', b: 'tease' }),
     seats: JSON.stringify(SEATS),
     things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: false } }),
   };
@@ -34,7 +35,7 @@
   // Who pressed on a cat has the keyboard in here. Escape is for what is open here first, and then for the window around it.
   addEventListener('keydown', ({ key }) => key === 'Escape' && !menu && !rod && leaves());
 
-  for (const name of ['sprites/moves', 'dye', 'sight', 'things', 'ball', 'nip', 'kits', 'water', 'love', 'cup', 'home', 'photo', 'cats']) {
+  for (const name of ['sprites/moves', 'dye', 'sight', 'things', 'ball', 'nip', 'kits', 'natures', 'water', 'love', 'cup', 'home', 'photo', 'cats']) {
     document.body.append(Object.assign(document.createElement('script'), { src: `${name}.js`, async: false })); // one after the other
   }
 })();

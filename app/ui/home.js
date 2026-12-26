@@ -52,8 +52,9 @@ function muses(cat, now) {
   if (cat.whim && !bored(cat, now)) return;
   [cat.perched, cat.ashore] = [null, false];
   const list = whims(cat, now);
-  let at = Math.random() * list.reduce((sum, kind) => sum + WHIMS[kind].often, 0);
-  const kind = list.find((each) => (at -= WHIMS[each].often) < 0) || 'floor';
+  const often = (kind) => WHIMS[kind].often * taste(cat, kind);
+  let at = Math.random() * list.reduce((sum, kind) => sum + often(kind), 0);
+  const kind = list.find((each) => (at -= often(each)) < 0) || 'floor';
   const first = !cat.whim;
   cat.whim = { kind, until: now + rand(...WHIMS[kind].lasts) * 1000 };
   if (kind === 'floor' && !first) strays(cat);

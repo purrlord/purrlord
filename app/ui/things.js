@@ -805,17 +805,10 @@ function* climb(cat, place) {
    goes up. It sits down on the floor beside the post, gets up on its hind legs, puts its paws up as far as they go and
    leans into it, draws them down the rope in turn, stops with both of them on it and its eyes shut, goes at it again,
    and sits down. In the film the paw on the far side goes behind the post, so it stands exactly as far from the rope as
-   the film says. `leans` is how long it stays stretched, `bouts` the rounds of strokes at a time, `calm` the pause after
-   each of them, both in seconds; `quick` how much faster than filmed it strokes.
+   the film says. How long it takes over each of these is its nature: see natures.js.
 
    A kitten can hardly reach. It gets a claw stuck, dangles from it, slides down and lands on its bottom, and sits there
    wondering: all of that is one film, which begins where it is up in the one of the toy (UPRIGHT). */
-const CLAWS = {
-  tabby: { leans: 0.6, bouts: [4, 4, 4], calm: 0.8 }, // like clockwork
-  cheese: { leans: 0.2, bouts: [2, 2, 3], calm: 0.3, quick: 1.3 }, // can't get enough of it
-  tuxedo: { leans: 0.8, bouts: [3, 3], calm: 2.4 }, // takes its time, and looks whether you see it
-  calico: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
-};
 const ITCH = 0.4; // how often it does when it could
 const BLUNT = [300, 900]; // s until its claws are blunt again
 const TREK = 35; // s: a kitten does not walk there for longer than this
@@ -855,12 +848,12 @@ function itches(cat) {
   const there = scratchAt(cat);
   if (!there || (young(cat.coat) && Math.abs(there.x - cat.x) / toddle(cat.coat).speed > TREK)) return false; // too far for such short legs
   if (cat.on && [...cats.values()].some((each) => each !== cat && each.place && (!each.on || each.arc || each.queued?.arc))) return false; // another one is down, or jumps
-  return Math.random() < ITCH;
+  return Math.random() < ITCH * taste(cat, 'scratch');
 }
 
 function* sharpens(cat, tower, film, bat, set) {
   const { phases: { reach, hold, scratch, rest, lower }, enter, leave, gets } = MOVES[film];
-  const { leans, bouts, calm: stops, quick = 1 } = CLAWS[cat.coat];
+  const { leans, bouts, calm: stops, quick = 1 } = NATURES[cat.nature].claws;
   const back = (frames) => [...frames].reverse();
   const stay = (frame, secs) => Array(Math.round((secs * 1000) / REEL)).fill(frame);
   const rises = Array.from({ length: gets[1] - gets[0] + 1 }, (_, i) => gets[0] + i); // of the other film: from up on its haunches to sitting
@@ -930,14 +923,6 @@ function* spins(cat, place) {
 /* So far round the wheel goes when a paw on it goes back this many points. */
 const degrees = (by, thing) => ((by / thing.inner) * 180) / Math.PI;
 
-/* How a cat is in the wheel: s at a walk, at a canter and flat out, how often it runs flat out at all, and how often it
-   stops for a while after a round. */
-const WHEELS = {
-  tabby: { walk: [4, 8], trot: [7, 14], dash: [3, 6], wild: 0.5, halts: 0.35 },
-  calico: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
-  cheese: { walk: [2, 4], trot: [4, 8], dash: [6, 12], wild: 0.85, halts: 0.25 },
-  tuxedo: { walk: [10, 20], trot: [4, 8], dash: [2, 3.5], wild: 0.15, halts: 0.5 },
-};
 const STANDS = { tabby: 4, calico: 3, cheese: 1, tuxedo: 14 }; // in this frame of its walk it has the most paws on the ground
 /* Where the walk and the canter look alike, by their legs. [frame of the walk, of the canter] */
 const STARTS = {
@@ -953,7 +938,7 @@ const ROCKS = 7; // degrees: so far the wheel swings on when the cat in it stops
    many points a paw that is down goes back in one. Null if it cannot walk and canter. */
 function paces(coat) {
   const [walk, trot] = [take(`${coat}-walk`), take(`${coat}-trot`)];
-  if (calm || !WHEELS[coat] || !walk || !STARTS[trot]) return null;
+  if (calm || !STANDS[coat] || !walk || !STARTS[trot]) return null;
   const film = (move, by) => ({ move, by, n: MOVES[move].n });
   const wild = `${coat}-chase-flow`;
   const dash = MOVES[wild]?.phases && TREADS[wild] && (seen.has(wild) || fits(wild)) ? film(wild, TREADS[wild]) : null;
@@ -965,7 +950,7 @@ function paces(coat) {
    speed: to be faster is to have more frames go by in a beat. From one film it goes over into the next in a frame in
    which its legs are alike, at about the speed it has. */
 function* laps(cat, thing, { walk, trot, dash }) {
-  const ways = WHEELS[cat.coat];
+  const ways = NATURES[cat.nature].wheel;
   const set = { per: REEL, flip: cat.flip, tall: Math.round(thing.h) - cat.up, along: [walk, trot, dash].filter(Boolean).map(({ move }) => move) };
   const stand = STANDS[cat.coat];
   let [film, at, v] = [walk, stand + 0.5, 0]; // which one, how far into it, and points a beat
@@ -1160,7 +1145,7 @@ function tempted(cat) {
   if (housed(cat)) return !calm && bored(cat, now);
   const bowl = glassOf(cat.coat);
   if (!bowl || calm || cat.state !== 'rest' || cat.perched || cat.ashore || now < cat.dry || !pours(cat.coat)) return false;
-  if (!empty(bowl.places[0]) || [...cats.values()].some((each) => each.perched === bowl.places[0]) || Math.random() > TEMPTED) return false;
+  if (!empty(bowl.places[0]) || [...cats.values()].some((each) => each.perched === bowl.places[0]) || Math.random() > TEMPTED * taste(cat, 'bowl')) return false;
   cat.soaks = now + rand(...SOAK) * 1000;
   return true;
 }
@@ -1204,8 +1189,10 @@ function* spell(cat) {
     if (cat.comes || cat.state === 'rest' || Math.abs(cat.x - cat.home) <= 3) yield* goes(cat, cat.home);
     else yield dash(cat, cat.home); // it is waited for
   }
+  const came = cat.comes;
   cat.comes = false;
   if (sits) cat.flip = false; // the ones that sit at something sit the way it was drawn
+  if (came) yield* flaunts(cat, 'comes');
   yield* SCRIPTS[cat.coat][cat.state](cat);
 }
 

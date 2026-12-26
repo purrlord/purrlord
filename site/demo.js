@@ -33,6 +33,7 @@
 
   const kept = {
     coats: JSON.stringify({ login: 'tuxedo', payment: 'cheese', docs: 'tabby', search: 'calico', tests: 'cheese' }),
+    natures: JSON.stringify({ login: 'tease', payment: 'rascal', docs: 'lookout', search: 'lounger', tests: 'lovebug' }), // their menus have the others
     get things() { // asked for when the pictures of the furniture are known, and the words are there
       return (laid = JSON.stringify(furniture()));
     },

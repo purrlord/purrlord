@@ -193,7 +193,7 @@ for (const coat of DYED) {
    when all of that is there. */
 function inherits() {
   for (const coat of DYED) {
-    for (const table of [WAYS, UNTIL, ARM, BESIDE, TREADS, SHUT, PACED, JOINTS, CLAWS, WHEELS, STANDS, STARTS, HIGHS, LITTER]) {
+    for (const table of [UNTIL, ARM, BESIDE, TREADS, SHUT, PACED, JOINTS, STANDS, STARTS, DRIFTS, LITTER]) {
       for (const key of Object.keys(table)) if (its(coat, key) !== key) table[its(coat, key)] ??= renamed(coat, table[key]);
     }
     for (const move of SEATED) SEATED.add(its(coat, move));

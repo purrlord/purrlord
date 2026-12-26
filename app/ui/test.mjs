@@ -37,13 +37,14 @@ function advance(ms, each) {
 let tagWide = 120;
 /* The choices of a menu, which stand in groups, and where each is, as cats.css has it. Of a cat: petting, and beside it the
    toys; under these the session's window, if it has one, and a photo, if there can be one, and beside that the coats and
-   the age. Of a piece of furniture: its looks side by side, and beside them putting it away. */
+   the age, and under all of that its nature. Of a piece of furniture: its looks side by side, and beside them putting it away. */
 const rows = (menu) => menu.children.flatMap((group) => group.children);
+const being = (menu) => menu.children.find((group) => group.classList.contains('being'));
 const dyes = (group) => group.children.length > 5; // with the dyed coats there are two rows of faces, and everything beside them stands in the middle
 const wide = (menu) => {
   const [first, second] = menu.children.map((group) => group.children.length);
   if (menu.classList.contains('looks')) return [second ? 116 * first + 13 : 0, 72, second ? 124 : 72];
-  return [113, Math.max(332, 64 * second + 8), dyes(menu.children.at(-1)) ? 245 : 201]; // the left, how wide and how high all of it is
+  return [113, Math.max(332, 64 * second + 8), dyes(being(menu)) ? 290 : 246]; // the left, how wide and how high all of it is
 };
 const placed = (el) => {
   const [group, menu] = [el.parent, el.parent.parent];
@@ -52,7 +53,8 @@ const placed = (el) => {
   if (menu.classList.contains('looks')) return el.classList.contains('as-away') ? [left + 8, left ? 34 : 8, 56, 56] : [8 + 116 * i, 8, 112, 108];
   if (nth === 0) return [8, 8, 96, 112];
   if (nth === 1) return [left + 8 + (i * (right - 16 - 56)) / (group.children.length - 1), 36, 56, 56];
-  const low = dyes(menu.children.at(-1)) ? 22 : 0;
+  const low = dyes(being(menu)) ? 22 : 0;
+  if (group.classList.contains('natures')) return [8 + (i * (left + right - 16 - 64)) / 5, 210 + 2 * low, 64, 28];
   if (group.classList.contains('opens')) return group.children.length > 1 ? [8 + 48 * i, 141 + low, 48, 48] : [28, 137 + low, 56, 56];
   const from = nth === 2 ? (left + right - 332) / 2 : left; // a cat of the house has no window: these stand in the middle
   if (low) return i < 7 ? [from + 8 + 52 * (i % 4), 137 + 52 * Math.floor(i / 4), 48, 48] : [from + 236, 163, 88, 48];
@@ -153,6 +155,7 @@ vm.runInContext(read('things.js'), context);
 vm.runInContext(read('ball.js'), context);
 vm.runInContext(read('nip.js'), context);
 vm.runInContext(read('kits.js'), context);
+vm.runInContext(read('natures.js'), context);
 vm.runInContext(read('water.js'), context);
 vm.runInContext(read('love.js'), context);
 vm.runInContext(read('cup.js'), context);
@@ -166,10 +169,11 @@ assert.ok(heard.cats && heard.curtain, 'the page listens for cats and for the cu
 // by the order they come in.
 const remembers = (on) => vm.runInContext(on ? 'wears = keeps' : 'for (const id of Object.keys(coats)) delete coats[id]; wears = () => {}', context);
 vm.runInContext('var keeps = wears', context);
+vm.runInContext('natured = (cat) => KINDRED[grown(cat.coat)]', context); // so that each is known by its coat here too. Natures have a test of their own
 remembers(false);
 
 { // The files share one scope: of two functions with the same name only the last would be there.
-  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
+  const names = ['dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].flatMap((name) => [...read(name).matchAll(/^(?:async )?function\*? (\w+)/gm)].map(([, each]) => each));
   assert.deepEqual(names.filter((each, i) => names.indexOf(each) !== i), []);
 }
 const cats = vm.runInContext('cats', context);
@@ -596,13 +600,14 @@ stage.heard.pointerup({});
 assert.ok(stopped, 'and no menu with Reload in it');
 assert.equal(menus().length, 1, 'the menu of the strip itself comes up, once');
 assert.equal(calls.back.length, 0, 'and is not put away and brought up again by the second asking');
-assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['쓰다듬기', '낚싯대', '레이저', '공 던지기', '물뿌리개', '캣잎', '세션 열기', '고등어', '삼색이', '치즈', '턱시도', '아기로 되돌리기']);
-{ // None of that is written there: it is all pictures, and what a screen reader says. What belongs together is in one group.
+assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['쓰다듬기', '낚싯대', '레이저', '공 던지기', '물뿌리개', '캣잎', '세션 열기', '고등어', '삼색이', '치즈', '턱시도', '아기로 되돌리기', '요망이', '껌딱지', '빼꼼이', '장꾸', '늘보', '깔끔이']);
+{ // None of that is written there but its nature: it is all pictures, and what a screen reader says. What belongs together is in one group.
   const all = (el) => [el, ...el.children.flatMap(all)];
-  assert.ok(all(menus()[0]).every((el) => el.textContent === '' && !el.title));
-  assert.deepEqual(menus()[0].children.map((group) => group.children.length), [1, 5, 1, 5]);
+  assert.ok(menus()[0].children.slice(0, -1).flatMap(all).every((el) => el.textContent === '' && !el.title));
+  assert.deepEqual(rows(menus()[0]).slice(-6).map((el) => el.children[0].textContent), ['요망이', '껌딱지', '빼꼼이', '장꾸', '늘보', '깔끔이']);
+  assert.deepEqual(menus()[0].children.map((group) => group.children.length), [1, 5, 1, 5, 6]);
 }
-assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`], 'and which of the four it is');
+assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`, `as-${pressed.nature}`], 'and which of the four it is, and what it is like');
 { // Each has a picture of its own in the one sheet, and a press between two of them, or in the rim, chooses the nearer.
   const css = read('cats.css');
   const nth = (kid) => {
@@ -614,11 +619,11 @@ assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now'))
   assert.match(css, /\.as-away \.icon \{\s*--nth: 11/);
   const { left, top } = vm.runInContext('menu', context);
   const at = (x, y) => vm.runInContext('row', context)(left + x, top + y);
-  assert.deepEqual([at(1, 1), at(112, 60), at(113, 60), at(181, 60), at(182, 60), at(444, 1), at(28, 128), at(28, 129), at(338, 165), at(444, 200)], [0, 0, 1, 1, 2, 5, 0, 6, 11, 11]);
-  assert.deepEqual([at(-1, 40), at(445, 40), at(40, -1), at(40, 201)], [-1, -1, -1, -1]);
+  assert.deepEqual([at(1, 1), at(112, 60), at(113, 60), at(181, 60), at(182, 60), at(444, 1), at(28, 128), at(28, 129), at(338, 165), at(444, 198), at(1, 245), at(444, 245)], [0, 0, 1, 1, 2, 5, 0, 6, 11, 11, 12, 17]);
+  assert.deepEqual([at(-1, 40), at(445, 40), at(40, -1), at(40, 246)], [-1, -1, -1, -1]);
 }
 const besides = pressed.home + 4 + 445 > window.innerWidth - 4 ? pressed.home - 4 - 445 : pressed.home + 4; // left of the pointer where there is no room on its right
-assert.deepEqual([menus()[0].style.left, menus()[0].style.top], [`${besides}px`, `${floor - 30 - 4 - 201}px`], 'by the pointer and over it');
+assert.deepEqual([menus()[0].style.left, menus()[0].style.top], [`${besides}px`, `${floor - 30 - 4 - 246}px`], 'by the pointer and over it');
 assert.equal(grabbed(), 'takes clicks empty-handed');
 
 // The pointer goes from the cat to the menu: the strip goes on taking clicks, and the row under the pointer is marked.
@@ -627,7 +632,7 @@ const [mx, my] = rowAt(1);
 assert.notEqual(catAt(mx, my, now), pressed, 'that choice is not over the cat');
 heard.point({ payload: { x: mx, y: my } });
 assert.equal(calls.grab.length, grabs, 'nothing is let through while the menu is up');
-assert.deepEqual(rows(menus()[0]).map((kid) => kid.classList.contains('on')), Array.from({ length: 12 }, (_, i) => i === 1));
+assert.deepEqual(rows(menus()[0]).map((kid) => kid.classList.contains('on')), Array.from({ length: 18 }, (_, i) => i === 1));
 
 // Chosen: the menu goes, the keyboard goes back, and a toy hangs from the pointer on its string. The strip goes on
 // taking clicks though the pointer is on no cat, and the other side hears that a toy is out.
@@ -805,7 +810,7 @@ assert.ok(pack.has(desk), 'not at once');
 advance(3_000, checkGame);
 assert.ok(!pack.has(desk) && !desk.busy && !desk.sport, 'a toy that is far away for long is given up');
 assert.ok(pack.has(pressed) && !pressed.sport.home, 'but not by the cat that was asked, though it is as far');
-pressed.sport.ways = vm.runInContext('WAYS.cheese', context);
+pressed.sport.ways = vm.runInContext('NATURES.rascal.plays', context);
 advance(1_000, checkGame);
 
 // The pointer leaves the strip: clicks go through again, the toy goes up out of sight, and the cat looks about for
@@ -2241,7 +2246,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   // cat going right over, and once with one.
   for (const over of [false, true]) for (const round of [0, 1, 2, 3]) {
     const TAKES = vm.runInContext('TAKES', context);
-    const HIGHS = vm.runInContext('HIGHS', context);
+    const [heady, DRIFTS] = ['heady', 'DRIFTS'].map((name) => vm.runInContext(name, context));
     const mine = Object.keys(films).filter((name) => /^(tabby|calico|cheese|tuxedo)-(sniff|rub|roll|daze|chase|skid)-flow$/.test(name));
     for (const name of mine) [MOVES[name], TAKES[name.replace('-flow', '')]] = [films[name], [name]];
     if (over) for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) { // as it will be handed over: two seconds, on its back in the twentieth frame
@@ -2286,7 +2291,8 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     }
     assert.ok(hopped >= 8 && hopped <= 90, `leaves hop up where they come down: ${hopped}`);
     for (const [cat, was] of seen) {
-      const { drift, aloof = 0 } = HIGHS[cat.coat];
+      const { aloof = 0, spins } = heady(cat);
+      const drift = DRIFTS[cat.coat];
       const far = Math.abs(was.x - powder_.x);
       assert.ok(was.went >= aloof * 1000 && was.went <= aloof * 1000 + 400, `${cat.coat} goes after ${was.went} ms`);
       assert.ok(was.sniffs > 0 && was.sniffs <= 1000, `${cat.coat} sniffs for ${was.sniffs} ms`);
@@ -2294,7 +2300,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
       if (far < 1000) assert.ok(was.rolls > 14_000, `${cat.coat} rolls about for ${was.rolls} ms of the twenty seconds, from ${Math.round(far)} off`);
       assert.ok(Math.max(...was.spots) - Math.min(...was.spots) >= 1.9 * drift, `${cat.coat} gets from one side to the other: ${[...was.spots]}`);
       const order = was.order.join(' ');
-      if (over) assert.ok(cat.coat === 'tuxedo' ? /^(chase )?sniff down up down up down roll up down/.test(order) && !/rub/.test(order) : /^(chase )?sniff (down up )?down roll up rub (down up )?down roll up rub/.test(order), `${cat.coat}: ${order}`);
+      if (over) assert.ok(spins === 2 ? /^(chase )?sniff down up down up down roll up down/.test(order) && !/rub/.test(order) : /^(chase )?sniff (down up )?down roll up rub (down up )?down roll up rub/.test(order), `${cat.coat}: ${order}`);
     }
     assert.ok(Math.min(...[...seen.values()].map((was) => was.rolled)) <= 2_500, 'the quickest rolls within two and a half seconds');
     // Then one of them races off and back, and the others lie dazed.
@@ -2465,16 +2471,20 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   advance(15_000, check);
 }
 
-{ // Water. One cat in three is fond of it, by its session. Those come running, jump at the jet and splash about; the
+{ // Water. One cat in three is fond of it, by its nature and its session. Those come running, jump at the jet and splash about; the
   // others back away, and one that is hit runs off, shakes itself and is left alone unless it is sprayed again.
   const [likes, KEEP, SPOOKS] = ['likesWater', 'ALOOF[0]', 'SPOOKS'].map((name) => vm.runInContext(name, context));
   const bottle = () => vm.runInContext("rod && rod.kind === 'spray' ? rod : null", context);
   const wetness = () => stage.children.filter((el) => /^(spray|wet|pool)\b/.test(el.className));
   const ids = Array.from({ length: 6000 }, (_, i) => ({ id: `${(i * 7919).toString(16)}-${i}` }));
-  const share = ids.filter(likes).length / ids.length;
+  const kinds = vm.runInContext('Object.keys(NATURES)', context);
+  const shares = kinds.map((nature) => ids.filter(({ id }) => likes({ id, nature })).length / ids.length);
+  const share = shares.reduce((a, b) => a + b) / kinds.length;
   assert.ok(share > 0.31 && share < 0.36, `about one in three: ${share}`);
-  assert.deepEqual(ids.slice(0, 50).map(likes), ids.slice(0, 50).map(({ id }) => likes({ id, coat: 'tabby' })), 'and always the same ones, whatever their coat');
-  const pickIds = (fond, n) => Array.from({ length: 400 }, (_, i) => `water-${i}`).filter((id) => likes({ id }) === fond).slice(0, n);
+  assert.deepEqual([shares[kinds.indexOf('rascal')], shares[kinds.indexOf('neatnik')]], [1, 0], 'of some all, and of some none');
+  assert.deepEqual(ids.slice(0, 50).map((one) => likes({ ...one, nature: 'lovebug' })), ids.slice(0, 50).map(({ id }) => likes({ id, coat: 'tabby', nature: 'lovebug' })), 'and always the same ones, whatever their coat');
+  vm.runInContext("natured_ = natured; natured = () => 'lovebug'", context); // every other one of these is
+  const pickIds = (fond, n) => Array.from({ length: 400 }, (_, i) => `water-${i}`).filter((id) => likes({ id, nature: 'lovebug' }) === fond).slice(0, n);
   const [fans, foes] = [pickIds(true, 6), pickIds(false, 6)];
   const troupe = (list, state = () => 'rest') => heard.cats({ payload: list.map((id, i) => session(state(i), i, { id })) });
   const wide = (points) => { window.innerWidth = points; vm.runInContext('reseat()', context); heard.seats(); };
@@ -2898,6 +2908,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   wide(1600);
   send('work', 'wait');
   advance(15_000, check);
+  vm.runInContext('natured = natured_', context);
 }
 
 { // When there is no more room the picture that was shown longest ago is let go of, and is read again when it is wanted.
@@ -6868,7 +6879,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'].filter((name) => fs.existsSync(new URL(name, here)))) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const [all, TAKES_, things] = ['cats', 'TAKES', 'things'].map((name) => vm.runInContext(name, world));
   assert.ok(!vm.runInContext('calm', world) && things.has('tower') && things.has('wheel') && Object.keys(TAKES_).length > 60, 'it is all there');
@@ -7000,7 +7011,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const run = (code, more = {}) => vm.runInContext(code, Object.assign(world, { now_: now }, more));
   const all = run('cats');
@@ -7184,7 +7195,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const all = vm.runInContext('cats', world);
   const tell = (state) => heard.cats({ payload: [{ ...session(state, 0), id: 'g0' }] });
@@ -7222,7 +7233,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(real));
   world.chance = vm.runInContext('Math.random', context);
   vm.runInContext('Math.random = chance', world);
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
   const { MOVES, PROPS } = real;
   const [all, things, clawing, scratchAt] = ['cats', 'things', 'clawing', 'scratchAt'].map((name) => vm.runInContext(name, world));
@@ -7383,7 +7394,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page({ ...window, innerWidth: 3008 }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     const [all, mugs, things] = ['cats', 'mugs', 'things'].map((name) => vm.runInContext(name, world));
     let list = [];
@@ -7573,7 +7584,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -7610,7 +7621,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
         stage.heard.pointerup({});
         const [menu] = menus();
         const i = rows(menu).findIndex((el) => el.classList.contains(`as-${kind}`));
-        const faces = rows(menu).slice(7).map((el) => el.children.map((each) => each.className));
+        const faces = rows(menu).slice(7, -6).map((el) => el.children.map((each) => each.className));
         const spot = rowAt(i);
         heard.point({ payload: { x: spot[0], y: spot[1] } });
         if (kind === 'age') young.set(cat.id, !young.get(cat.id));
@@ -7789,7 +7800,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     let points = 0; // how much is drawn: the size of every frame that comes up
     world.drew = (move) => { const { w, h } = own.MOVES[move]; points += w * h; };
@@ -7890,7 +7901,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   assert.equal(JSON.parse(kept.fond)[one.coat], 1, 'and it is fonder of you');
   until('it can be seen', 3 * MINUTE, () => free(one));
   stage.heard.pointerdown(right(...spot(one)));
-  assert.deepEqual(rows(menus()[0]).map((el) => el.tagClasses[1]), ['as-pet', 'as-rod', 'as-laser', 'as-ball', 'as-spray', 'as-nip', 'as-tabby', 'as-calico', 'as-cheese', 'as-tuxedo', 'as-age']);
+  assert.deepEqual(rows(menus()[0]).map((el) => el.tagClasses[1]), ['as-pet', 'as-rod', 'as-laser', 'as-ball', 'as-spray', 'as-nip', 'as-tabby', 'as-calico', 'as-cheese', 'as-tuxedo', 'as-age', ...run('Object.keys(NATURES)').map((kind) => `as-${kind}`)]);
   const [x, y] = rowAt(rows(menus()[0]).findIndex((el) => el.classList.contains('as-tuxedo')));
   heard.point({ payload: { x, y } });
   stage.heard.pointerdown(press(x, y));
@@ -8018,8 +8029,259 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   timers.clear();
 }
 
+{ // Natures. Every cat has one of six, whatever its coat, and keeps it. It shows in what a cat does more often than others, and
+  // in a few things only its kind does, for which there are made-up films here. At work and while it waits for you it shows nowhere.
+  const HOUR = 3_600_000;
+  const own_ = { tease: ['rump', 'huff'], lovebug: ['greet', 'beg'], lookout: ['meer', 'hide'], rascal: ['crab'], lounger: ['splat'], neatnik: ['leg', 'sock'] };
+  const smalls = { tease: 'rump', lovebug: 'snug', lookout: 'meer', rascal: 'crab', lounger: 'nod', neatnik: 'wash' };
+  const KINDS = Object.keys(own_);
+  const AIR = new RegExp(`-(${[...new Set([...Object.values(own_).flat(), ...Object.values(smalls)])].join('|')})-flow$`);
+  const all36 = Array.from({ length: 36 }, (_, i) => i);
+  const goes = new Set(['greet', 'crab']); // two steps
+  const made = (move) => ({ w: 130, h: 80, n: 36, cols: 12, px: 1.5, per: 0.041667, loop: false, tall: all36.map(() => 60), order: all36, holds: all36.map(() => 1), ...(goes.has(move) ? { phases: { walk: all36.slice(10, 30) }, paces: { walk: 40 } } : { stay: 24 }) });
+  const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'natures', 'fond']) delete kept[each]; };
+  const opened = async ({ films = true, up = false } = {}) => {
+    timers.clear();
+    for (const each of Object.keys(heard)) delete heard[each];
+    [stage.children, tagWide, system.matches] = [[], 120, false];
+    kept.things = JSON.stringify({ wheel: { up }, tower: { up }, bowl: { up, asked: true } });
+    const own = { ...window, innerWidth: 3000 };
+    const world = vm.createContext(page(own));
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
+      vm.runInContext(read(name), world);
+      if (name !== 'sprites/moves.js') continue;
+      for (const move of Object.keys(own.MOVES)) if (AIR.test(move)) delete own.MOVES[move]; // the real ones look like these, only that they are not all there
+      if (films) for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
+        for (const move of Object.values(own_).flat()) own.MOVES[`${coat}-${move}-flow`] = made(move);
+        for (const move of Object.values(smalls)) own.MOVES[`${coat}kit-${move}-flow`] = made(move);
+      }
+    }
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
+  };
+  const send = (...list) => heard.cats({ payload: list.map(([id, state, more], i) => ({ ...session(state, i), id, title: id.startsWith('house') ? '' : id, ...more })) });
+  const natureOf = (all) => [...all.values()].map((cat) => cat.nature);
+  const air = (cat) => AIR.exec(cat.move)?.[1];
+
+  // Six cats have six natures, and the next one that is there least. They keep them when the app starts again, in another
+  // coat and at another age, and are not told by their coat.
+  forgets();
+  let { run, all } = await opened();
+  assert.deepEqual([...run('Object.keys(NATURES)')], KINDS);
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => [id, 'work']);
+  send(...six);
+  assert.deepEqual(natureOf(all).sort(), [...KINDS].sort());
+  const had = Object.fromEntries([...all].map(([id, cat]) => [id, cat.nature]));
+  assert.deepEqual(JSON.parse(kept.natures), had);
+  advance(20_000);
+  run("swap(cats.get('a'), 'cheese', performance.now()); swap(cats.get('b'), grown(cats.get('b').coat), performance.now(), true)");
+  assert.deepEqual([all.get('a').nature, all.get('b').nature, all.get('b').coat.endsWith('kit')], [had.a, had.b, true]);
+  send(...six.filter(([id]) => id !== 'c'));
+  advance(30_000);
+  send(...six.filter(([id]) => id !== 'c'), ['g', 'rest']);
+  assert.equal(all.get('g').nature, had.c, 'the one that is not there');
+  ({ run, all } = await opened());
+  send(...[...six].reverse());
+  assert.deepEqual(Object.fromEntries([...all].map(([id, cat]) => [id, cat.nature])), had, 'the same as yesterday');
+  const by = new Map();
+  for (let i = 0; i < 40; i++) {
+    forgets();
+    ({ run, all } = await opened());
+    send(['x', 'work'], ['y', 'work', { kin: 'x', child: true }]);
+    const { nature } = all.get('x');
+    by.set(nature, (by.get(nature) || 0) + 1);
+    assert.notEqual(all.get('y').nature, nature, 'nor is a kitten like its parent');
+  }
+  assert.ok(by.size >= 5, `the first cat is always a tabby, and not always the same: ${[...by.keys()]}`);
+
+  // Whoever was here before there were natures has the one that is most like what its coat did then.
+  forgets();
+  const before = { a: 'tabby', b: 'calico', c: 'cheese', d: 'tuxedo', e: 'cheese' };
+  Object.assign(kept, { coats: JSON.stringify(before), ages: JSON.stringify({ e: true }) });
+  ({ run, all } = await opened());
+  send(...Object.keys(before).map((id) => [id, 'rest']));
+  assert.deepEqual(natureOf(all), ['lookout', 'lounger', 'rascal', 'tease', 'rascal']);
+  assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
+  assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
+  kept.coats = JSON.stringify(Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`t${i}`, 'tabby'])));
+  kept.natures = JSON.stringify(Object.fromEntries(Array.from({ length: 900 }, (_, i) => [`t${i}`, 'tease'])));
+  ({ run, all } = await opened());
+  send(['a', 'rest']);
+  assert.ok(Object.keys(JSON.parse(kept.natures)).length <= 300, 'and they are forgotten with their coats');
+
+  // What is written about each is all there, and of things that exist.
+  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom']);
+  for (const kind of KINDS) {
+    const { plays, highs, claws, wheel, wet, shy, likes, minds, airs, kit } = run('NATURES')[kind];
+    for (const each of [...likes, ...minds]) assert.ok(known.has(each), `${kind}: ${each}`);
+    assert.ok(!likes.some((each) => minds.includes(each)) && wet >= 0 && wet <= 1 && Number.isFinite(shy));
+    assert.ok(plays.looks && plays.crouch && plays.rests && highs.waits && highs.sniffs && highs.dazed && claws.bouts && wheel.walk && wheel.trot && wheel.dash);
+    for (const each of [...airs, ...kit]) assert.ok(run('AIRS')[each], each);
+    assert.deepEqual([[...airs], [...kit]], [own_[kind], [smalls[kind]]]);
+  }
+
+  const alone = async (nature, { coat = 'calico', id = 'x', state = 'rest', baby = false, ...more } = {}) => {
+    forgets();
+    Object.assign(kept, { coats: JSON.stringify({ [id]: coat }), natures: JSON.stringify({ [id]: nature }), ages: JSON.stringify(baby ? { [id]: true } : {}) });
+    ({ run, all } = await opened(more));
+    send([id, state]);
+    return all.get(id);
+  };
+
+  // The same calico that lives here, for the same time, with one nature after the other. How often did it do what?
+  const counted = {};
+  const hours = Number(process.env.NATURES) || 6;
+  for (const kind of KINDS) {
+    const cat = await alone(kind, { id: 'house:1', up: true });
+    const n = (counted[kind] = Object.fromEntries(['groom', 'sleep', 'walk', 'flop', 'scratch', 'tower', 'wheel', 'bowl', 'airs'].map((each) => [each, 0])));
+    let [was, whim] = [null, null];
+    advance(hours * HOUR, () => {
+      if (cat.whim !== whim) {
+        whim = cat.whim;
+        if (whim && whim.kind in n) n[whim.kind]++;
+      }
+      const part = cat.move.replace(/^[a-z]+-/, '').replace(/-flow.*/, '');
+      if (part === was) return;
+      was = part;
+      if (air(cat)) n.airs++;
+      else if (part in n && (part === 'scratch' || cat.did === `calico-${part}`)) n[part]++; // it washes a little on its walks too
+    });
+  }
+  if (process.env.NATURES) console.table(counted);
+  const less = (what, one, another) => assert.ok(counted[one][what] < counted[another][what], `${one} ${counted[one][what]}, ${another} ${counted[another][what]}: ${what}`);
+  less('sleep', 'rascal', 'lounger');
+  less('groom', 'lounger', 'neatnik');
+  less('groom', 'rascal', 'neatnik');
+  less('walk', 'lounger', 'rascal');
+  less('wheel', 'lovebug', 'rascal');
+  less('bowl', 'neatnik', 'lookout');
+
+  // What only its kind does: while its session rests, one of them at a time, the same thing not twice in ninety seconds.
+  forgets();
+  kept.natures = JSON.stringify(Object.fromEntries(KINDS.map((kind) => [kind, kind])));
+  ({ run, all } = await opened());
+  send(...KINDS.map((kind) => [kind, 'rest']));
+  advance(60_000);
+  const when = Object.fromEntries(KINDS.map((kind) => [kind, []]));
+  let awake = 0;
+  let shows = new Map();
+  advance(6 * HOUR, () => {
+    const at = [...all.values()].filter(air);
+    assert.ok(at.length < 2, `one at a time: ${at.map((cat) => cat.move)}`);
+    for (const cat of all.values()) {
+      const move = air(cat);
+      if (move && move !== shows.get(cat)) {
+        assert.ok(own_[cat.nature].includes(move) && !run('AIRS')[move].only, `${cat.nature} does not ${move} for nothing`);
+        const last_ = when[cat.nature].filter(([each]) => each === move).at(-1);
+        assert.ok(!last_ || now - last_[1] >= 90_000, `${move} again after ${now - last_?.[1]}`);
+        when[cat.nature].push([move, now]);
+      }
+      shows.set(cat, move);
+      if (!move && cat.step?.to == null) assert.ok(Math.abs(cat.x - cat.home) <= 3 || cat.did.endsWith('-walk'), `${cat.nature} is back where it was`);
+    }
+  });
+  awake = KINDS.map((kind) => when[kind].length / 6);
+  if (process.env.NATURES) console.log('airs an hour, of six that rest:', KINDS.map((kind, i) => `${kind} ${awake[i].toFixed(1)}`).join(', '));
+  assert.ok(awake.every((each) => each >= 5 && each <= 31), `now and then: ${awake.map((each) => each.toFixed(1))} an hour`);
+  for (const kind of KINDS) assert.deepEqual([...new Set(when[kind].map(([move]) => move))].sort(), own_[kind].filter((move) => !run('AIRS')[move].only).sort());
+
+  // Never at work and never while it waits for you, and there everybody is alike: nobody asks what it would like.
+  run('asked_ = 0; inclined_ = inclined; inclined = (...all) => (asked_++, inclined_(...all))');
+  send(...KINDS.map((kind, i) => [kind, i % 2 ? 'work' : 'wait']));
+  advance(30_000);
+  const airs_ = () => [...all.values()].some(air);
+  advance(HOUR, () => assert.ok(!airs_()));
+  send(...KINDS.map((kind, i) => [kind, i % 2 ? 'wait' : 'work']));
+  advance(HOUR, () => assert.ok(!airs_()));
+  assert.equal(run('asked_'), 0);
+  assert.equal(run('asked_'), 0);
+  assert.equal(run('asked_'), 0);
+  for (const cat of all.values()) cat.treat('pet', now);
+  advance(60_000, () => assert.ok(!airs_(), 'nor when it was petted: it goes back to that at once'));
+
+  // Kittens have theirs, and without pictures nobody does anything.
+  for (const kind of KINDS) {
+    const kit = await alone(kind, { baby: true, coat: 'tabby' });
+    const seen = new Set();
+    advance(HOUR, () => air(kit) && seen.add(air(kit)));
+    assert.deepEqual([...seen], [smalls[kind]], kind);
+  }
+  const plain = await alone('tease', { films: false });
+  for (let i = 0; i < 30; i++) {
+    advance(60_000, () => assert.ok(!air(plain)));
+    if (!plain.busy && !plain.arc && !plain.pours) plain.treat('pet', now);
+  }
+
+  /* When it was petted this one turns its back. More often than not, and whatever comes ends it. */
+  const petted = (cat) => {
+    advance(100_000);
+    for (let t = 0; t < HOUR && (cat.step?.to != null || air(cat)); t += 100) advance(100);
+    cat.treat('pet', now);
+    for (let t = 0; t < 30_000 && cat.busy; t += 40) advance(40);
+    return air(cat);
+  };
+  const tease = await alone('tease');
+  advance(20_000);
+  let turned = 0;
+  for (let i = 0; i < 60; i++) if (petted(tease) === 'rump') turned++;
+  assert.ok(turned >= 33 && turned <= 57, `${turned} of 60 times`);
+  const until_ = (cat) => { for (let i = 0; i < 60 && !petted(cat); i++); assert.ok(air(cat)); };
+  const ends = {
+    'its session goes to work': (cat) => send(['x', 'work']),
+    'a click': (cat) => { stage.heard.pointerdown(press(cat.where(now), floor - 30)); stage.heard.pointerup({}); },
+    'its menu': (cat) => { run('ask')(cat.where(now), floor - 30, now); assert.ok(run('menu')); },
+    'the hand': (cat) => { stage.heard.pointerdown(press(cat.where(now), floor - 30)); advance(400); },
+    'less movement': () => heard.calm({ payload: true }),
+    'the curtain': () => { heard.curtain({ payload: false }); heard.curtain({ payload: true }); },
+    'a toy': (cat) => run('bait')(cat, now, 'rod'),
+    'petting': (cat) => cat.treat('pet', now),
+    'the end of its session': () => send(),
+  };
+  for (const [what, does] of Object.entries(ends)) {
+    const cat = await alone('tease');
+    advance(20_000);
+    until_(cat);
+    advance(300);
+    assert.ok(air(cat), 'it is at it');
+    does(cat);
+    advance(60);
+    assert.ok(!air(cat), `${what} ends it: ${cat.move}`);
+    assert.equal(run('airing()'), null);
+  }
+
+  // Another nature, chosen in its menu: it is marked there, is kept, and one that rests shows it at once.
+  const cat = await alone('lounger');
+  advance(20_000);
+  for (const kind of ['rascal', 'neatnik', 'lookout', 'tease', 'lovebug', 'lounger']) {
+    for (let t = 0; t < HOUR && (cat.step?.to != null || air(cat) || cat.busy || cat.move.includes('-sleep')); t += 200) advance(200);
+    run('ask')(cat.where(now), floor - 30, now);
+    const marked = [...run('menu').rows].filter(({ el }) => el.classList.contains('now')).map((row) => row.kind);
+    assert.deepEqual(marked, [run('grown')(cat.coat), cat.nature]);
+    run('choose')(kind, now);
+    assert.deepEqual([cat.nature, JSON.parse(kept.natures).x, run('menu')], [kind, kind, null]);
+    advance(200);
+    assert.ok(own_[kind].includes(air(cat)), `${kind} shows ${cat.move}`);
+  }
+  send(['x', 'work']);
+  advance(20_000);
+  const at_ = cat.script;
+  run('tempers')(cat, 'tease', now);
+  assert.equal(cat.script, at_, 'one that works goes on with that');
+
+  // In a game it goes by it too, from then on.
+  run('bait')(cat, now, 'rod');
+  assert.equal(cat.sport.ways.aloof, true);
+  run('tempers')(cat, 'rascal', now);
+  assert.equal(cat.sport.ways, run('NATURES').rascal.plays);
+  run("quit('done', performance.now())");
+  timers.clear();
+  forgets();
+}
+
 { // The dyed coats: cats like the others, in pictures that are made here and let go of again. Where nothing can be dyed there are none.
-  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
+  const SCRIPTS_ = ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js'];
   const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each]; };
   const FURNISHED = { wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } };
   const live = new Set(); // the pictures that were made and are still held
@@ -8061,7 +8323,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const strips = Object.keys(own.MOVES).filter((name) => /^tuxedo(kit)?-/.test(name) && fs.existsSync(new URL(`sprites/${name}.webp`, here)));
   const bare_ = strips.filter((name) => !fs.existsSync(new URL(`keeps/${name}.webp`, here)));
   assert.ok(strips.length > 80 && !bare_.length, `without it a dyed cat would be a tuxedo there, tools/keeps.py makes it: ${bare_}`);
-  const own_ = new Set(['SHY', 'DYES', 'MOVES']); // only the tuxedo is that shy
+  const own_ = new Set(['DYES', 'MOVES']);
   let tables = 0;
   for (const name of SCRIPTS_.slice(1).flatMap((name) => [...read(name).matchAll(/^const (\w+) = /gm)].map(([, each]) => each))) {
     const table = run(name);
@@ -8138,7 +8400,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
       const cat = all.get(id);
       const kit = cat.coat.endsWith('kit');
       const list = [...menuOf(cat)];
-      assert.deepEqual(list.map(({ kind }) => kind).slice(-8), ['tabby', 'calico', 'cheese', 'tuxedo', ...NEW, 'age']);
+      assert.deepEqual(list.map(({ kind }) => kind).slice(-14, -6), ['tabby', 'calico', 'cheese', 'tuxedo', ...NEW, 'age']);
       const { el } = list.find(({ kind }) => kind === coat);
       assert.deepEqual([el.children[0].className, el.ariaLabel], [`icon ${coat}${kit ? ' baby' : ''}`, said('ko').words.menu[coat]]);
       run('choose')(coat, now);
@@ -8375,7 +8637,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const world = vm.createContext(page(own));
   world.document.createElement = (tag) => (tag === 'canvas' ? canvas() : element(tag));
   world.getComputedStyle = (el) => ({ display: 'block', visibility: 'visible', opacity: '1', left: '0px', top: '0px', width: '96px', height: '96px', transform: 'none', transformOrigin: '48px 96px', translate: 'none', scale: 'none', clipPath: 'none', overflow: 'visible', backgroundSize: '96px 96px', backgroundPositionX: '0px', backgroundPositionY: '0px', zIndex: 'auto', backgroundImage: el.style?.backgroundImage || 'none', getPropertyValue: () => 'sans-serif' });
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   const soon = async () => { for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done)); };
   await soon();
   const run = (code, more) => vm.runInContext(code, Object.assign(world, more));
@@ -8442,7 +8704,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(60_000);
   const menu = element();
   run('offered')(all.get('house:1'), menu);
-  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', 1], ['being', 5]]);
+  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', 1], ['being', 5], ['natures', 6]]);
   assert.ok(menu.children[2].children[0].classList.contains('as-photo'));
 
   // Nobody there: there is nothing to take a photo of.
@@ -8467,7 +8729,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     const world = vm.createContext(page(own));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
-    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
     return { own, run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
@@ -8576,7 +8838,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   advance(20_000);
   const menu = element();
   run('offered')(all.get('m0:1'), menu);
-  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4]], 'it does not grow up: it would need a seat of its own');
+  assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4], ['natures', 6]], 'it does not grow up: it would need a seat of its own');
 
   // Put somewhere by hand it stays there, but the next agent that has this kitten does not begin there.
   tell(mum(0), aide(0, 1));
@@ -8613,7 +8875,7 @@ for (const early of [false, true]) {
   stage.children = [];
   const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? (early && heard.curtain({ payload: true }), { log: false, away: true, tags: 'full', ...said('en') }) : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
   const world = vm.createContext(page(own));
-  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
   for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
   assert.equal(vm.runInContext('cats.size', world), 1);
   let fires = 0;

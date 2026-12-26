@@ -74,7 +74,7 @@ Say in the pull request how the pictures were made. They have to be yours to giv
 The least work is a coat that the app dyes itself. Black, gray and white have no pictures: `dye.js` makes them from the tuxedo's when they are wanted. Such a coat takes everything from the cat it is dyed from and needs only this:
 
 - `DYES` in `dye.js`: the cat it is dyed from, and what colour each shade of its fur gets, and `KITS` where that is to be different for the kitten
-- `WAYS` in `cats.js`: how it plays, unless it plays like the other one
+- `KINDRED` in `natures.js`: the nature that suits it best
 - `cats.css` and `menu-dyed.webp`: its face in the menu, which `tools/menu_kits.py` dyes too
 - `app/ui/words`: its name in every language
 
@@ -82,9 +82,9 @@ So far only the tuxedo can be dyed. For another cat `tools/keeps.py` first has t
 
 A coat with pictures of its own has the strips `<coat>-*` and, for the kitten, `<coat>kit-*`. These places know the coats by name, and each needs a line for the new one.
 
-- `cats.js`: `FACES`, `WAYS` (how it plays), `ARM`, `TREADS`, `SHUT`, `WORKS`, `WAITS`, `RESTS`, `SCRIPTS`, `UNTIL`, `PACED`, `JOINTS`, `AT_WORK` and `AT_REST`
-- `things.js`: `SEATED`, `CLAWS`, `WHEELS`, `STANDS` and `STARTS`
-- `kits.js`, `nip.js` and `love.js`: `LITTER`, `HIGHS` and `SHY`
+- `cats.js`: `FACES`, `ARM`, `TREADS`, `SHUT`, `WORKS`, `WAITS`, `RESTS`, `SCRIPTS`, `UNTIL`, `PACED`, `JOINTS`, `AT_WORK` and `AT_REST`
+- `things.js`: `SEATED`, `STANDS` and `STARTS`
+- `kits.js`, `nip.js` and `natures.js`: `LITTER`, `DRIFTS` and `KINDRED`
 - `cats.css` and `menu.webp`: the face in the menu, `.as-<coat> .icon`
 - `app/ui/words`: its name in every language
 - `tools/fur.py` and `tools/lies.py`: the colour of its fur, and its name in the pattern of moves on the back

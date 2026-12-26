@@ -3,7 +3,7 @@
    again, and every time a puff comes out of it, and a few drops that fly on in an arc and fall. All of it is drawn: a strip
    for the bottle, one for the puff, one with a picture for every kind of drop, and one for each thing water does where it
    lands. A strip is shown one picture at a time, 24 a second.
-   One cat in three is fond of water, whatever its coat, and stays so. Those come running when they see the bottle,
+   One cat in three is fond of water: that is its nature, whatever its coat. Those come running when they see the bottle,
    jump at the jet, narrow their eyes when they are wet, and splash about where the ground is. The others flatten
    their ears and back away. One that is hit jumps, tears off, up the tower if there is room, shakes itself, glares
    back and licks itself dry; it does not mind the bottle any more unless somebody comes after it and sprays it again.
@@ -45,13 +45,14 @@ const BEGS = [1.2, 2.6]; // s: while nothing comes out of it they jump at the bo
 const WETS = [1.2, 2.4]; // s: so long one splashes about
 const BASKS = [0.8, 1.5]; // s: and so long it enjoys it when it is hit
 
-/* Whether a cat is fond of water: by its session, so that it is the same one tomorrow. */
+/* Whether a cat is fond of water: by its nature, and where not all of those are alike by its session, so that it is the same
+   one tomorrow. */
 function likesWater(cat) {
   let h = 2166136261;
   for (const letter of `water ${cat.id}`) h = Math.imul(h ^ letter.codePointAt(0), 16777619);
   h = Math.imul(h ^ (h >>> 15), 2246822507);
   h = Math.imul(h ^ (h >>> 13), 3266489909);
-  return ((h ^ (h >>> 16)) >>> 0) % 3 === 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32 < NATURES[cat.nature].wet;
 }
 
 /* The picture of something only water makes a cat do, if it has been drawn for this coat. */
@@ -384,7 +385,7 @@ function beckon(r, now) {
     const off = Math.abs(x - r.nx);
     if (fond && off < LURED && x === within(x) && pack.size < PACK) {
       r.did.join++;
-      cat.join(now, rand(...WAYS[cat.coat].looks) * 0.6);
+      cat.join(now, rand(...playful(cat).looks) * 0.6);
     } else if (!fond && off < SPOOKS && !cat.up && !cat.on?.thing.glass && !r.met.get(cat)?.fled) shies(cat, r, now);
   }
 }
@@ -522,7 +523,7 @@ function* flees(cat, r) {
     const sits = !cat.on || headroom(cat.on) >= tallest([`${cat.coat}-groom`]) + HEADS;
     yield flattened(cat, rand(1.2, 2.4), eyes());
     if (!here()) break;
-    yield sits ? licks(cat, rand(2.5, 5), { flip: Math.random() < 0.5 }) : flattened(cat, 2, eyes());
+    yield sits ? licks(cat, rand(2.5, 5) * taste(cat, 'groom'), { flip: Math.random() < 0.5 }) : flattened(cat, 2, eyes());
   }
   yield* rested(cat);
 }

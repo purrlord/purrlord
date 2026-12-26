@@ -11,6 +11,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - The bubble says when an error or a used-up limit stopped a session of Claude Code, Codex or OpenCode. It used to call that a report. A used-up limit does not count in the number in the menu bar, as no answer helps it
 - While a session of Claude Code or OpenCode cannot reach its model, the bubble says that it reconnects
 - Three more coats, grown up and as kittens: black, gray and white. Your cats keep the coats they have. On a Mac they need Safari 16.4 or later
+- Every cat has a nature: tease, lovebug, lookout, rascal, lounger or neatnik. It decides how the cat plays, what it makes of catnip and water and what it likes to do when it rests, whatever its coat. Your cats begin with the one that is most like them, and a right-click changes it. Cats at work and cats that wait for you all behave alike
 - On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again
 - The cats come back by themselves when the system ends the process that draws them. On Windows the strip stayed empty or grey until the app was started again
 - On Windows, the cats also make room for a film or a game that fills their screen while you work on another one

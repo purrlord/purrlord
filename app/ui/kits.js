@@ -33,10 +33,12 @@ function wears(id, coat) {
   delete coats[id];
   coats[id] = grown(coat);
   for (const old of Object.keys(coats).filter((each) => !housed({ id: each })).slice(0, -HAD)) delete coats[old];
-  for (const old of Object.keys(ages)) if (!coats[old]) delete ages[old];
+  for (const each of [ages, natures]) for (const old of Object.keys(each)) if (!coats[old]) delete each[old];
+  remembers();
+}
+function remembers() {
   try {
-    localStorage.setItem('coats', JSON.stringify(coats));
-    localStorage.setItem('ages', JSON.stringify(ages));
+    for (const [name, each] of Object.entries({ coats, ages, natures })) localStorage.setItem(name, JSON.stringify(each));
   } catch {
     // nowhere to keep it: it lasts until the app closes
   }
@@ -306,8 +308,7 @@ function rears() {
     };
     for (const move of sits) SEATED.add(named(move));
     ROAMS.add(kit); // it goes back to its seat by itself, at its own pace
-    HIGHS[kit] = GIDDY;
-    WAYS[kit] = { ...WAYS[coat], crouch: [0.4, 0.8], rests: [0.8, 2], most: 112, fleet: toddle(kit).speed / FLEET, sets: true, aloof: false };
+    DRIFTS[kit] = TINY_DRIFT;
     UNTIL[kit] = {
       look: [named('bat-flow'), [[1, 1]]],
       stalk: [named('stalk-flow'), [[1, 1]]],
@@ -410,7 +411,7 @@ function frolic(now) {
   if (!frolics) frolics = now + rand(...EVERY) * 1000;
   if (now < frolics) return Math.min(next, frolics);
   const idle = (cat) => (cat.state === 'work' || cat.state === 'rest') && !(cat.held || cat.hung || cat.busy || cat.arc || cat.sport || cat.up || cat.place || cat.queued || cat.comes || cat.body.classList.contains('out'))
-    && cat.step?.seq && cat.step.to == null && !cat.move.includes('-sleep') && Math.abs(cat.x - cat.home) <= 3;
+    && cat.step?.seq && cat.step.to == null && !cat.move.includes('-sleep') && Math.abs(cat.x - cat.home) <= 3 && cat !== airing();
   const able = kits.filter(idle);
   const cat = any(able.length > 1 ? able.filter((each) => each !== rogue) : able);
   if (!cat) return Math.min(next, (frolics = now + 5000));
@@ -418,7 +419,7 @@ function frolic(now) {
   rogue = cat;
   const { slips } = LITTER[grown(cat.coat)];
   const tight = Math.max(leeway(cat, -1), leeway(cat, 1)) < CLOSE + HOPPED;
-  const move = cat.state === 'work' && Math.random() < 0.5 ? slips : other(tight ? ANTICS.filter((each) => !/flub|poke/.test(each)) : ANTICS, cat.antic);
+  const move = cat.state === 'work' && Math.random() < 0.5 ? slips : (cat.state === 'rest' ? (list) => inclined(cat, list) : any)(ANTICS.filter((each) => each !== cat.antic && !(tight && /flub|poke/.test(each))));
   cat.antic = move;
   cat.step = null;
   cat.script = prank(cat, move);

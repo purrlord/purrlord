@@ -694,6 +694,22 @@ body {
   clip-path: path("M0 4.5h5.5V1L12 6l-6.5 5V7.5H0z");
 }
 
+/* What it is like, in words, under all the rest: six side by side, as wide as the language makes them. */
+.natures {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  border-top: 1px solid var(--hair);
+}
+
+.natures .choice {
+  flex: 1 0 auto;
+  width: auto;
+  height: 28px;
+  padding: 0 8px;
+  font: 600 12px/1 var(--font);
+  white-space: nowrap;
+}
+
 /* The menu of a piece of furniture: what it can look like, side by side, and beside them putting it away. */
 .looks .group + .group {
   border-left: 1px solid var(--hair);

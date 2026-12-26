@@ -5,7 +5,6 @@
 
 const FOND = [3, 10, 25, 50, 100]; // how often it was petted or played with when it gets its first heart, its second…
 const HEART = 1700; // ms: from popping up until it is gone
-const SHY = { tuxedo: 2600 }; // ms: how much later the first heart comes: it does not let on at once that it likes this
 const KEEN = 3; // with so many hearts one comes up as soon as the pointer is on the cat…
 const GREETS = 180_000; // …but not again for so many ms
 const BURST = [0, 110, 200, 320, 450]; // ms: when it has got another heart
@@ -48,7 +47,7 @@ function pop(cat, waits, move = cat.move) {
 
 /* While it is petted: one heart, and one more for each it has in its menu, spread over the time it takes. */
 function woo(cat, move, ms) {
-  const first = Math.min(700 + (SHY[cat.coat] || 0), ms / 2);
+  const first = Math.min(700 + NATURES[cat.nature].shy, ms / 2);
   const most = 1 + Math.floor((ms - first) / 700); // a kitten is not petted for long
   const n = Math.min(1 + hearts(cat.coat), most);
   pop(cat, Array.from({ length: n }, (_, i) => first + (i * (ms - first)) / n), move);

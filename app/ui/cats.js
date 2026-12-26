@@ -103,8 +103,9 @@ const TOYS = ['rod', 'laser', 'ball', 'spray'];
 const FACES = ['tabby', 'calico', 'cheese', 'tuxedo', ...DYED]; // the cats there are, as they stand in a cat's menu: it may be another one
 // What a cat's menu offers, in the groups it is laid out in. To be petted, in a move drawn for every coat (<coat>-pet). To
 // be played with: a feather on a string, the dot of a laser, a ball of wool, a bottle that sprays water, or catnip. Its
-// session's window, and a photo of them all. And who it is: one of the coats, and a kitten or a grown one.
-const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'] };
+// session's window, and a photo of them all. And who it is: one of the coats, a kitten or a grown one,
+// and what it is like, in words: a nature is hard to draw as small as that.
+const GROUPS = { pets: ['pet'], games: [...TOYS, 'nip'], opens: ['go', 'photo'], being: [...FACES, 'age'], natures: Object.keys(NATURES) };
 const CLICK = [180, 4]; // ms, points: a press that is over sooner and has moved less is a click, and nobody is picked up
 const SORRY = 2600; // ms: how long a tag says that its session's window was not found
 const LINGER = 1000; // ms: the pointer off the menu and off its cat this long puts the menu away
@@ -157,20 +158,6 @@ const BORED = [700, 3]; // a toy further off than the first for longer than the 
 const PACK = 6; // no more cats than this are after it at once
 const LANES = [0, -72, 72, -138, 138, -200]; // each has its own place beside the toy while it waits for its chance
 const APART = 74; // on the ground, two cats nearer to each other than this are moved apart
-/* Every coat plays its own way. `looks`: how long it looks before it comes. `keen`: how often it takes a chance to
-   jump, and `dares`: how often it tries at a toy that is out of reach. `crouch`: how long it is set to jump from where it
-   stands. `rests`: how long after a jump before the next. `most`: how high its middle comes. `fleet`: its share of
-   the top speed. `sets`: it never jumps out of a run, only when it has stopped and crouched. `ground`: a toy on the
-   ground is what it is after. `aloof`: it looks away until it comes. */
-const WAYS = {
-  cheese: { looks: [0.15, 0.25], keen: 0.95, dares: 0.5, crouch: [0.3, 0.4], rests: [0.1, 0.4], most: 270, fleet: 1 }, // first there, and jumps the most
-  tabby: { looks: [0.25, 0.45], keen: 0.8, dares: 0.3, crouch: [0.55, 0.8], rests: [0.8, 1.6], most: 295, fleet: 0.95, sets: true }, // stalks it for long, and jumps once and well
-  calico: { looks: [0.3, 0.5], keen: 0.5, dares: 0.1, crouch: [0.3, 0.45], rests: [0.4, 0.9], most: 230, fleet: 1, ground: true }, // takes what falls to the ground
-  tuxedo: { looks: [0.7, 1.1], keen: 0.85, dares: 0.6, crouch: [0.3, 0.5], rests: [0.9, 1.8], most: 300, fleet: 0.95, aloof: true }, // looks away, comes last, and jumps the highest
-  black: { looks: [0.2, 0.35], keen: 0.9, dares: 0.4, crouch: [0.35, 0.5], rests: [0.4, 1], most: 285, fleet: 1 }, // curious, and soon there
-  gray: { looks: [0.5, 0.8], keen: 0.6, dares: 0.15, crouch: [0.5, 0.75], rests: [0.9, 1.7], most: 260, fleet: 0.95, sets: true }, // shy, and only jumps when it is sure
-  white: { looks: [0.35, 0.6], keen: 0.65, dares: 0.2, crouch: [0.35, 0.5], rests: [0.6, 1.3], most: 250, fleet: 0.95, ground: true }, // gentle, and likes what lies still
-};
 let calm = SYSTEM.matches; // less movement: nobody runs, and a cat in hand is lifted but does not swing
 let chosen = null; // what the menu was set to for it, if it ever was: that goes before the system
 
@@ -580,19 +567,21 @@ const HANDY = 0.6;
 const SPARE = 8; // MB: with less room than this left it is always so
 const tight = () => total([...kept()].filter((name) => MOVES[name])) > CAP - SPARE;
 const here = (move) => [finest(move), ...(TAKES[move] || [])].some((name) => seen.has(name));
-function handy(list, move) {
+function handy(list, move, pick = any) {
   const held = Math.random() < HANDY || tight() ? list.filter((each) => here(move(each))) : [];
-  return any(held.length ? held : list);
+  return pick(held.length ? held : list);
 }
 
 /* One of several ways to do a thing: by chance, never the same twice in a row. The first is the only one with less
    movement, but a cat that goes about at its work then does what it does sitting: it would be here and there at once.
-   A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one too. */
+   A way is written [the move it is shown in, the steps it takes]; it is told whether it was the last one too. One that rests does
+   what it likes more often. */
 function* one(cat, ways) {
   const last = ways.length > 1 ? ways.find(([move]) => move === cat.did) : null;
   const rest = ways.filter((each) => each !== last);
+  const liked = (list) => inclined(cat, list, ([move]) => move.slice(cat.coat.length + 1));
   const still = calm && cat.state === 'work' && ROAMS.has(cat.coat) && ways.find(([move]) => SEATED.has(move));
-  const way = calm ? still || ways[0] : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
+  const way = calm ? still || ways[0] : cat.state === 'rest' ? (tight() ? handy(rest, ([move]) => move, liked) : liked(rest)) : cat.state === 'work' || tight() ? handy(rest, ([move]) => move) : any(rest); // one that rests seldom goes on to something else
   const again = cat.did === way[0];
   cat.did = way[0];
   yield* way[1](cat, again);
@@ -696,6 +685,7 @@ function* loafs(move, secs, wakes) {
 }
 
 function* sleeps(cat) {
+  yield* flaunts(cat, 'bed');
   const move = `${cat.coat}-sleep`;
   const lying = cat.curl && take(cat.curl);
   if (lying && MOVES[lying].phases?.nod) yield { ...reel(lying), seq: MOVES[lying].phases.nod, ...calmly(lying) };
@@ -738,8 +728,12 @@ function* rests(cat) {
       continue;
     }
     if (tempted(cat)) return; // into the bowl, or wherever a cat of the house feels like going
+    if (yield* flaunts(cat)) {
+      cat.curl = curls(cat);
+      continue;
+    }
     const { on } = cat;
-    if (!calm && on && ARM[cat.coat] && dangling(on) && Math.random() < 0.6) {
+    if (!calm && on && ARM[cat.coat] && dangling(on) && Math.random() < 0.6 * taste(cat, 'pompom')) {
       yield* pats(cat);
       cat.curl = curls(cat);
       continue;
@@ -750,7 +744,7 @@ function* rests(cat) {
     const ways = RESTS[cat.coat].filter((way) => (way[1] === ambles ? strolls : roomy(way)));
     if (!calm) yield* one(cat, ways);
     if (cat.did?.endsWith('-sleep') && itches(cat)) yield* limbers(cat);
-    else if (!lying([cat.did])) cat.curl = curls(cat); // it had got up
+    else if (!lying([cat.did]) || (cat.did.endsWith('-sleep') && (yield* flaunts(cat, 'nap')))) cat.curl = curls(cat); // it had got up
   }
 }
 
@@ -1384,6 +1378,7 @@ function* treated(cat, move) {
   cat.aside(0);
   if (cat.prop) cat.prop.remove();
   cat.prop = null;
+  yield* flaunts(cat, 'pet');
   yield* does(cat);
 }
 
@@ -1511,7 +1506,7 @@ function body(cat, wait) {
   const crouched = leap && !best(`${coat}-stalk`); // no stalking drawn yet, but its jump is: that begins crouched
   return {
     x: cat.x, vx: 0, face: cat.flip ? -1 : 1, mode: 'look', t: 0, wait, rest: 0, far: 0, ran: 0, from: 0, round: null, quick: false, low: false, air: null,
-    lane: 0, fooled: false, amble: amble(coat), going: null, strode: 0, slow: false, home: false, again: false, done: false, ways: WAYS[coat],
+    lane: 0, fooled: false, amble: amble(coat), going: null, strode: 0, slow: false, home: false, again: false, done: false, ways: playful(cat),
     fall, falls: `${coat}-fall`, leap, skid,
     fore: young(coat) ? TINY : leap ? REACH : FORE, least: young(coat) ? HOPS : LEAST, flops: young(coat) ? flops(coat) : null,
     // Its middle is this high when its paws touch: as it leaves the ground, and as it comes down.
@@ -1696,7 +1691,7 @@ function act(cat, r) {
   switch (b.mode) {
     case 'look':
       halt(b);
-      if (!b.ways.aloof || b.wait - b.t < 0.35) b.face = side; // the tuxedo looks the other way until it comes
+      if (!b.ways.aloof || b.wait - b.t < 0.35) b.face = side; // it looks the other way until it comes
       if (b.t >= b.wait) turn(b, r.idle ? 'sit' : 'run');
       break;
     case 'sit':
@@ -1902,7 +1897,7 @@ function enlist(r, now) {
     const x = cat.where(now);
     if (Math.abs(x - r.bx) > (young(cat.coat) && cat.up ? strides(cat.coat) : reach) || x !== within(x)) continue; // for one far off a kitten does not come down
     r.did.join++;
-    cat.join(now, rand(...WAYS[cat.coat].looks));
+    cat.join(now, rand(...playful(cat).looks));
   }
 }
 
@@ -2114,6 +2109,7 @@ function* rested(cat) {
   cat.el.classList.remove('playing');
   if (cat.prop) cat.prop.remove();
   cat.prop = null;
+  yield* flaunts(cat, cat.game);
   yield* does(cat);
 }
 
@@ -2134,6 +2130,7 @@ class Cat {
     this.child = child;
     this.aide = aide;
     this.coat = fur(this, first);
+    this.nature = natures[id] = natured(this);
     wears(id, DYES[coats[id]] && !DYED.length ? coats[id] : this.coat); // what cannot be dyed here is not forgotten
     this.slot = this.home = null;
     this.ashore = false; // it was put on the ground by hand, and is to stay off the furniture for now
@@ -2695,7 +2692,7 @@ class Cat {
       tuck(this, null);
       this.put(this.x);
     }
-    this.busy = busy;
+    this.busy = this.game = busy; // and what it was, when it is done with it
     this.was = null;
     if (busy === 'play') this.el.classList.add('playing');
   }
@@ -3358,6 +3355,11 @@ function offered(cat, all) {
     el.role = 'group';
     all.append(el);
     return kinds.map((kind) => {
+      if (NATURES[kind]) {
+        const made = choice(kind, WORDS[kind], kind === cat.nature, Object.assign(document.createElement('span'), { textContent: WORDS[kind] }));
+        el.append(made);
+        return { kind, el: made };
+      }
       const face = FACES.includes(kind);
       const name = WORDS[kind === 'age' ? (baby ? 'older' : 'younger') : kind];
       const made = choice(kind, name, face ? kind === coat : null, ...(pictures[kind] || (() => [icon(face ? `${kind} ${baby}`.trim() : '')]))());
@@ -3397,6 +3399,7 @@ function ask(x, y, now) {
   stage.classList.remove('sprays');
   if (spraying()) eases(rod);
   invoke('grab', { on: true, carrying: false });
+  sobered(cat, now);
 }
 
 /* The pointer moves while the menu is up: the choice under it is marked. Off the strip the menu goes at once, because
@@ -3435,6 +3438,7 @@ function choose(kind, now) {
   }
   if (kind === 'go') visit(cat);
   if (here && FACES.includes(kind)) swap(cat, kind, now);
+  if (here && NATURES[kind]) tempers(cat, kind, now);
   if (here && kind === 'age') swap(cat, grown(cat.coat), now, !young(cat.coat));
   poke();
 }
@@ -3719,6 +3723,7 @@ function lift() {
    whoever had it. */
 async function visit(cat) {
   if (housed(cat)) return fuss(cat, performance.now()), void invoke('back');
+  sobered(cat, performance.now());
   say({ go: cat.id });
   sorry(cat, await invoke('go', { id: cat.id }));
 }
@@ -3796,6 +3801,7 @@ function hush(less) {
   if (rod) quit('calm', performance.now()); // a game is played one way or the other
   sweep('calm');
   if (calm) for (const cat of [...pack]) retire(cat, performance.now());
+  if (calm) sobered(airing(), performance.now());
   if (calm) for (const cat of cats.values()) if (mugs.has(cat) || cat.on?.thing.ring || cat.on?.thing.glass || (cat.state === 'work' && ROAMS.has(cat.coat))) again(cat, performance.now()); // nobody runs in the wheel, shoves a mug or goes about at its work then, and one in the bowl holds still
   if (calm) for (const cat of cats.values()) { // and who is on its way is there
     if (cat.step?.to == null) continue;
@@ -3852,6 +3858,7 @@ stage.addEventListener('contextmenu', (event) => {
     if (paused) sweep('hidden');
     if (paused) empties();
     if (paused) for (const cat of [...pack]) retire(cat, performance.now()); // on the way back from a game: there at once
+    if (paused) sobered(airing(), performance.now());
     if (paused) vanish();
     poke();
     fly();

@@ -13,18 +13,12 @@ const CROWD = 3; // and so many come from wherever they are: on a wide screen al
 const NOSE = 80; // the first cat to each side sits this far from the middle of it, or further if it is wide
 const SPACED = 150; // and the next one at least so much further, or as much as the two of them take up
 const HEADY = 6; // no more cats than this
-/* Every coat has its own way with it. `waits`: how long it looks before it runs, s. `aloof`: the tuxedo then turns its
-   back to it for so long, as if it did not care, and after that is the wildest of them. `sniffs` and `rubs`: for how
-   long, s. `spins`: how often it goes right over before it stays on its back for a round. `drift`: so far to each side
-   of its place that takes it, points. `dazed`: s. */
-const HIGHS = {
-  tabby: { waits: [0.14, 0.28], sniffs: [0.5, 0.9], spins: 0, drift: 18, rubs: [0.5, 0.9], dazed: [3, 5] },
-  calico: { waits: [0.1, 0.22], sniffs: [0.4, 0.8], spins: 0, drift: 18, rubs: [0.5, 0.9], dazed: [3, 6] },
-  cheese: { waits: [0.06, 0.14], sniffs: [0.3, 0.5], spins: 1, drift: 20, rubs: [0.4, 0.7], dazed: [4, 7] },
-  tuxedo: { waits: [0.2, 0.3], aloof: 2, sniffs: [0.2, 0.4], spins: 2, drift: 26, dazed: [6, 9] },
-};
-/* A kitten is slower to notice, takes longer over the smell, and then goes for its own tail in between. */
-const GIDDY = { waits: [0.3, 0.8], sniffs: [0.8, 1.5], spins: 0, drift: 8, rubs: [0.8, 1.4], dazed: [3, 6], tail: 0.4 };
+/* Rolling over takes a cat so far to each side of its place, points. The rest of its way with it is its nature: see
+   natures.js. */
+const DRIFTS = { tabby: 18, calico: 18, cheese: 20, tuxedo: 26 };
+const TINY_DRIFT = 8; // of a kitten
+/* A kitten is slower to notice, takes longer over the smell, and then goes for its own tail in between, whatever it is like. */
+const GIDDY = { waits: [0.3, 0.8], sniffs: [0.8, 1.5], spins: 0, rubs: [0.8, 1.4], dazed: [3, 6], tail: 0.4 };
 const SQUIRM = 2.8; // s: a round on its back lasts no longer than this
 const RACE = [500, 900]; // points: so far off the one runs that cannot lie still afterwards
 /* What was drawn before there were pictures for this: a coat that has none for a part is shown in the first of these it has. */
@@ -52,7 +46,7 @@ const highs = (coat) => [...['sniff', 'roll', 'rub'].map((part) => partly(coat, 
 /* How far a cat reaches to either side of where it sits, at its widest: its tail lies out behind it when it rolls. */
 function breadth(coat) {
   const moves = Object.keys(SOBER).map((part) => partly(coat, part));
-  return Math.max(...[...moves.flatMap((move) => TAKES[move] || [finest(move)]), ...highs(coat)].map((name) => MOVES[name].w / 2)) + HIGHS[coat].drift;
+  return Math.max(...[...moves.flatMap((move) => TAKES[move] || [finest(move)]), ...highs(coat)].map((name) => MOVES[name].w / 2)) + DRIFTS[coat];
 }
 
 function strew(cat, now) {
@@ -75,7 +69,7 @@ function strew(cat, now) {
     if (walks > TODDLES) return void gazes(each, mine, now);
     if (walks) mine.lasts = Math.max(mine.lasts, walks + ITS_GO);
     const wide = breadth(each.coat);
-    const { drift } = HIGHS[each.coat];
+    const drift = DRIFTS[each.coat];
     const lane = (to) => (calm ? to : clamp(to, within(0) + drift, within(Infinity) - drift)); // where it can go over to both sides
     const open = sides.map((one) => ({ one, off: one.side * (one.many ? one.far + Math.max(SPACED, 0.9 * (one.wide + wide)) : Math.max(NOSE, wide - 10)) })) // tails may touch
       .filter(({ off }) => lane(x + off) === x + off);
@@ -133,7 +127,7 @@ const rush = (cat, to) => ({ ...sprint(cat.coat), to });
 
 /* A cat and the powder. `mine` is that powder: another is not the same. */
 function* high(cat, mine, to) {
-  const way = HIGHS[cat.coat];
+  const way = heady(cat);
   const along = highs(cat.coat);
   const there = () => nip === mine && cat.state !== 'gone' && (young(cat.coat) || performance.now() - mine.since < NIP * 1000);
   const look = (secs, away) => ({ ...acts(cat.coat, 'look'), loop: true, ms: secs * 1000, flip: faces(cat, mine.x) !== Boolean(away), ahead: along[0], along });
@@ -160,7 +154,7 @@ function* high(cat, mine, to) {
    moment. Every time it goes over it gets to the other side of its place. Until there is a film of a coat going over
    it squirms on this side and then on that. */
 function* rolling(cat, mine, there, along) {
-  const way = HIGHS[cat.coat];
+  const [way, drift] = [heady(cat), DRIFTS[cat.coat]];
   const at = cat.x;
   const film = tumbles(cat.coat);
   const move = partly(cat.coat, 'roll');
@@ -169,7 +163,7 @@ function* rolling(cat, mine, there, along) {
   const flip = faces(cat, mine.x);
   let side = flip ? -1 : 1; // first towards the powder
   const over = (seq, set) => {
-    const to = within(at + side * way.drift);
+    const to = within(at + side * drift);
     side = -side;
     return { per: REEL, ease: 'ease-in-out', flip, ...set, seq, to, ms: seq.length * (set.per || REEL), along };
   };
@@ -177,25 +171,25 @@ function* rolling(cat, mine, there, along) {
     if (film) {
       const { down, back, up } = MOVES[film].phases;
       for (let n = way.spins; n > 0 && there(); n--) {
-        kick(mine, cat.x + side * way.drift, down.length * REEL);
+        kick(mine, cat.x + side * drift, down.length * REEL);
         yield over([...down, ...back, ...up], { move: film });
       }
-      kick(mine, cat.x + side * way.drift, down.length * REEL * 0.7);
+      kick(mine, cat.x + side * drift, down.length * REEL * 0.7);
       yield over(down, { move: film, ease: 'ease-out', ahead: r.move });
       yield { ...r, seq: round, flip, along };
-      kick(mine, cat.x + side * way.drift, up.length * REEL * 0.35);
+      kick(mine, cat.x + side * drift, up.length * REEL * 0.35);
       yield over(up, { move: film });
     } else {
       const half = Math.ceil(round.length / 2);
       for (const each of [flip, !flip]) {
-        kick(mine, cat.x + side * way.drift, 120);
+        kick(mine, cat.x + side * drift, 120);
         yield over(round.slice(0, half), { ...r, ease: 'ease-out', flip: each });
         if (there()) yield { ...r, seq: round.slice(half), flip: each, along };
         if (!there()) break;
       }
     }
     if (way.rubs && there()) yield bout(cat.coat, 'rub', rand(...way.rubs), { flip, along });
-    if (way.tail && there() && Math.random() < way.tail) yield* tricks(cat, 'tail', flip);
+    if (way.tail && there() && Math.random() < way.tail * taste(cat, 'tail')) yield* tricks(cat, 'tail', flip);
   }
 }
 
