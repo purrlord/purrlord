@@ -18,7 +18,7 @@ fs.mkdirSync(out, { recursive: true });
 
 /* The scripts of the strip, in the order the app reads them. */
 const scripts = [...read(ui, 'index.html').matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
-for (const name of ['cats.css', 'menu.webp', 'menu-kit.webp', 'sprites', ...scripts.filter((src) => !src.startsWith('sprites/'))]) copy(ui, name);
+for (const name of ['cats.css', 'menu.webp', 'menu-kit.webp', 'menu-dyed.webp', 'keeps', 'sprites', ...scripts.filter((src) => !src.startsWith('sprites/'))]) copy(ui, name);
 for (const name of ['site.css', 'demo.js', 'art', 'fonts']) copy(site, name);
 fs.rmSync(path.join(out, 'fonts/subset.py'));
 
