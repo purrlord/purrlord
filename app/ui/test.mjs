@@ -7828,18 +7828,19 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
 }
 
 { // The agents that sessions have sent off: kittens beside the cat of their session, as long as there is room there.
-  const open = async (wide, up) => {
+  const open = async (wide, up, had = {}) => {
     timers.clear();
     stage.children = [];
     for (const each of [...Object.keys(heard)]) delete heard[each];
     for (const each of ['seats', 'coats', 'ages', 'fond']) delete kept[each];
+    for (const [name, all] of Object.entries(had)) kept[name] = JSON.stringify(all);
     kept.things = JSON.stringify(Object.fromEntries(['wheel', 'tower', 'bowl'].map((kind) => [kind, { up, asked: true }])));
     const world = vm.createContext(page({ ...window, innerWidth: wide }));
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
     for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
-    return { run: (code) => vm.runInContext(code, world), all: vm.runInContext('cats', world) };
+    return { run: (code, more) => vm.runInContext(code, Object.assign(world, more)), all: vm.runInContext('cats', world) };
   };
   const mum = (i, state = 'work') => ({ ...session(state, i), id: `m${i}`, kin: `m${i}`, child: false, aide: false });
   const aide = (i, n) => ({ ...session('work', i), id: `m${i}:${n}`, kin: `m${i}`, child: true, aide: true });
@@ -7879,22 +7880,82 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   }
   assert.ok(lodged > 60, `there is room for many of them: ${lodged}`);
 
+  { // Nobody sits on anybody, however little room there is, nor on a session of the same litter that comes later.
+    const apart = (all) => { for (const a of here(all)) for (const b of here(all)) if (a !== b && a.aide) assert.ok(Math.abs(a.home - b.home) > 25, `${a.id} and ${b.id}: ${a.home} ${b.home}`); };
+    for (const wide of [1024, 1152, 1280]) {
+      const { all } = await open(wide, true);
+      tell(mum(0), aide(0, 1), aide(0, 2));
+      advance(8_000);
+      apart(all);
+    }
+    const chip = { ...mum(3), id: 'chip', kin: 'm0', child: true };
+    const { all } = await open(1920, false);
+    tell(mum(0), aide(0, 1));
+    advance(8_000);
+    tell(mum(0), aide(0, 1), chip);
+    advance(8_000);
+    apart(all);
+    // One that is a kitten no more has the same seat with and without them.
+    const seats = [];
+    for (const n of [0, 1, 2]) {
+      const { all } = await open(1920, false, { ages: { chip: false }, coats: { chip: 'calico' } });
+      tell(mum(0), ...[1, 2].slice(0, n).map((k) => aide(0, k)));
+      advance(8_000);
+      tell(mum(0), ...[1, 2].slice(0, n).map((k) => aide(0, k)), chip);
+      advance(8_000);
+      assert.equal(all.get('chip').coat, 'calico');
+      seats.push(all.get('chip').home);
+    }
+    assert.equal(new Set(seats).size, 1, `its seat: ${seats}`);
+  }
+
   const { all, run } = await open(1920, false);
   tell(mum(0), aide(0, 1), aide(0, 2));
   advance(20_000);
   assert.deepEqual([...all.keys()], ['m0', 'm0:1', 'm0:2'], 'both, while there is nobody else');
   const second = all.get('m0:2').home;
-  const hugs = (off) => run(`hugs(cats.get('m0:1'), cats.get('m0').home - ${off})`);
-  assert.deepEqual([107, 178, 200].map(hugs), [true, true, false], 'beside it is no farther than that');
   tell(mum(0), aide(0, 1), aide(0, 2), mum(1));
   assert.ok(all.get('m1') && Math.abs(all.get('m1').home - second) < 80, 'somebody comes who sits where the second one is');
   assert.ok(all.get('m0:2').state === 'gone' || Math.abs(all.get('m0:2').home - all.get('m1').home) >= 80, 'and that one makes room');
   advance(20_000);
-  all.get('m1').home = all.get('m0').home - 300;
-  assert.deepEqual([107, 178].map(hugs), [true, false], 'nor where somebody else is nearer');
+  assert.deepEqual([...all.keys()], ['m0', 'm0:1', 'm1']);
+  all.get('m1').home -= 600;
+  advance(5_000);
+  assert.deepEqual([...all.keys()], ['m0', 'm0:1', 'm1', 'm0:2'], 'there is room once that one sits elsewhere, and it is back though nothing is new');
+  tell(mum(0), aide(0, 1), aide(0, 2), mum(1), mum(2));
+  tell(mum(0), aide(0, 1), aide(0, 2));
+  advance(20_000);
+  assert.deepEqual([...all.keys()], ['m0', 'm0:1', 'm0:2'], 'and when somebody leaves');
+  tell(mum(0), aide(0, 1), mum(1));
+  advance(20_000);
   const menu = element();
   run('offered')(all.get('m0:1'), menu);
   assert.deepEqual(menu.children.map((group) => [group.tagClasses[1], group.children.length]), [['pets', 1], ['games', 5], ['opens', run('snaps') ? 2 : 1], ['being', 4]], 'it does not grow up: it would need a seat of its own');
+
+  // Put somewhere by hand it stays there, but the next agent that has this kitten does not begin there.
+  tell(mum(0), aide(0, 1));
+  advance(60_000);
+  const kit = all.get('m0:1');
+  const hugs = (off) => run(`hugs(cats.get('m0:1'), cats.get('m0').home - ${off})`);
+  assert.deepEqual([60, 107, 178, 200].map(hugs), [false, true, true, false], 'beside it is no nearer and no farther than that');
+  run("cats.set('other', { coat: 'tabby', state: 'rest', home: cats.get('m0').home - 300 })");
+  assert.deepEqual([107, 178].map(hugs), [true, false], 'nor where somebody else is nearer');
+  all.delete('other');
+  kit.pick(now, kit.where(now), 30);
+  run('carried = cat_', { cat_: kit });
+  advance(200);
+  for (let i = 1; i <= 12; i++) stage.heard.pointermove(hand(all.get('m0').home - 80 * i, 60)), advance(40);
+  advance(500);
+  stage.heard.pointerup({});
+  heard.point({ payload: null });
+  advance(4_000);
+  assert.ok(kit.byHand && all.get('m0').home - kit.home > 600, `it is put down far off: ${kit.home}`);
+  tell(mum(0));
+  advance(60_000);
+  assert.ok(!all.has('m0:1'));
+  tell(mum(0), aide(0, 1));
+  advance(1_000);
+  assert.ok(Math.abs(all.get('m0').home - all.get('m0:1').home) <= 180, 'beside its parent');
   timers.clear();
 }
 

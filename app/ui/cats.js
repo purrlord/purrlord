@@ -313,7 +313,7 @@ const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat
 function seat(cat) {
   if (little(cat)) return nestles(cat);
   const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && !each.aide);
-  const mates = kin(cat).filter((each) => each.home != null);
+  const mates = kin(cat).filter((each) => each.home != null && !each.aide);
   const others = there.filter((each) => !mates.includes(each));
   const clear = (x, list) => Math.min(Infinity, ...list.map((each) => Math.abs(each.home - x) * small(cat, each)));
   const free = [];
@@ -2594,7 +2594,7 @@ class Cat {
         this.home = aside(this.x);
         moved[this.slot] = Math.round(width() - this.home);
         [this.byHand, this.ashore, this.whim] = [true, true, null];
-        lairs[this.id] = [moved[this.slot], Date.now()];
+        if (!this.aide) lairs[this.id] = [moved[this.slot], Date.now()]; // the next agent that gets this kitten is another one
         keep();
         followed(this, now);
       } else this.put((this.x = this.taken)); // only pressed: it sits exactly where it sat
@@ -3052,35 +3052,31 @@ function airborne() {
   if (more) fly();
 }
 
-/* The sessions changed: new ones get a cat, the others change what they do, and the missing ones leave. */
+/* The cat of a session, a new one if it has none, is told what there is to say. */
+function greets(s) {
+  if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
+  const cat = cats.get(s.id);
+  [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
+  remains(cat);
+  cat.label(s);
+}
+
+/* The sessions changed: new ones get a cat, the others change what they do, and the missing ones leave. Their agents come
+   once everybody else has a seat. */
 function apply(list) {
   const here = new Set(list.map((s) => s.id));
   departs(here);
-  const agents = list.filter((s) => s.aide);
+  errands = list.filter((s) => s.aide);
   list = list.filter((s) => !s.aide);
   coming = list.filter((s) => lairs[s.id] && !cats.has(s.id)).map(({ id }) => ({ id, coat: '', home: aside(within(width() - lairs[id][0])) }));
-  const greets = (s) => {
-    if (!cats.has(s.id)) cats.set(s.id, new Cat(s.id, s.state, s));
-    const cat = cats.get(s.id);
-    [cat.kin, cat.child] = [s.kin || '', Boolean(s.child)];
-    remains(cat);
-    cat.label(s);
-  };
   together(list).forEach(greets);
   coming = [];
-  for (const s of agents) { // once everybody else has a seat
-    if (!lodges(s)) {
-      here.delete(s.id);
-      continue;
-    }
-    greets(s);
-    list.push(s);
-  }
   for (const s of [...list].sort((a, b) => RANKS.indexOf(b.state) - RANKS.indexOf(a.state))) cats.get(s.id).set(s.state); // those who go first onto the tower first
   if (things.size) {
     vacant = true;
   }
   for (const [id, cat] of cats) if (!here.has(id)) cat.set('gone');
+  tends(true);
   if (menu && menu.cat.state === 'gone') shut('gone');
   if (rod && rod.cat.state === 'gone' && !housed(rod.cat)) quit('gone', performance.now()); // a cat of the house plays to the end
   for (const cat of [...pack]) if (cat.state === 'gone' && !housed(cat)) retire(cat, performance.now()); // it leaves from where it is

@@ -160,14 +160,20 @@ function burrow(cat) {
    if it were not there, and then it moves over, or goes. */
 const HUG = 180; // points: as far as the second of two on the same side
 
-/* Whether a kitten that sits there is beside its parent, and nobody else's cat is as near to it. */
+/* Whether a kitten that sits there is beside its parent, nobody else's cat is as near to it, and it sits on nobody. */
 function hugs(cat, x) {
   const by = parent(cat);
   if (!by) return false;
+  const tight = Math.min(1, gap() / GAP);
   const far = Math.abs(x - anchor(cat));
   const mates = new Set(kin(cat));
-  const others = [...cats.values()].filter((each) => each !== cat && !each.aide && each.home != null && each.state !== 'gone' && !mates.has(each));
-  return far <= (by.place ? LEASH : HUG * Math.min(1, gap() / GAP)) && others.every((each) => Math.abs(each.home - x) > (young(each.coat) ? 0 : far) && Math.abs(each.home - x) >= SNUG[1][2] * Math.min(1, gap() / GAP) - 0.5);
+  const [mate, own, other] = SNUG[1];
+  const clear = (each) => {
+    const off = Math.abs(each.home - x);
+    if (mates.has(each)) return off >= tight * (young(each.coat) ? mate : own) - 0.5;
+    return off >= tight * other - 0.5 && (off > far || young(each.coat));
+  };
+  return far <= (by.place ? LEASH : HUG * tight) && [...cats.values()].every((each) => each === cat || each.home == null || each.state === 'gone' || clear(each));
 }
 
 /* Whether this agent has a kitten now. One that is here stays where it is as long as it can. */
@@ -183,6 +189,19 @@ function lodges(s) {
     if (here.state !== 'gone') again(here, performance.now());
   }
   return true;
+}
+
+/* Each agent that is at work gets its kitten, or has to do without for now. With `fresh`, those that are here are told what is new. */
+let errands = []; // the agents, as last heard of
+function tends(fresh) {
+  for (const s of errands) {
+    const cat = cats.get(s.id);
+    if (!lodges(s)) cat?.set('gone');
+    else if (fresh || !cat || cat.state === 'gone') {
+      greets(s);
+      cats.get(s.id).set(s.state);
+    }
+  }
 }
 
 /* Where a kitten shows up, and where it goes when its session is over: a few steps from its seat, on the side its parent
@@ -384,7 +403,7 @@ function* acting(cat, move, flip) {
 /* One of them is up to something, if it is time. Returns when to look again. */
 function frolic(now) {
   const kits = [...cats.values()].filter((cat) => young(cat.coat));
-  if (!kits.length) return (frolics = 0) || Infinity;
+  if (!kits.length) return (frolics = 0) || (errands.length ? gathers(now) : Infinity);
   const next = gathers(now);
   if (calm) return (frolics = 0) || next;
   if (!frolics) frolics = now + rand(...EVERY) * 1000;
@@ -421,7 +440,7 @@ function followed(cat, now) {
 
 /* Now and then every kitten that sits far from the cat of its session looks whether there is room nearer to it, and goes
    there: that one may have come later, or have gone up the tower, or somebody has left. That of an agent goes if there
-   is none, and is back with the next news of the sessions once there is. */
+   is none, and is back when there is. */
 const LEASH = 330; // points: as far as this it stays where it is
 const LOOKS = 3000; // ms from one time to the next
 const RESEATS = 20000; // and one that has just moved does not move again for so long
@@ -430,9 +449,9 @@ let gathered = 0; // when they looked last
 function gathers(now) {
   if (now < gathered + LOOKS && now >= gathered) return gathered + LOOKS;
   gathered = now;
+  tends(false);
   for (const cat of cats.values()) {
-    if (cat.aide) cat.state === 'gone' || lodges(cat) || cat.set('gone');
-    else if (little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
+    if (!cat.aide && little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
   }
   return now + LOOKS;
 }

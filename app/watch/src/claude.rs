@@ -193,9 +193,8 @@ impl Agent {
     /// with the one before that, and one that another agent sent off is that one's.
     fn goes_on(&mut self, folder: &Path, born: u64) -> bool {
         let path = folder.join(format!("{}.meta.json", self.name));
-        let Ok(info) = fs::metadata(&path) else { return false };
-        let stamp = Some((info.len(), info.modified().unwrap_or(UNIX_EPOCH)));
-        if self.said != stamp {
+        let stamp = fs::metadata(&path).ok().map(|info| (info.len(), info.modified().unwrap_or(UNIX_EPOCH)));
+        if stamp.is_some() && self.said != stamp {
             // One caught half-written is read again the next time.
             if let Some(meta) = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
                 if meta["finished"] == true || meta["stoppedByUser"] == true || meta["parentAgentId"].is_string() {
@@ -205,7 +204,11 @@ impl Agent {
             }
         }
         if self.began.is_none() {
-            self.began = began(&folder.join(format!("{}.jsonl", self.name)));
+            let path = folder.join(format!("{}.jsonl", self.name));
+            self.began = began(&path);
+            if self.began.is_none() && fs::metadata(&path).is_ok_and(|info| info.len() >= PIECE) {
+                return false; // it will not be found the next time either
+            }
         }
         self.began.is_none_or(|began| began >= born)
     }
@@ -235,7 +238,7 @@ impl Agent {
 
 /// When the first message of a transcript was written. It may be a long one, and a line without a time may be before it.
 fn began(path: &Path) -> Option<u64> {
-    let lines = BufReader::new(fs::File::open(path).ok()?.take(TAIL)).split(b'\n').map_while(Result::ok);
+    let lines = BufReader::new(fs::File::open(path).ok()?.take(PIECE)).split(b'\n').map_while(Result::ok);
     lines.take(8).find_map(|line| stamp(String::from_utf8_lossy(&line).split_once("\"timestamp\":\"")?.1.get(..24)?))
 }
 
@@ -1065,6 +1068,23 @@ mod tests {
         fs::write(at.join("agent-before.jsonl"), aside(format!(r#"{{"type":"user","timestamp":"{}","message":{{"content":"x"}}}}"#, iso(born - 5000)))).unwrap();
         fs::write(at.join("agent-half.meta.json"), "{\"descr").unwrap();
         assert_eq!(looks(40), ["claude:s:1 Work code [Check one] [main.rs] 0 child"]);
+
+        // Its small file is out of reach for a moment.
+        let (small, aside_) = (at.join("agent-one.meta.json"), at.join("away"));
+        fs::rename(&small, &aside_).unwrap();
+        assert_eq!(looks(42).len(), 1);
+        fs::rename(&aside_, &small).unwrap();
+        assert_eq!(looks(44).len(), 1);
+        // It was told a great deal at once.
+        meta("long", "");
+        fs::write(at.join("agent-long.jsonl"), aside(format!(r#"{{"type":"user","message":{{"content":"{}"}},"timestamp":"{}"}}"#, "x".repeat(300_000), iso(born + 1000)))).unwrap();
+        assert_eq!(looks(46).len(), 2);
+        meta("long", r#","finished":true"#);
+        assert_eq!(looks(48).len(), 1);
+
+        meta("odd", "");
+        fs::write(at.join("agent-odd.jsonl"), aside(format!(r#"{{"type":"user","message":{{"content":"{}"}},"timestamp":"{}"}}"#, "x".repeat(PIECE as usize), iso(born + 1000)))).unwrap();
+        assert_eq!(looks(50).len(), 1, "that is not read again and again");
 
         // Two of them at most. Each keeps its cat until it is done, and then the eldest of the others gets that one.
         meta("two", "");
