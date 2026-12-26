@@ -2,6 +2,11 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.2.1 (2026-12-26)
+
+- Kittens come for sessions of their own too, about as many as grown cats. Until now only a session that another one started, or an agent, had one. The cat of a session you have already stays as it is, and a right-click still changes its age
+- The faces of the kittens in the window of your cats, and the camera in the help, are whole again. In 1.2.0 they were cut off
+
 ## 1.2.0 (2026-12-26)
 
 - The menu under the cat in the menu bar begins with the sessions that wait for you, also those that have no cat, the one that has waited longest first. A click on one opens it. With the speech bubbles off, the menu shows no session names

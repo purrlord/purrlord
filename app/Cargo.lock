@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "purrlord"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -2210,7 +2210,7 @@ dependencies = [
 
 [[package]]
 name = "purrlord-watch"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "libc",
  "serde",

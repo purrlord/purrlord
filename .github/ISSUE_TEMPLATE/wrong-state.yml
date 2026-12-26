@@ -53,4 +53,4 @@ body:
     id: version
     attributes:
       label: Version of Purrlord, and Mac or Windows
-      placeholder: 1.2.0, Windows 11
+      placeholder: 1.2.1, Windows 11
