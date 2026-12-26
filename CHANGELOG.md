@@ -2,7 +2,7 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.2.0 (2026-12-26)
 
 - The menu under the cat in the menu bar begins with the sessions that wait for you, also those that have no cat, the one that has waited longest first. A click on one opens it. With the speech bubbles off, the menu shows no session names
 - You can choose keys that open the session that has waited longest, from any app. Press them again for the next one. There are none until you set them in the settings
@@ -21,6 +21,8 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - Kittens have five things of their own now: they nod off sitting up and tip over, walk a few stiff steps with their back up, yawn until they sit down, wash along with their parent, and knead beside it until they fall asleep. They also tilt their heads at you, fall on their bottoms and look at their toes, and climb into a box to doze there
 - Your cats stay. Each has a name, a coat, a personality, its hearts and the day it came, and takes on the next session when one is over. The settings have a window for them, and a right-click leads there. The hearts a coat had belong to the first cat of that coat now
 - The bubble of a kitten says all of what it needs from you, in two lines where one is too short. It used to be cut off. The faces of the kittens in the menu are sharper
+- Kittens go after the toys now: they bounce after the feather, the laser and the ball, land on their bellies, slap at the dot and look under their paws
+- Kittens move smoothly: the poses that were missing when they pour themselves into the bowl, pounce, poke, topple, bat and chase their tails are drawn now, and so are some of the grown cats'
 - Kittens have reactions of their own now. Hit by water, one hops back with every hair on end, shakes itself until it falls on its bottom, or splashes in the puddle if it likes water
 - Thrown, a kitten rolls up into a ball, lands on its belly, blinks and gets up
 - Catnip makes a kitten sneeze, and it pats at the powder

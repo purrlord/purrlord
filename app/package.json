@@ -1,7 +1,7 @@
 {
   "name": "purrlord",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Your coding-agent sessions as cats at the bottom of the screen",
   "license": "(MIT AND CC-BY-4.0)",
   "repository": "github:purrlord/purrlord",
