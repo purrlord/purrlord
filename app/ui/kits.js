@@ -128,8 +128,13 @@ function nestles(cat) {
     for (cat.slot = NURSERY; seats.has(cat.slot); cat.slot++);
     delete moved[cat.slot]; // that was somebody else
   }
-  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone');
-  if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && (cat.aide || !each.aide));
+  cat.home = cat.byHand && moved[cat.slot] != null ? lodged(cat, there) : burrow(cat);
+}
+
+/* The place for its seat, wherever it is now. */
+function burrow(cat) {
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && (cat.aide || !each.aide));
   const mates = new Set(kin(cat));
   const out = taken();
   const [low, high] = [NEAR, width() - FIRST];
@@ -138,17 +143,66 @@ function nestles(cat) {
   const off = (x) => clearance(cat, x, there);
   const roomy = () => spots.reduce((a, b) => (off(b) > off(a) ? b : a), high);
   const to = anchor(cat);
-  if (to == null) return void (cat.home = planned().at.find((x) => off(x) >= gap() - 1) ?? roomy()); // it is alone
+  if (to == null) return planned().at.find((x) => off(x) >= gap() - 1) ?? roomy(); // it is alone
   const tight = Math.min(1, gap() / GAP); // on a narrow screen everybody is nearer to each other
   let best = null;
   for (const [mate, own, other] of SNUG) {
     const apt = (x) => there.every((each) => Math.abs(each.home - x) >= tight * (mates.has(each) ? (young(each.coat) ? mate : own) : other) - 0.5);
     const near = [...there.flatMap((each) => [mate, own, other].flatMap((by) => [each.home - tight * by, each.home + tight * by])).filter((x) => x >= low && x <= high && !blocks(out, x)), ...spots]
-      .filter(apt).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0];
+      .filter((x) => apt(x) && (!cat.aide || hugs(cat, x))).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0];
     if (near != null && (best == null || Math.abs(near - to) < Math.abs(best - to) - 60)) best = near;
     if (best != null && Math.abs(best - to) <= LEASH) break;
   }
-  cat.home = best ?? roomy();
+  return best ?? roomy();
+}
+
+/* An agent that a session has sent off (`aide`) has a kitten too, but only while there is room for it right beside the cat
+   of that session: farther off it would seem to be somebody else's. No session makes room for it. They get their seats as
+   if it were not there, and then it moves over, or goes. */
+const HUG = 180; // points: as far as the second of two on the same side
+
+/* Whether a kitten that sits there is beside its parent, nobody else's cat is as near to it, and it sits on nobody. */
+function hugs(cat, x) {
+  const by = parent(cat);
+  if (!by) return false;
+  const tight = Math.min(1, gap() / GAP);
+  const far = Math.abs(x - anchor(cat));
+  const mates = new Set(kin(cat));
+  const [mate, own, other] = SNUG[1];
+  const clear = (each) => {
+    const off = Math.abs(each.home - x);
+    if (mates.has(each)) return off >= tight * (young(each.coat) ? mate : own) - 0.5;
+    return off >= tight * other - 0.5 && (off > far || young(each.coat));
+  };
+  return far <= (by.place ? LEASH : HUG * tight) && [...cats.values()].every((each) => each === cat || each.home == null || each.state === 'gone' || clear(each));
+}
+
+/* Whether this agent has a kitten now. One that is here stays where it is as long as it can. */
+function lodges(s) {
+  const here = cats.get(s.id);
+  if (here && (here.byHand || here.sport || here.held || here.hung)) return true; // put there by hand, or in a game
+  const cat = here || { ...s, coat: 'tabbykit', home: null };
+  if (here && hugs(here, here.home)) return true;
+  const x = burrow(cat);
+  if (!hugs(cat, x)) return false;
+  if (here) {
+    here.home = x;
+    if (here.state !== 'gone') again(here, performance.now());
+  }
+  return true;
+}
+
+/* Each agent that is at work gets its kitten, or has to do without for now. With `fresh`, those that are here are told what is new. */
+let errands = []; // the agents, as last heard of
+function tends(fresh) {
+  for (const s of errands) {
+    const cat = cats.get(s.id);
+    if (!lodges(s)) cat?.set('gone');
+    else if (fresh || !cat || cat.state === 'gone') {
+      greets(s);
+      cats.get(s.id).set(s.state);
+    }
+  }
 }
 
 /* Where a kitten shows up, and where it goes when its session is over: a few steps from its seat, on the side its parent
@@ -350,7 +404,7 @@ function* acting(cat, move, flip) {
 /* One of them is up to something, if it is time. Returns when to look again. */
 function frolic(now) {
   const kits = [...cats.values()].filter((cat) => young(cat.coat));
-  if (!kits.length) return (frolics = 0) || Infinity;
+  if (!kits.length) return (frolics = 0) || (errands.length ? gathers(now) : Infinity);
   const next = gathers(now);
   if (calm) return (frolics = 0) || next;
   if (!frolics) frolics = now + rand(...EVERY) * 1000;
@@ -386,7 +440,8 @@ function followed(cat, now) {
 }
 
 /* Now and then every kitten that sits far from the cat of its session looks whether there is room nearer to it, and goes
-   there: that one may have come later, or have gone up the tower, or somebody has left. */
+   there: that one may have come later, or have gone up the tower, or somebody has left. That of an agent goes if there
+   is none, and is back when there is. */
 const LEASH = 330; // points: as far as this it stays where it is
 const LOOKS = 3000; // ms from one time to the next
 const RESEATS = 20000; // and one that has just moved does not move again for so long
@@ -395,8 +450,9 @@ let gathered = 0; // when they looked last
 function gathers(now) {
   if (now < gathered + LOOKS && now >= gathered) return gathered + LOOKS;
   gathered = now;
+  tends(false);
   for (const cat of cats.values()) {
-    if (little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
+    if (!cat.aide && little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
   }
   return now + LOOKS;
 }

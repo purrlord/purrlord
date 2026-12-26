@@ -30,9 +30,10 @@ const pushes = ({ phases }) => phases.push || jabs(phases).slice(-3); // the fra
 /* How long it has been waiting for an answer, in minutes. */
 const starved = (cat, now) => (cat.begged == null ? 0 : (now - cat.begged) / 60000);
 
-/* Its session is waiting for an answer, or not any more. The time comes in whole minutes, so the first word of it counts. */
+/* Its session is waiting for an answer, or not any more: a report can wait, and no answer helps a limit that is used up.
+   The time comes in whole minutes, so the first word of it counts. */
 function begs(cat, s, now) {
-  if (s.state !== 'wait' || s.doing === 'report') return void (cat.begged = cat.spilt = null);
+  if (s.state !== 'wait' || s.doing === 'report' || s.doing === 'limit') return void (cat.begged = cat.spilt = null);
   if ((s.mins || 0) < cat.waited) { // answered, and it asked the next thing before anybody looked
     cat.begged = cat.spilt = null;
     if (mugs.has(cat)) wipes(mugs.get(cat));

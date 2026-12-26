@@ -296,7 +296,7 @@ fn analyze(text: &str, whole: bool, alone: bool, start: &Start) -> (Option<Turn>
                 turn = Some(Turn::Open);
                 open.clear();
                 tail.origin = Start::of(&entry, alone).by.map(|(origin, _)| origin.to_string());
-                (tail.opened, tail.question) = (at, None);
+                (tail.opened, tail.question, tail.failed) = (at, None, None);
             }
             ("event_msg", "task_complete" | "turn_complete") => {
                 open.clear();
@@ -304,14 +304,17 @@ fn analyze(text: &str, whole: bool, alone: bool, start: &Start) -> (Option<Turn>
                 tail.question = said.and_then(closing);
                 let ended = at.unwrap_or(0);
                 // One that failed is worth knowing of, and one that said nothing left nothing.
-                let left = (said.is_some() || !payload["error"].is_null()) && news(&tail, false, ended);
+                tail.failed = failed(&payload["error"]);
+                let left = (said.is_some() || tail.failed.is_some()) && news(&tail, false, ended);
                 turn = Some(Turn::Over { at: ended, left });
             }
             ("event_msg", "turn_aborted") => {
                 open.clear();
                 tail.question = None;
                 // You stopped it, unless what it may use was used up.
-                turn = Some(Turn::Over { at: at.unwrap_or(0), left: payload["reason"] == "budget_limited" });
+                let spent = payload["reason"] == "budget_limited";
+                tail.failed = spent.then_some("limit");
+                turn = Some(Turn::Over { at: at.unwrap_or(0), left: spent });
             }
             ("response_item", "function_call" | "custom_tool_call" | "local_shell_call") => {
                 let call = Call { at, ..call(payload) };
@@ -334,6 +337,13 @@ fn analyze(text: &str, whole: bool, alone: bool, start: &Start) -> (Option<Turn>
     tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: asks == Asks::Nobody && !question(&call), ..call });
     tail.due = due.filter(|_| asks == Asks::You && !tail.pending.as_ref().is_some_and(question));
     (turn, tail)
+}
+
+/// What ended a turn, by the error that came with its end: a word, or one with more about it.
+fn failed(error: &Value) -> Option<&'static str> {
+    let info = &error["codex_error_info"];
+    let kind = info.as_str().or_else(|| info.as_object()?.keys().next().map(String::as_str)).unwrap_or("");
+    (!error.is_null()).then_some(if kind.ends_with("_limit_exceeded") || kind == "session_budget_exceeded" { "limit" } else { "failed" })
 }
 
 /// The line of JavaScript a call is, for one that is. The newer models call most tools like that, by a tool named
@@ -490,7 +500,8 @@ mod tests {
         let stopped = |reason: &str| read(&[began(1_000), calls(2_000, "a", "exec_command", json!({"cmd": "ls"})), line(3_000, "event_msg", json!({"type": "turn_aborted", "turn_id": "t", "reason": reason}))]);
         assert_eq!(stopped("interrupted").0, Some(Turn::Over { at: 3_000, left: false }));
         assert_eq!(stopped("interrupted").1.pending, None);
-        assert_eq!(stopped("budget_limited").0, Some(Turn::Over { at: 3_000, left: true }));
+        let spent = stopped("budget_limited");
+        assert_eq!((spent.0, spent.1.failed), (Some(Turn::Over { at: 3_000, left: true }), Some("limit")));
         let over = |payload: Value| read(&[began(1_000), line(3_000, "event_msg", payload)]).0;
         assert_eq!(over(json!({"type": "task_complete", "last_agent_message": null})), Some(Turn::Over { at: 3_000, left: false }));
         assert_eq!(over(json!({"type": "task_complete", "last_agent_message": null, "error": {"message": "x"}})), Some(Turn::Over { at: 3_000, left: true }));
@@ -714,6 +725,27 @@ mod tests {
         for bytes in [TAIL as usize - 200, TAIL as usize + 1, 3 * PIECE as usize] {
             assert_eq!(asked(&folder, 18_000, &[&both[..], &[picture(bytes)]].concat()), ["codex:s Wait permit [my.proj] [cargo publish] 0"], "{bytes}");
         }
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_turn_that_an_error_ended_says_why() {
+        let mut folder = Folder::new("failed");
+        folder.lock("s", true);
+        let shows = |trigger: Value, error: Value| {
+            let now = folder.now;
+            let begins = line(now - 200_000, "event_msg", json!({"type": "task_started", "turn_attribution": {"turn_trigger": trigger}}));
+            let ends = line(now - 120_000, "event_msg", json!({"type": "task_complete", "turn_id": "t", "last_agent_message": null, "error": error}));
+            folder.session("25", "s", 1, json!({}), &[begins, ends]);
+            shown(&folder.watcher().scan()).concat()
+        };
+        let error = |info: Value| json!({"message": "x", "codex_error_info": info});
+        assert_eq!(shows(Value::Null, error(json!("usage_limit_exceeded"))), "codex:s Wait limit [my.proj] [] 2");
+        assert_eq!(shows(Value::Null, error(json!({"response_too_many_failed_attempts": {"http_status_code": 503}}))), "codex:s Wait failed [my.proj] [] 2");
+        assert_eq!(shows(Value::Null, error(Value::Null)), "codex:s Wait failed [my.proj] [] 2");
+        assert_eq!(shows(Value::Null, error(json!("session_budget_exceeded"))), "codex:s Wait limit [my.proj] [] 2");
+        assert_eq!(shows(Value::Null, Value::Null), "codex:s Rest rest [my.proj] [] 2", "it said nothing");
+        assert_eq!(shows(json!("automation_heartbeat_scheduled"), error(json!("usage_limit_exceeded"))), "codex:s Rest rest [my.proj] [] 2");
         fs::remove_dir_all(&folder.root).unwrap();
     }
 

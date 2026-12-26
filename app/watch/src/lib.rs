@@ -45,6 +45,10 @@ const PIECE: u64 = 1024 * 1024;
 
 /// A transcript that was not found is looked for again after this many scans.
 const RETRY: u32 = 15;
+/// A session that cannot reach its model says so from this try on. The first ones follow within a second or two.
+const TRIES: u64 = 3;
+/// And for so many ms after the next try began. Then it was heard, and an answer may take as long as it likes.
+const HEARD: u64 = 5_000;
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -63,7 +67,8 @@ pub struct Cat {
     /// The coding agent's name, a colon, and what that calls the session.
     pub id: String,
     pub state: State,
-    /// What kind of work: code, run, read, talk, plan, browse, think; or ask, permit, stuck, report, rest.
+    /// What kind of work: code, run, read, talk, plan, browse, think, or retry while the model cannot be reached; or ask,
+    /// permit, stuck, report, failed and limit for a turn that an error or a used-up limit ended, rest.
     pub doing: &'static str,
     /// The session's name, or the name of its folder.
     pub title: String,
@@ -75,8 +80,11 @@ pub struct Cat {
     pub born: u64,
     /// Another session started this one and reads its reports.
     pub child: bool,
-    /// What a session and the ones it started have in common: the desktop app's name for the first of them. Empty for
-    /// a session in a terminal.
+    /// This is no session but an agent that one has sent off. Its id is that of the session's cat, a colon and a number,
+    /// and it is a `child` of it. It takes no seat from a session.
+    pub aide: bool,
+    /// What a session and the ones it started have in common, and the agents it sent off: the desktop app's name for the
+    /// first of them, or in a terminal the id of its cat. Empty where nothing says that a session starts others.
     pub kin: String,
     /// Its process, by which the terminal it runs in is found. 0 for a made-up one. The page does not need it.
     #[serde(skip)]
@@ -99,9 +107,10 @@ pub struct Scan {
     pub unread: usize,
 }
 
-/// How many of these sessions cannot go on until you answer. A report is not one of them.
+/// How many of these sessions cannot go on until you answer. A report is not one of them, nor is one whose limit is used
+/// up: an answer does not help that.
 pub fn asking(cats: &[Cat]) -> usize {
-    cats.iter().filter(|cat| cat.state == State::Wait && cat.doing != "report").count()
+    cats.iter().filter(|cat| cat.state == State::Wait && !["report", "limit"].contains(&cat.doing)).count()
 }
 
 /// One tool call, by the name Claude Code has for such a tool: the others' names are turned into those.
@@ -135,6 +144,21 @@ pub struct Tail {
     /// When `asked` would have answered at the latest, in milliseconds since 1970, had it not stopped to ask you for a
     /// permission. `None` when nothing says how long it may take.
     pub due: Option<u64>,
+    /// The model could not be reached several times: until when that is said, in milliseconds since 1970.
+    pub retry: Option<u64>,
+    /// An error ended the turn: "limit" if something was used up, or else "failed".
+    pub failed: Option<&'static str>,
+}
+
+/// Until when a session says that it tries again, by how often it did and when it does the next time.
+fn again(attempt: Option<u64>, next: u64) -> Option<u64> {
+    attempt.filter(|attempt| *attempt >= TRIES).map(|_| next + HEARD)
+}
+
+/// What a session in the middle of a turn does instead, if it cannot reach its model just now.
+fn cut_off(tail: Option<&Tail>, (state, doing): (State, &'static str), now: u64) -> (State, &'static str) {
+    let retries = state == State::Work && tail.and_then(|tail| tail.retry).is_some_and(|until| now < until);
+    (state, if retries { "retry" } else { doing })
 }
 
 /// The first line of a text, cut to `most` characters.
@@ -216,13 +240,13 @@ pub fn busy(status: &str, waiting_for: &str, tail: Option<&Tail>, silent_min: u6
 }
 
 /// Whether the turn that just ended left something for you to read. A turn you typed did. A scheduled run did not,
-/// nor did a few seconds' reaction to a notification. What a session started by another session says goes to
-/// that session, unless you spoke to it yourself.
+/// nor did a few seconds' reaction to a notification, unless an error cut it off. What a session started by another
+/// session says goes to that session, unless you spoke to it yourself.
 pub fn news(tail: &Tail, child: bool, ended: u64) -> bool {
     match tail.origin.as_deref() {
         Some("human") => true,
         Some("scheduled") => false,
-        Some(_) => !child && tail.opened.is_none_or(|opened| ended.saturating_sub(opened) >= BRIEF_SECS * 1000),
+        Some(_) => !child && (tail.failed.is_some() || tail.opened.is_none_or(|opened| ended.saturating_sub(opened) >= BRIEF_SECS * 1000)),
         None => !child,
     }
 }
@@ -243,23 +267,26 @@ pub fn idle(news_min: Option<u64>, asked: bool, looked: Looked, quiet_min: u64) 
     }
 }
 
-/// Who keeps a seat when there are too few: those who need an answer, then reports, then the working, then the
-/// resting. A session started by another session gives way to one you started.
+/// Who keeps a seat when there are too few: those who need an answer, then reports and used-up limits, then the working,
+/// then the resting. A session started by another session gives way to one you started.
 fn rank(cat: &Cat) -> u8 {
     match (cat.state, cat.doing) {
-        (State::Wait, "report") => 1,
+        (State::Wait, "report" | "limit") => 1,
         (State::Wait, _) => 0,
         (State::Work, _) => 2 + cat.child as u8,
         (State::Rest, _) => 4 + cat.child as u8,
     }
 }
 
-/// Keeps at most `most` cats, the newer of two that rank the same. Order by birth.
-pub fn crowd(mut cats: Vec<Cat>, most: usize) -> Vec<Cat> {
+/// Keeps the cats of at most `most` sessions, the newer of two that rank the same, and of their agents. Order by birth.
+pub fn crowd(cats: Vec<Cat>, most: usize) -> Vec<Cat> {
+    let (mut aides, mut cats): (Vec<Cat>, Vec<Cat>) = cats.into_iter().partition(|cat| cat.aide);
     if cats.len() > most {
         cats.sort_by_key(|cat| (rank(cat), std::cmp::Reverse(cat.born)));
         cats.truncate(most);
     }
+    aides.retain(|aide| cats.iter().any(|cat| aide.id.rsplit_once(':').is_some_and(|(of, _)| of == cat.id)));
+    cats.extend(aides);
     cats.sort_by(|a, b| (a.born, &a.id).cmp(&(b.born, &b.id)));
     cats
 }
@@ -458,7 +485,7 @@ pub fn demo(secs: u64) -> Vec<Cat> {
     for (born, (id, title, steps)) in plan.iter().enumerate() {
         let Some((from, Some((state, doing, detail)))) = steps.iter().rfind(|(from, _)| *from <= t) else { continue };
         let mins = if *state == Work { 0 } else { (t - from) / 4 }; // a demo minute is four seconds
-        cats.push(Cat { id: id.to_string(), state: *state, doing, title: title.to_string(), detail: detail.to_string(), mins, born: born as u64, child: false, kin: String::new(), pid: 0, host: String::new() });
+        cats.push(Cat { id: id.to_string(), state: *state, doing, title: title.to_string(), detail: detail.to_string(), mins, born: born as u64, child: false, aide: false, kin: String::new(), pid: 0, host: String::new() });
     }
     cats
 }
@@ -567,7 +594,7 @@ mod tests {
 
     #[test]
     fn seats_go_first_to_those_who_wait_for_you() {
-        let cat = |id: &str, state, doing, born, child| Cat { id: id.into(), state, doing, title: String::new(), detail: String::new(), mins: 0, born, child, kin: String::new(), pid: 0, host: String::new() };
+        let cat = |id: &str, state, doing, born, child| Cat { id: id.into(), state, doing, title: String::new(), detail: String::new(), mins: 0, born, child, aide: false, kin: String::new(), pid: 0, host: String::new() };
         let all = vec![
             cat("rest", State::Rest, "rest", 1, false),
             cat("report", State::Wait, "report", 2, false),
@@ -584,6 +611,10 @@ mod tests {
         assert_eq!(kept(6), ["report", "chip-work", "work", "ask", "chip-permit", "work-2"]);
         assert_eq!(kept(9).len(), 7);
         assert_eq!(asking(&all), 2, "a report does not need an answer");
+        // An agent takes nobody's seat, and goes with its session.
+        let aide = |id: &str, born| Cat { aide: true, ..cat(id, State::Work, "code", born, true) };
+        let more = [all, vec![aide("rest:1", 1), aide("ask:1", 5), aide("ask:2", 5)]].concat();
+        assert_eq!(crowd(more, 4).into_iter().map(|c| c.id).collect::<Vec<_>>(), ["report", "ask", "ask:1", "ask:2", "chip-permit", "work-2"]);
     }
 
     #[test]
@@ -591,7 +622,7 @@ mod tests {
         let seen: HashSet<String> = (0..64).flat_map(demo).map(|c| format!("{:?}", c.state)).collect();
         assert_eq!(seen.len(), 3);
         assert!(demo(63).iter().all(|c| c.id == "demo:a"));
-        assert_eq!(serde_json::to_string(&demo(0)).unwrap(), r#"[{"id":"demo:a","state":"work","doing":"read","title":"fix the login bug","detail":"auth.ts","mins":0,"born":0,"child":false,"kin":""}]"#);
+        assert_eq!(serde_json::to_string(&demo(0)).unwrap(), r#"[{"id":"demo:a","state":"work","doing":"read","title":"fix the login bug","detail":"auth.ts","mins":0,"born":0,"child":false,"aide":false,"kin":""}]"#);
         let kinds: HashSet<&str> = (0..64).flat_map(demo).map(|c| c.doing).collect();
         assert!(["read", "code", "run", "think", "talk", "ask", "permit", "report", "rest"].iter().all(|k| kinds.contains(k)), "{kinds:?}");
     }

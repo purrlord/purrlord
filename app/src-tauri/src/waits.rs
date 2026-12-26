@@ -8,7 +8,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 
 /// The sessions that wait, in the order in which they are to be seen to: first those that cannot go on until they are
-/// answered, then the reports, and of each the one that has waited longest.
+/// answered, then the reports and the used-up limits, and of each the one that has waited longest.
 #[derive(Default)]
 pub struct Waits {
     line: Vec<Cat>,
@@ -27,7 +27,7 @@ impl Waits {
         // It is known to the minute only. Of two that have waited for as many, the one that was ahead stays ahead, or they
         // would change places every time one of them has its minute full before the other.
         let before = |cat: &Cat| self.line.iter().position(|each| each.id == cat.id).unwrap_or(usize::MAX);
-        line.sort_by_key(|cat| (cat.doing == "report", Reverse(cat.mins), before(cat), cat.born));
+        line.sort_by_key(|cat| (["report", "limit"].contains(&cat.doing), Reverse(cat.mins), before(cat), cat.born));
         self.lost.take_if(|(id, _)| !line.iter().any(|cat| cat.id == *id));
         // Somebody was there, and it waits again.
         let same = |id: &String| self.find(id).zip(line.iter().find(|cat| cat.id == *id)).is_some_and(|(was, is)| was.doing == is.doing && was.detail == is.detail && was.mins <= is.mins);
@@ -94,8 +94,8 @@ mod tests {
     use crate::words::Tongue;
 
     fn cat(id: &str, doing: &'static str, mins: u64, born: u64) -> Cat {
-        let state = if ["ask", "permit", "stuck", "report"].contains(&doing) { State::Wait } else { State::Work };
-        Cat { id: id.into(), state, doing, title: format!("name of {id}"), detail: "secret".into(), mins, born, child: false, kin: String::new(), pid: 0, host: String::new() }
+        let state = if ["ask", "permit", "stuck", "report", "failed", "limit"].contains(&doing) { State::Wait } else { State::Work };
+        Cat { id: id.into(), state, doing, title: format!("name of {id}"), detail: "secret".into(), mins, born, child: false, aide: false, kin: String::new(), pid: 0, host: String::new() }
     }
 
     fn ids(waits: &Waits) -> Vec<&str> {
@@ -111,6 +111,8 @@ mod tests {
         assert!(!waits.follow(&all), "nothing is different");
         assert!(waits.find("new").is_some() && waits.find("works").is_none());
         assert!(waits.follow(&[]) && ids(&waits).is_empty());
+        waits.follow(&[cat("limit", "limit", 40, 1), cat("report", "report", 50, 2), cat("failed", "failed", 2, 3)]);
+        assert_eq!(ids(&waits), ["failed", "report", "limit"], "no answer helps a limit that is used up");
     }
 
     #[test]
