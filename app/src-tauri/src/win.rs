@@ -13,7 +13,7 @@ use windows_sys::Win32::Devices::Display::{
     DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO,
     DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
 };
-use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
+use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INSUFFICIENT_BUFFER, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CLOAKED, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GdiFlush, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BITMAPINFO,
@@ -213,15 +213,20 @@ pub fn screens() -> Vec<(String, String, String)> {
     let read = |text: &[u16]| String::from_utf16_lossy(text.split(|sign| *sign == 0).next().unwrap_or_default());
     let head = |kind, size: usize, adapter, id| DISPLAYCONFIG_DEVICE_INFO_HEADER { r#type: kind, size: size as u32, adapterId: adapter, id };
     unsafe {
-        let (mut many, mut modes) = (0, 0);
-        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut many, &mut modes) != 0 {
-            return Vec::new();
+        let mut paths = Vec::new();
+        for _ in 0..3 {
+            let (mut many, mut modes) = (0, 0);
+            if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut many, &mut modes) != 0 {
+                break;
+            }
+            let mut all = vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize];
+            paths = vec![DISPLAYCONFIG_PATH_INFO::default(); many as usize];
+            let done = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut many, paths.as_mut_ptr(), &mut modes, all.as_mut_ptr(), std::ptr::null_mut());
+            paths.truncate(if done == 0 { many as usize } else { 0 });
+            if done != ERROR_INSUFFICIENT_BUFFER {
+                break; // or else one was plugged in since they were counted
+            }
         }
-        let (mut paths, mut all) = (vec![DISPLAYCONFIG_PATH_INFO::default(); many as usize], vec![DISPLAYCONFIG_MODE_INFO::default(); modes as usize]);
-        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut many, paths.as_mut_ptr(), &mut modes, all.as_mut_ptr(), std::ptr::null_mut()) != 0 {
-            return Vec::new();
-        }
-        paths.truncate(many as usize);
         let one = |path: &DISPLAYCONFIG_PATH_INFO| {
             let (from, to) = (path.sourceInfo, path.targetInfo);
             let mut today = DISPLAYCONFIG_SOURCE_DEVICE_NAME { header: head(DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(), from.adapterId, from.id), ..Default::default() };
