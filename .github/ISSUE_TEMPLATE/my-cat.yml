@@ -1,0 +1,46 @@
+name: Put my cat in the app
+description: Tell us about your cat. It may become the model for a new coat.
+title: "My cat: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Now and then the app gets a cat with a new coat, and it may be modelled on one of the cats from here. We cannot draw them all, so this is not a promise.
+
+        Short answers are fine, and so is Korean. 한국어로 쓰셔도 됩니다. Everybody can see what you send.
+  - type: textarea
+    id: coat
+    attributes:
+      label: Colour and pattern
+      description: What would you tell somebody who has to find your cat among ten others?
+      placeholder: Grey with dark stripes, white paws, a white tip on the tail, green eyes.
+    validations:
+      required: true
+  - type: textarea
+    id: habits
+    attributes:
+      label: Habits
+      description: What does your cat do every day? Does it do something odd?
+      placeholder: Sleeps on the router. Pushes pens off the desk and looks at me.
+    validations:
+      required: true
+  - type: upload
+    id: photo
+    attributes:
+      label: Photo
+      description: Only if you like, and only one you took yourself. Please check that it shows no person's face and nothing that tells where you live, such as a letter, a parcel or the view from your window. A photo from a phone can have the place saved inside the file, so take that out first or send a screenshot of the photo.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.webp"
+  - type: dropdown
+    id: photo-use
+    attributes:
+      label: May we draw from your photo?
+      description: The pictures in the app are made with AI tools (Gemini and ChatGPT), so we would upload your photo to them. The new pictures are then free for everybody to use under CC BY 4.0. Your photo itself does not go into the app.
+      options:
+        - Yes, you may use my photo as a model
+        - No, please only look at it
+        - I did not add a photo
+    validations:
+      required: true
