@@ -260,7 +260,10 @@ pub fn open(app: &AppHandle, name: &str) {
     std::thread::spawn(move || {
         let window = app.get_webview_window(name).map(Ok).unwrap_or_else(|| {
             let title = app.state::<Arc<Shared>>().language().say(title);
-            WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build()
+            let window = WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build();
+            #[cfg(windows)]
+            let window = window.inspect(crate::win::heed);
+            window
         });
         if let Ok(window) = window {
             let _ = window.unminimize();

@@ -3734,6 +3734,10 @@ stage.addEventListener('contextmenu', (event) => {
     poke();
     fly();
   };
+  if (said.away) { // it died while the strip was out of sight, and was loaded again
+    onstage = false;
+    pause();
+  }
   await listen('curtain', (event) => {
     onstage = event.payload;
     pause();

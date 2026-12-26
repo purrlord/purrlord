@@ -5,8 +5,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::image::Image;
 use tauri::tray::TrayIcon;
-use tauri::WebviewWindow;
-use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller3, ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
+use tauri::{Manager, WebviewWindow};
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2Controller3, ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+};
+use webview2_com::ProcessFailedEventHandler;
 use windows_core::Interface;
 use windows_sys::core::{w, PCWSTR};
 use windows_sys::Win32::Foundation::{GetLastError, GlobalFree, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_OBJECT_0, WPARAM};
@@ -153,6 +156,28 @@ pub fn rest(window: &WebviewWindow, out: bool) {
     let _ = window.with_webview(move |view| unsafe {
         if let Ok(page) = view.controller().CoreWebView2().and_then(|page| page.cast::<ICoreWebView2_19>()) {
             let _ = page.SetMemoryUsageTargetLevel(if out { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+        }
+    });
+}
+
+/// Hears of it when the page of this window dies, or all of WebView2, and has it mended. What else WebView2 runs, such as
+/// the process that draws for all pages, it starts again by itself.
+pub fn heed(window: &WebviewWindow) {
+    let (app, name) = (window.app_handle().clone(), window.label().to_string());
+    let _ = window.with_webview(move |view| {
+        let died = ProcessFailedEventHandler::create(Box::new(move |_, said| {
+            let mut kind = Default::default();
+            if let Some(said) = said {
+                unsafe { said.ProcessFailedKind(&mut kind)? };
+                let whole = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+                if whole || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                    crate::mend::fell(&app, &name, whole);
+                }
+            }
+            Ok(())
+        }));
+        if let Ok(page) = unsafe { view.controller().CoreWebView2() } {
+            let _ = unsafe { page.add_ProcessFailed(&died, &mut 0) };
         }
     });
 }

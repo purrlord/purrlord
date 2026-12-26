@@ -7823,6 +7823,24 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   timers.clear();
 }
 
+{ // The page died while the strip was hidden, and was loaded again: it waits for the curtain.
+  timers.clear();
+  for (const each of Object.keys(heard)) delete heard[each];
+  stage.children = [];
+  const own = { ...window, __TAURI__: { ...window.__TAURI__, core: { invoke: async (name, args) => (name === 'hello' ? { log: false, away: true, tags: 'full', ...said('en') } : name === 'cats' ? [session('work', 0)] : window.__TAURI__.core.invoke(name, args)) } } };
+  const world = vm.createContext(page(own));
+  for (const name of ['sprites/moves.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) vm.runInContext(read(name), world);
+  for (let i = 0; i < 30; i++) await new Promise((done) => setImmediate(done));
+  assert.equal(vm.runInContext('cats.size', world), 1);
+  let fires = 0;
+  advance(10_000, () => fires++);
+  assert.equal(fires, 0, 'nothing moves where nobody sees it');
+  heard.curtain({ payload: true });
+  advance(10_000, () => fires++);
+  assert.ok(fires > 10, 'and then it does');
+  timers.clear();
+}
+
 console.log(`timer fires a second: 4 working ${busy.toFixed(1)}, 4 waiting ${waiting.toFixed(2)}, 4 resting ${resting.toFixed(3)}, hidden ${hidden.toFixed(1)}`);
 assert.ok(busy < 17, 'four working cats change frames together: some 16 timer fires a second, which is one a beat');
 assert.ok(waiting < 5, 'waiting cats are still between one thing and the next');
