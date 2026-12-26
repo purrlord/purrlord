@@ -40,7 +40,7 @@ const NATURES = {
     claws: { leans: 0.5, bouts: [3, 3], calm: 1.2 },
     wheel: { walk: [6, 12], trot: [5, 10], dash: [2, 4], wild: 0.3, halts: 0.45 },
     wet: 0.5, shy: -400,
-    likes: ['flop', 'loaf', 'floor', 'topple', 'blink', 'tilt', 'teddy'], minds: ['tower', 'wheel', 'walk', 'poke'],
+    likes: ['flop', 'loaf', 'floor', 'topple', 'blink', 'tilt', 'teddy', 'belly'], minds: ['tower', 'wheel', 'walk', 'poke'],
     airs: ['greet', 'beg'], kit: ['snug'],
   },
   lookout: { // has to see what that is, from here
@@ -70,7 +70,7 @@ const NATURES = {
     claws: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
     wheel: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
     wet: 0.1, shy: 0,
-    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink', 'teddy'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
+    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink', 'teddy', 'belly'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
     airs: ['splat'], kit: ['nod'],
   },
   neatnik: { // has just washed

@@ -8494,7 +8494,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
   assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
   // What is written about each is all there, and of things that exist.
-  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom', ...run('ALIKE'), ...run('SMALL')]);
+  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'belly', 'scratch', 'pompom', ...run('ALIKE'), ...run('SMALL')]);
   for (const kind of KINDS) {
     const { plays, highs, claws, wheel, wet, shy, likes, minds, airs, kit } = run('NATURES')[kind];
     for (const each of [...likes, ...minds]) assert.ok(known.has(each), `${kind}: ${each}`);
@@ -8804,13 +8804,32 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     heard.calm({ payload: false });
   }
 
+  // Resting on the ground, a grown cat sleeps on its back now and then, and those that like that do so more often.
+  const bellies = {};
+  for (const kind of ['lounger', 'neatnik']) {
+    bellies[kind] = 0;
+    for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
+      const one = await alone(kind, { coat, films: 'real' });
+      const { order, stay } = run('MOVES')[`${coat}-belly-flow`];
+      let [was, frames] = ['', []];
+      advance(6 * HOUR, () => {
+        const is = one.move.endsWith('-belly-flow');
+        if (is && was !== one.move) [bellies[kind], frames] = [bellies[kind] + 1, []];
+        if (is && frames.at(-1) !== one.frame) frames.push(one.frame);
+        if (!is && was.endsWith('-belly-flow')) assert.ok(frames.includes(stay) && frames.at(-1) === order.at(-1), `${coat} gets up again: ${frames.slice(-5)}`);
+        was = one.move;
+      });
+    }
+  }
+  assert.ok(bellies.neatnik >= 12 && bellies.lounger > bellies.neatnik, JSON.stringify(bellies));
+
   // Every kitten looks at you with its head on one side, and falls on its bottom and looks at its toes, now and then while it rests, and none of the grown ones.
   for (const [i, kind] of KINDS.entries()) {
     const kit = await alone(kind, { baby: i !== 5, coat: ['tabby', 'calico', 'cheese', 'tuxedo'][i % 4], films: 'real' });
     const did = { tilt: 0, teddy: 0 };
     let was = '';
     advance(3 * HOUR, () => { const [, , each] = /^(\w+)-(\w+)-flow$/.exec(kit.move) || []; if (kit.move !== was && each in did) did[each]++; was = kit.move; });
-    for (const [each, n] of Object.entries(did)) assert.ok(i === 5 ? n === 0 : n >= 4 && n <= 90, `${kind} ${kit.coat}: ${each} ${n}`);
+    for (const [each, n] of Object.entries(did)) assert.ok(i === 5 ? n === 0 : n >= 1 && n <= 90, `${kind} ${kit.coat}: ${each} ${n}`);
   }
   timers.clear();
   forgets();

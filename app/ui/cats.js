@@ -738,6 +738,25 @@ function* sleeps(cat) {
   else yield play(move, WAKES, calmly(move));
 }
 
+/* It rolls over out of its loaf and sleeps on its back with all fours in the air, a hind paw twitching, and becomes a loaf
+   again. The part of the film in which it sleeps begins and ends in the same frame. */
+function* bellies(cat) {
+  const film = take(`${cat.coat}-belly`);
+  if (!film) return;
+  const { seq, per } = reel(film);
+  const { stay } = MOVES[film];
+  const [from, to] = [seq.indexOf(stay), seq.lastIndexOf(stay) + 1];
+  const set = calmly(film);
+  if (from) yield shots(film, seq.slice(0, from), set);
+  for (let left = rand(15, 45); left > 0 && !calm; ) {
+    const quiet = rand(3, 9);
+    yield poised(film, stay, quiet, set);
+    yield shots(film, seq.slice(from, to), set);
+    left -= quiet + ((to - from) * per) / 1000;
+  }
+  yield shots(film, seq.slice(to), set);
+}
+
 function* rests(cat) {
   const loaf = `${cat.coat}-loaf`;
   const nap = RESTS[cat.coat].find(([move]) => move.endsWith('-sleep'));
@@ -766,7 +785,7 @@ function* rests(cat) {
     const lying = ([move]) => /-(loaf|sleep)$/.test(move);
     const roomy = (way) => !on || lying(way) || (!on.lies && way[0].endsWith('-groom') && headroom(on) >= tallest([way[0]]) + HEADS); // on the tower nobody rolls about, and it takes room to sit up
     const strolls = walks(cat.coat) && !(on && (cat.perched || Math.random() < 0.6)) && nook(cat) != null;
-    const ways = RESTS[cat.coat].filter((way) => (way[1] === ambles ? strolls : roomy(way)));
+    const ways = RESTS[cat.coat].filter((way) => (way[1] === ambles ? strolls : way[1] === bellies ? !on && TAKES[way[0]] : roomy(way)));
     if (!calm) yield* one(cat, ways);
     if (cat.did?.endsWith('-sleep') && itches(cat)) yield* limbers(cat);
     else if (!lying([cat.did]) || (cat.did.endsWith('-sleep') && (yield* flaunts(cat, 'nap')))) cat.curl = curls(cat); // it had got up
@@ -995,6 +1014,7 @@ const RESTS = Object.fromEntries(FACES.map((coat) => [coat, [
   [`${coat}-sleep`, sleeps],
   once(`${coat}-groom`),
   [`${coat}-walk`, ambles],
+  [`${coat}-belly`, bellies],
 ]]));
 RESTS.calico.push(['calico-flop', function* () { // she throws herself down and rolls
   const film = take('calico-flop');
