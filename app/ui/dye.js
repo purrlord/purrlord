@@ -156,7 +156,7 @@ function dyes(data, w, h, scales, keep) {
 /* In the page: a strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
    done beside the page, by a worker that runs this same file, so that no cat stops for it, and the worker is let go of when
    it has had nothing to do for a while. Whoever asked for a strip lets go of its address with URL.revokeObjectURL. */
-const dyeing = new Map(); // the number of what was asked for -> what to do when it is here
+const dyeing = new Map(); // the number of what was asked for -> what to do when it is here; null until the worker has it
 const DYER_REST = 3000; // ms
 let dyer = null;
 let dyeings = 0;
@@ -172,7 +172,7 @@ async function dyed(coat, name) {
     return picture;
   };
   const id = ++dyeings;
-  const here = new Promise((...ways) => dyeing.set(id, ways));
+  dyeing.set(id, null);
   clearTimeout(dyerRests);
   try {
     const both = await Promise.all([read(`sprites/${name}.webp`), read(`keeps/${name}.webp`)]);
@@ -181,10 +181,11 @@ async function dyed(coat, name) {
       dyer.onmessage = ({ data }) => dyeing.get(data.id)?.[data.blob ? 0 : 1](data);
       dyer.onerror = () => { // it could not even be read: nobody waits for it any longer, and the next one who asks gets a new one
         dyer = null;
-        for (const [, refuse] of dyeing.values()) refuse(new Error('nothing can be dyed'));
+        for (const ways of dyeing.values()) ways?.[1](new Error('nothing can be dyed'));
       };
     }
     const { from, ...scales } = DYES[coat];
+    const here = new Promise((...ways) => dyeing.set(id, ways));
     dyer.postMessage({ id, scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
     return URL.createObjectURL((await here).blob);
   } finally {
