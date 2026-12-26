@@ -5,6 +5,7 @@ use crate::settings::Tags;
 use crate::words::Language;
 use purrlord_watch::{Cat, State, Tool};
 use std::cmp::Reverse;
+use std::collections::HashSet;
 
 /// The sessions that wait, in the order in which they are to be seen to: first those that cannot go on until they are
 /// answered, then the reports, and of each the one that has waited longest.
@@ -13,6 +14,8 @@ pub struct Waits {
     line: Vec<Cat>,
     /// The one whose window was asked for last and did not come, and the word for why.
     lost: Option<(String, &'static str)>,
+    /// Those whose windows were asked for since they began to wait.
+    shown: HashSet<String>,
 }
 
 impl Waits {
@@ -24,6 +27,10 @@ impl Waits {
         let before = |cat: &Cat| self.line.iter().position(|each| each.id == cat.id).unwrap_or(usize::MAX);
         line.sort_by_key(|cat| (cat.doing == "report", Reverse(cat.mins), before(cat), cat.born));
         self.lost.take_if(|(id, _)| !line.iter().any(|cat| cat.id == *id));
+        // Somebody was there, and it waits again.
+        let same = |id: &String| self.find(id).zip(line.iter().find(|cat| cat.id == *id)).is_some_and(|(was, is)| was.doing == is.doing && was.mins <= is.mins);
+        let shown = self.shown.iter().filter(|id| same(id)).cloned().collect();
+        self.shown = shown;
         let changed = self.line != line;
         self.line = line;
         changed
@@ -36,7 +43,19 @@ impl Waits {
 
     /// The window of this one was asked for. `word` says why it did not come, or nothing if it did.
     pub fn asked(&mut self, id: &str, word: &'static str) {
+        self.shown.insert(id.to_string());
         self.lost = (!word.is_empty()).then(|| (id.to_string(), word));
+    }
+
+    /// Where the keys lead: to the first whose window was not asked for yet, so that pressing them again goes on to the one
+    /// after it, also when nobody has answered the one before. Once all have been shown it begins with the first again.
+    pub fn next(&mut self) -> Option<String> {
+        if self.line.iter().all(|cat| self.shown.contains(&cat.id)) {
+            self.shown.clear();
+        }
+        let id = self.line.iter().find(|cat| !self.shown.contains(&cat.id))?.id.clone();
+        self.shown.insert(id.clone());
+        Some(id)
     }
 
     /// What the menu says of them: the id of each, and its name, what it waits for and since when. Whoever hides the
@@ -95,6 +114,23 @@ mod tests {
             waits.follow(&both(a, b));
             assert_eq!(ids(&waits), ["a", "b"], "{a} and {b} minutes");
         }
+    }
+
+    #[test]
+    fn the_keys_go_from_one_to_the_next() {
+        let mut waits = Waits::default();
+        assert_eq!(waits.next(), None, "nobody waits");
+        let at = |mins| [cat("a", "ask", mins + 5, 1), cat("b", "ask", mins, 2), cat("c", "report", 30, 3)];
+        waits.follow(&at(1));
+        let goes = |waits: &mut Waits| waits.next().unwrap();
+        assert_eq!([goes(&mut waits), goes(&mut waits), goes(&mut waits), goes(&mut waits)], ["a", "b", "c", "a"], "and round again");
+        waits.follow(&at(2));
+        assert_eq!(goes(&mut waits), "b", "time goes by and nothing else");
+        waits.follow(&[cat("a", "ask", 0, 1), cat("c", "report", 31, 3)]);
+        assert_eq!(goes(&mut waits), "a", "it was answered and asks again");
+        waits.follow(&[cat("a", "ask", 0, 1), cat("c", "report", 31, 3), cat("d", "ask", 0, 4)]);
+        waits.asked("d", "");
+        assert_eq!(goes(&mut waits), "c", "somebody clicked the cat of the other one");
     }
 
     #[test]

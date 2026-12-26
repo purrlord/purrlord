@@ -10,6 +10,7 @@
 
 mod go;
 mod home;
+mod keys;
 mod login;
 mod news;
 mod photo;
@@ -21,6 +22,7 @@ mod win;
 mod words;
 
 use home::{Home, House};
+use keys::Shortcut;
 use purrlord_watch::{asking, crowd, demo, Cat, Scan, Tool, Watcher, MOST};
 use serde::Serialize;
 use settings::{Spread, Tags, Tools};
@@ -71,6 +73,8 @@ struct Shared {
     spread: Mutex<Spread>,
     /// Which coding agents' sessions get cats, kept between runs in the same way.
     tools: Mutex<Tools>,
+    /// The keys that lead to who has waited longest, kept between runs in the same way. None at first.
+    keys: Mutex<Shortcut>,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
     /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
@@ -273,8 +277,8 @@ async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static
     word
 }
 
-/// The same for one that was chosen in the menu. If its window does not come, its cat says so as if it had been clicked,
-/// and so does its line in the menu, as it may have no cat.
+/// The same for one that was chosen in the menu, or that the keys lead to. If its window does not come, its cat says so
+/// as if it had been clicked, and so does its line in the menu, as it may have no cat.
 fn send(window: &WebviewWindow, shared: &Arc<Shared>, id: String) {
     let (window, shared) = (window.clone(), shared.clone());
     tauri::async_runtime::spawn(async move {
@@ -697,11 +701,11 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, the language, how many house cats there are, and "on" or "off" for news of a
-            // newer version.
-            const KEPT: [&str; 7] = ["motion", "tags", "spread", "tools", "language", "house", "news"];
+            // seats are, which coding agents were turned on or off, the language, how many house cats there are, "on" or
+            // "off" for news of a newer version, and the keys that lead to who waits.
+            const KEPT: [&str; 8] = ["motion", "tags", "spread", "tools", "language", "house", "news", "keys"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_keys] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -814,6 +818,12 @@ fn main() {
                         }
                     }
                     "newer" => news::open(),
+                    // Pressed, from wherever: see `keys`.
+                    "next" => {
+                        let next = state.waits.lock().unwrap().next();
+                        return next.into_iter().for_each(|id| send(&strip, &state, id));
+                    }
+                    _ if item.starts_with("keys-") => state.keys.lock().unwrap().choose(app, item),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
                     "login" => login::turn(!login::on()),
                     // The page makes it and hands it over, see `photo`.
@@ -843,6 +853,7 @@ fn main() {
                 settings::tell(app, &state);
             };
             app.manage(settings::Chosen(Box::new(chosen)));
+            shared.keys.lock().unwrap().start(app.handle(), kept_keys);
             tray::follow(app.handle(), &shared);
             // The menu bar takes the cat's outline and colours it itself; for the taskbar `win` does that.
             #[cfg(target_os = "macos")]

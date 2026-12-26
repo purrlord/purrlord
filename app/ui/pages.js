@@ -5,7 +5,8 @@
    In a page `data-say` is where the words for an element are, and `data-name` where those for its accessible name are.
    `data-pick` is what a button or a switch asks for, and `data-is` what of the news says whether it is on. `data-one` is
    what a choice of one is about: `tags` asks for `tags-` and the value. `data-when` is there only while that is on.
-   `data-newer` says which newer version there is. */
+   `data-newer` says which newer version there is, `data-keys` which keys lead to who waits, and `data-keys-why` what there
+   is to say about them. */
 const { core: { invoke }, event: { listen } } = window.__TAURI__;
 const all = (which) => document.querySelectorAll(which);
 const pick = (what) => invoke('choose', { what });
@@ -34,12 +35,26 @@ function shows(now) {
   for (const el of all('[data-unless]')) el.hidden = now.found.includes(el.dataset.unless);
   for (const el of all('[data-version]')) el.textContent = now.version;
   for (const el of all('[data-newer]')) el.textContent = say('settings.newer').replace('{n}', now.newer ?? '');
+  for (const el of all('[data-keys]')) el.textContent = now.listens ? say('settings.keys-press') : now.keys ?? say('settings.keys-set');
+  for (const el of all('[data-keys-why]')) el.textContent = say(`settings.keys-${now.refused ?? (now.listens ? 'hint' : 'why')}`);
+  listens = now.listens;
   still = now.calm;
   shown(now);
 }
 
 for (const el of all('[data-pick]')) el.addEventListener(el.matches('button') ? 'click' : 'change', () => pick(el.dataset.pick));
 for (const el of all('[data-one]')) el.addEventListener('change', () => pick(`${el.dataset.one}-${el.value}`));
+
+/* While the other side waits for keys, all that are pressed go there: which are held, the place of the one that is pressed
+   with them, and the number of the sign on it. Escape alone leaves it as it was. */
+let listens = false;
+addEventListener('keydown', (event) => {
+  if (!listens) return;
+  event.preventDefault();
+  if (event.repeat || ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'CapsLock'].includes(event.key)) return;
+  const held = ['ctrl', 'alt', 'shift', 'meta'].filter((each) => event[`${each}Key`]);
+  pick(event.code === 'Escape' && !held.length ? 'keys-back' : `keys-${[...held, event.code, event.keyCode].join('+')}`);
+});
 
 /* Films. `data-film` is the move, `data-by` how large it is, and `data-still` the frame of it that is shown while nothing
    is to move. Only those that can be seen go on. */
