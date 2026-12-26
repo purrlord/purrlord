@@ -22,6 +22,9 @@ pub struct Keys {
     sign: u8,
 }
 
+/// The places that have a letter on some keyboards and none on an American one, and their numbers.
+const BESIDE: [(&str, u8); 7] = [("Semicolon", 186), ("Comma", 188), ("Period", 190), ("Slash", 191), ("BracketLeft", 219), ("BracketRight", 221), ("Quote", 222)];
+
 /// The number of a key, by the name the page has for its place: `KeyJ`, `Digit1`, `F5`.
 fn numbered(code: &str) -> Option<u8> {
     let one = |rest: &str, fits: fn(&u8) -> bool| Some(rest.as_bytes()).filter(|rest| rest.len() == 1).map(|rest| rest[0]).filter(fits);
@@ -30,7 +33,8 @@ fn numbered(code: &str) -> Option<u8> {
     } else if let Some(digit) = code.strip_prefix("Digit") {
         one(digit, u8::is_ascii_digit)
     } else {
-        (1..=12).find(|n| code == format!("F{n}")).map(|n| b'o' + n) // F1 is 112
+        let beside = BESIDE.into_iter().find(|(name, _)| *name == code).map(|(_, number)| number);
+        beside.or_else(|| (1..=12).find(|n| code == format!("F{n}")).map(|n| b'o' + n)) // F1 is 112
     }
 }
 
@@ -44,19 +48,27 @@ impl Keys {
     /// `None` when there is a key among them that will not do.
     fn read(said: &str) -> Option<Keys> {
         let mut parts: Vec<&str> = said.trim().split('+').collect();
-        let sign = parts.pop()?;
+        let sign = parts.pop()?.parse().ok()?;
         let place = numbered(parts.pop()?)?;
         let held = HELD.map(|name| parts.contains(&name));
-        // The number is another one while a language is on that does not write in these letters.
-        let alike = |sign: &u8| sign.is_ascii_uppercase() && place.is_ascii_uppercase() || sign.is_ascii_digit() && place.is_ascii_digit();
-        let sign = sign.parse().ok().filter(alike).unwrap_or(place);
+        let sign = match (place, sign) {
+            (b'0'..=b'9' | b'p'..=b'{', _) => place, // where digits come with Shift, the number is that of the other sign
+            (_, b'A'..=b'Z') => sign,
+            (b'A'..=b'Z', 0 | 229) => place, // a language is on that does not write in these letters
+            _ => return None,
+        };
         (held.iter().filter(|is| **is).count() == parts.len()).then_some(Keys { held, place, sign })
     }
 
     fn kept(self) -> String {
-        let code = if self.place.is_ascii_uppercase() { "Key" } else if self.place.is_ascii_digit() { "Digit" } else { "" };
+        let code = match (self.place, BESIDE.into_iter().find(|(_, number)| *number == self.place)) {
+            (_, Some((name, _))) => name.to_string(),
+            (b'A'..=b'Z', _) => format!("Key{}", written(self.place)),
+            (b'0'..=b'9', _) => format!("Digit{}", written(self.place)),
+            _ => written(self.place),
+        };
         let held = HELD.iter().zip(self.held).filter(|(_, is)| *is).map(|(name, _)| format!("{name}+"));
-        held.collect::<String>() + &format!("{code}{}+{}", written(self.place), self.sign)
+        held.collect::<String>() + &format!("{code}+{}", self.sign)
     }
 
     /// Two are held at least, and one of them is Control or Command. With fewer the keys are taken from every app that has
@@ -191,7 +203,7 @@ mod system {
     /// The places of A to Z, 0 to 9 and F1 to F12.
     const LETTERS: [u8; 26] = [0x00, 0x0b, 0x08, 0x02, 0x0e, 0x03, 0x05, 0x04, 0x22, 0x26, 0x28, 0x25, 0x2e, 0x2d, 0x1f, 0x23, 0x0c, 0x0f, 0x01, 0x11, 0x20, 0x09, 0x0d, 0x07, 0x10, 0x06];
     const DIGITS: [u8; 10] = [0x1d, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1a, 0x1c, 0x19];
-    const OTHERS: [u8; 12] = [0x7a, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6d, 0x67, 0x6f];
+    const LARGE: [u8; 12] = [0x7a, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6d, 0x67, 0x6f];
 
     static DOES: Mutex<Option<Box<dyn Fn() + Send>>> = Mutex::new(None);
 
@@ -225,7 +237,14 @@ mod system {
         u32::from(match number {
             b'A'..=b'Z' => LETTERS[usize::from(number - b'A')],
             b'0'..=b'9' => DIGITS[usize::from(number - b'0')],
-            _ => OTHERS[usize::from(number - b'p')],
+            b'p'..=b'{' => LARGE[usize::from(number - b'p')],
+            186 => 0x29,
+            188 => 0x2b,
+            190 => 0x2f,
+            191 => 0x2c,
+            219 => 0x21,
+            221 => 0x1e,
+            _ => 0x27,
         })
     }
 
@@ -331,8 +350,16 @@ mod tests {
         let french = read("ctrl+alt+KeyQ+65");
         assert_eq!((french.place, french.sign), (b'Q', b'A'), "a French keyboard has an A there");
         assert_eq!(read(&french.kept()), french);
-        for other in ["229", "0", "999", "x", "", "49"] {
-            assert_eq!(read(&format!("ctrl+alt+KeyJ+{other}")).sign, b'J', "{other} is no letter");
+        let other = read("ctrl+shift+Semicolon+77");
+        assert_eq!((other.place, other.sign), (186, b'M'), "and its M is where an American one has none");
+        assert_eq!(read(&other.kept()), other);
+        assert_eq!(Keys::read("ctrl+shift+KeyM+188"), None, "it has a comma where the M is");
+        assert_eq!(read("ctrl+alt+Digit1+55").sign, b'1', "a digit stands with another sign there, and is still the digit");
+        for unknown in ["229", "0"] {
+            assert_eq!(read(&format!("ctrl+alt+KeyJ+{unknown}")).sign, b'J', "a language is on that does not write in letters");
+        }
+        for wrong in ["999", "x", "", "49"] {
+            assert_eq!(Keys::read(&format!("ctrl+alt+KeyJ+{wrong}")), None, "{wrong}");
         }
         let said = [french.said(), read("ctrl+alt+shift+meta+F12+123").said(), read("shift+meta+Digit7+55").said()];
         assert_eq!(said, if cfg!(target_os = "macos") { ["⌃⌥A", "⌃⌥⇧⌘F12", "⇧⌘7"] } else { ["Ctrl+Alt+A", "Ctrl+Alt+Shift+Win+F12", "Shift+Win+7"] });
@@ -341,7 +368,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_mac_has_numbers_of_its_own() {
-        let all: Vec<u8> = (b'A'..=b'Z').chain(b'0'..=b'9').chain(112..=123).collect();
+        let all: Vec<u8> = (b'A'..=b'Z').chain(b'0'..=b'9').chain(112..=123).chain(BESIDE.map(|(_, number)| number)).collect();
         let places: std::collections::HashSet<u32> = all.iter().map(|number| system::place(*number)).collect();
         assert_eq!(places.len(), all.len(), "no two are in one place");
         assert_eq!([b'A', b'J', b'Z', b'0', b'5', b'6', 112, 123].map(system::place), [0x00, 0x26, 0x06, 0x1d, 0x17, 0x16, 0x7a, 0x6f]);
