@@ -24,7 +24,7 @@ const POSES = '.cat, .thing, .mug, .ball, .spot, .nip, .pouch'; // what stands o
 const PARTS = '.body, .shade, .grip, .pic, .pic > img, .spine, .band, .veil, .part, .mug > *'; // and what of that is drawn
 const NOTED = 4000; // ms: so long it says that there is a photo
 
-let snaps = false; // photos can be kept: not in the introduction, nor on the page in the browser
+let snaps = false; // photos can be kept: not in the introduction
 let snapping = false; // one is being made
 let noted = null; // what is said about the last one: { el, timer }
 

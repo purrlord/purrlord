@@ -71,6 +71,15 @@ h1 {
   word-break: normal;
 }
 
+/* No line with one letter of a word: Safari goes by the first of the two, Chrome by the second. */
+.page p {
+  text-wrap: pretty;
+}
+
+:lang(ja) .page p {
+  word-break: auto-phrase;
+}
+
 .top {
   display: flex;
   align-items: center;
@@ -136,6 +145,12 @@ h1:lang(ko),
   margin-top: 24px;
 }
 
+.page .trust {
+  margin-top: 8px;
+  color: var(--text);
+  font-size: 16px;
+}
+
 .page .get {
   display: flex;
   flex-wrap: wrap;
@@ -145,17 +160,27 @@ h1:lang(ko),
   font-size: 16px;
 }
 
-.get a {
+/* What is most wanted, and what there is beside it. */
+.page :is(.main, .other) {
+  box-sizing: border-box;
   padding: 12px 24px;
+  border: 1px solid var(--text);
   border-radius: 12px;
   background: var(--text);
   color: var(--wall);
   font: 700 18px/1.35 var(--face);
   text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.get a:hover {
-  background: var(--dark-up);
+.page .other {
+  background: none;
+  color: var(--text);
+}
+
+.page [hidden] {
+  display: none;
 }
 
 .play {
@@ -211,9 +236,23 @@ h1:lang(ko),
 [data-toy="spray"] { --nth: 4; }
 [data-toy="nip"] { --nth: 5; }
 
+/* The camera is the last in the other picture of the app: see .as-photo in cats.css. */
+[data-toy="photo"] i {
+  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+}
+
 @media (hover: hover) {
   .toys button:hover {
     background: var(--panel);
+  }
+
+  .page .main:hover {
+    background: var(--dark-up);
+  }
+
+  .page .other:hover,
+  dialog form button:not([class]):hover {
+    background: var(--picked);
   }
 }
 
@@ -230,6 +269,77 @@ h1:lang(ko),
 :is(a, button, select):focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+/* The files there are of the app, and a photo that was taken. */
+dialog {
+  box-sizing: border-box;
+  width: min(520px, 100% - 32px);
+  max-width: none;
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--soft);
+  box-shadow: 0 1px 2px var(--shade), 0 12px 24px var(--shade);
+  font-size: 16px;
+}
+
+dialog:focus-visible {
+  outline: none;
+}
+
+dialog::backdrop {
+  background: var(--shade);
+}
+
+dialog h2 {
+  margin: 0;
+  color: var(--text);
+  font: 700 18px/1.35 var(--font);
+}
+
+dialog section + section {
+  margin-top: 32px;
+}
+
+.choices,
+dialog form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page .choices {
+  margin: 12px 0;
+}
+
+dialog form {
+  margin-top: 24px;
+}
+
+dialog form button:not([class]) {
+  margin-left: auto;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: 400 16px/1.35 var(--font);
+  cursor: pointer;
+}
+
+dialog.photo {
+  width: min(720px, 100% - 32px);
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
 }
 
 .floor {
@@ -289,7 +399,7 @@ h1:lang(ko),
   }
 
   .lead {
-    max-width: 480px;
+    max-width: 520px;
   }
 
   .how {
@@ -350,7 +460,7 @@ h1:lang(ko),
   }
 
   main {
-    margin-top: 16px;
+    margin-top: 12px;
   }
 
   h1 {
@@ -358,14 +468,25 @@ h1:lang(ko),
   }
 
   .page .lead {
-    margin-top: 12px;
+    margin-top: 8px;
   }
 
   .page .get,
   .play {
-    margin-top: 16px;
+    margin-top: 12px;
   }
 
+  .page .get {
+    flex-wrap: nowrap;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .get .main {
+    flex: none;
+  }
+
+  .page .trust,
   .how {
     font-size: 14px;
   }
@@ -412,8 +533,7 @@ h1:lang(ko),
     font-size: 24px;
   }
 
-  .page .lead,
-  .page .get {
+  .page .lead {
     font-size: 14px;
   }
 }
@@ -422,7 +542,7 @@ h1:lang(ko),
 @media (max-height: 480px) and (min-width: 641px) {
   main {
     display: grid;
-    grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    grid-template: auto auto 1fr / minmax(0, 1fr) minmax(0, 1fr);
     gap: 0 32px;
     margin-top: 12px;
   }
@@ -433,6 +553,10 @@ h1:lang(ko),
     font-size: 14px;
   }
 
+  .trust {
+    grid-row: 3;
+  }
+
   .page .get,
   .play {
     grid-column: 2;
@@ -440,6 +564,7 @@ h1:lang(ko),
   }
 
   .play {
+    grid-row: 2 / span 2;
     margin-top: 8px;
   }
 

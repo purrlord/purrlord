@@ -4,7 +4,7 @@ My landlord said no cats. My computer didn't.
 
 English | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-Purrlord shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you. It runs on macOS, and there is an early version for Windows 11.
+Purrlord shows your coding-agent sessions as cats at the bottom of the screen. When a cat's speech bubble turns yellow, that session is waiting for you. It runs on macOS, and there is an early version for Windows 11. [How to install it](#install) is further down.
 
 ![Four cats and a kitten at work, one of them with a yellow speech bubble](docs/demo.gif)
 
