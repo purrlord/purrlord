@@ -3024,13 +3024,15 @@ function warm(name) {
   const { dye } = MOVES[name];
   if (!dye) return loads(name, img, `sprites/${name}.webp`);
   const wanted = () => warmed.get(name) === img; // or it was let go of meanwhile
-  dyed(...dye).then(
-    (at) => (wanted() ? loads(name, img, at) : URL.revokeObjectURL(at)),
-    () => wanted() && loads(name, img, `sprites/${dye[1]}.webp`), // better in the wrong coat than not there
-  );
+  const plain = () => wanted() && loads(name, img, `sprites/${dye[1]}.webp`); // better in the wrong coat than not there
+  dyed(...dye).then((at) => {
+    const gone = () => URL.revokeObjectURL(at);
+    if (!wanted()) return gone();
+    loads(name, img, at, () => (plain(), gone()));
+  }, plain);
 }
 
-function loads(name, img, at) {
+function loads(name, img, at, fails = () => say({ pictures: [[name, 'missing']] })) {
   img.src = at;
   img.decode().then(
     () => {
@@ -3040,7 +3042,7 @@ function loads(name, img, at) {
       poke();
       say({ pictures: [[name, img.naturalWidth, img.naturalHeight]], held: Math.round(total(warmed.keys())) });
     },
-    () => say({ pictures: [[name, 'missing']] }),
+    fails,
   );
 }
 

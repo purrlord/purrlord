@@ -117,6 +117,7 @@ const window = {
   },
 };
 const unread = new Set(); // pictures that take for ever to read
+let spoilt = null; // and those that cannot be read, a pattern
 const awaited = new Map(); // and what is waited for with each
 const unread_ = (name) => { for (const list of ['warmed', 'seen', 'since']) vm.runInContext(list, context).delete(name); }; // as if it had never been asked for
 const done = (value) => ({ then: (ok) => done(ok ? ok(value) : value), catch: () => done(value) }); // read at once: the test's clock does not wait for promises
@@ -132,7 +133,7 @@ const page = (window) => ({
   Image: function () { // a picture is an element too
     const img = element('img');
     const waits = []; // told once the test lets the picture be read
-    img.decode = () => (unread.has(img.src) ? { then: (read) => { waits.push(read); awaited.set(img.src, () => waits.splice(0).forEach((fn) => fn())); } } : done());
+    img.decode = () => (spoilt?.test(img.src) ? { then: (_, no) => void no(new Error('cannot be read')) } : unread.has(img.src) ? { then: (read) => { waits.push(read); awaited.set(img.src, () => waits.splice(0).forEach((fn) => fn())); } } : done());
     return img;
   },
   devicePixelRatio: 2,
@@ -8262,6 +8263,17 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.equal(pic.film.src, `sprites/${move.replace('black', 'tuxedo')}.webp`);
   assert.equal(live.size, 0);
   dyer.fails = false;
+
+  // Or it is dyed, and cannot be read: the same, and it is let go of.
+  kept.coats = JSON.stringify({ a: 'black' });
+  spoilt = /^blob:/;
+  ({ own, run, all } = await opened());
+  send(['a', 'work']);
+  advance(30_000);
+  const [other] = all.values();
+  assert.equal(other.pic.film.src, `sprites/${other.move.replace('black', 'tuxedo')}.webp`);
+  assert.equal(live.size, 0);
+  spoilt = null;
 
   // Nothing here can dye: there are the four, and who was a black one is one of them.
   forgets();
