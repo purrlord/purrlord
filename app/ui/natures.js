@@ -6,7 +6,8 @@
    jump, and `dares`: how often it tries at a toy that is out of reach. `crouch`: how long it is set to jump from where it
    stands. `rests`: how long after a jump before the next. `most`: how high its middle comes. `fleet`: its share of
    the top speed. `sets`: it never jumps out of a run, only when it has stopped and crouched. `ground`: a toy on the
-   ground is what it is after. `aloof`: it looks away until it comes.
+   ground is what it is after. `aloof`: it looks away until it comes. `glee`: how it bounces after a toy as a kitten, where
+   that is not as GLEE says. Every one of them does bounce.
 
    `highs`: its way with catnip. `waits`: how long it looks before it runs, s. `aloof`: it then turns its back to it for so
    long, as if it did not care. `sniffs` and `rubs`: for how long, s. `spins`: how often it goes right over before it stays
@@ -23,7 +24,8 @@
    or the prank. `airs`: what only it does, see AIRS, and `kit` what it does instead as a kitten. */
 const NATURES = {
   tease: { // does not let on that it likes you, and looks whether you are looking
-    plays: { looks: [0.7, 1.1], keen: 0.85, dares: 0.6, crouch: [0.3, 0.5], rests: [0.9, 1.8], most: 300, fleet: 0.95, aloof: true }, // looks away, comes last, and jumps the highest
+    plays: { looks: [0.7, 1.1], keen: 0.85, dares: 0.6, crouch: [0.3, 0.5], rests: [0.9, 1.8], most: 300, fleet: 0.95, aloof: true,
+      glee: { reach: 650, pause: [0.8, 1.6], trips: 0.2, bored: 0.25 } }, // looks away, comes last, and jumps the highest
     highs: { waits: [0.2, 0.3], aloof: 2, sniffs: [0.2, 0.4], spins: 2, dazed: [6, 9] }, // and then it is the wildest of them
     claws: { leans: 0.8, bouts: [3, 3], calm: 2.4 }, // takes its time, and looks whether you see it
     wheel: { walk: [10, 20], trot: [4, 8], dash: [2, 3.5], wild: 0.15, halts: 0.5 },
@@ -32,7 +34,8 @@ const NATURES = {
     airs: ['rump', 'huff'], kit: ['rump'],
   },
   lovebug: { // is there before you have called
-    plays: { looks: [0.1, 0.2], keen: 0.65, dares: 0.2, crouch: [0.35, 0.5], rests: [0.6, 1.3], most: 250, fleet: 1 }, // comes at once, but not for the toy
+    plays: { looks: [0.1, 0.2], keen: 0.65, dares: 0.2, crouch: [0.35, 0.5], rests: [0.6, 1.3], most: 250, fleet: 1,
+      glee: { trips: 0.45 } }, // comes at once, but not for the toy
     highs: { waits: [0.06, 0.14], sniffs: [0.3, 0.6], spins: 1, rubs: [0.6, 1], dazed: [4, 7] },
     claws: { leans: 0.5, bouts: [3, 3], calm: 1.2 },
     wheel: { walk: [6, 12], trot: [5, 10], dash: [2, 4], wild: 0.3, halts: 0.45 },
@@ -41,7 +44,8 @@ const NATURES = {
     airs: ['greet', 'beg'], kit: ['snug'],
   },
   lookout: { // has to see what that is, from here
-    plays: { looks: [0.25, 0.45], keen: 0.8, dares: 0.3, crouch: [0.55, 0.8], rests: [0.8, 1.6], most: 295, fleet: 0.95, sets: true }, // stalks it for long, and jumps once and well
+    plays: { looks: [0.25, 0.45], keen: 0.8, dares: 0.3, crouch: [0.55, 0.8], rests: [0.8, 1.6], most: 295, fleet: 0.95, sets: true,
+      glee: { reach: 950, burst: [0.8, 1.6], pause: [0.8, 1.4], trips: 0.15, turns: 0.2, bored: 0.05 } }, // stalks it for long, and jumps once and well
     highs: { waits: [0.14, 0.28], sniffs: [0.5, 0.9], spins: 0, rubs: [0.5, 0.9], dazed: [3, 5] },
     claws: { leans: 0.6, bouts: [4, 4, 4], calm: 0.8 }, // like clockwork
     wheel: { walk: [4, 8], trot: [7, 14], dash: [3, 6], wild: 0.5, halts: 0.35 },
@@ -50,7 +54,8 @@ const NATURES = {
     airs: ['meer', 'hide'], kit: ['meer'],
   },
   rascal: { // anything that moves is a game, and so is what does not
-    plays: { looks: [0.15, 0.25], keen: 0.95, dares: 0.5, crouch: [0.3, 0.4], rests: [0.1, 0.4], most: 270, fleet: 1 }, // first there, and jumps the most
+    plays: { looks: [0.15, 0.25], keen: 0.95, dares: 0.5, crouch: [0.3, 0.4], rests: [0.1, 0.4], most: 270, fleet: 1,
+      glee: { fleet: 0.48, reach: 1000, burst: [2, 3.6], pause: [0.3, 0.7], bursts: [3, 6], tired: [1.5, 3], trips: 0.45, turns: 0.5, bored: 0.04 } }, // first there, and jumps the most
     highs: { waits: [0.06, 0.14], sniffs: [0.3, 0.5], spins: 1, rubs: [0.4, 0.7], dazed: [4, 7] },
     claws: { leans: 0.2, bouts: [2, 2, 3], calm: 0.3, quick: 1.3 }, // can't get enough of it
     wheel: { walk: [2, 4], trot: [4, 8], dash: [6, 12], wild: 0.85, halts: 0.25 },
@@ -59,7 +64,8 @@ const NATURES = {
     airs: ['crab'], kit: ['crab'],
   },
   lounger: { // it is too far from here
-    plays: { looks: [0.4, 0.7], keen: 0.4, dares: 0.1, crouch: [0.3, 0.45], rests: [0.8, 1.6], most: 230, fleet: 0.9, ground: true }, // takes what falls to the ground
+    plays: { looks: [0.4, 0.7], keen: 0.4, dares: 0.1, crouch: [0.3, 0.45], rests: [0.8, 1.6], most: 230, fleet: 0.9, ground: true,
+      glee: { fleet: 0.34, reach: 500, burst: [0.7, 1.4], pause: [1, 2], bursts: [1, 2], tired: [5, 8], trips: 0.3, turns: 0.3, bored: 0.4 } }, // takes what falls to the ground
     highs: { waits: [0.1, 0.22], sniffs: [0.4, 0.8], spins: 0, rubs: [0.5, 0.9], dazed: [5, 9] },
     claws: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
     wheel: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
@@ -68,7 +74,8 @@ const NATURES = {
     airs: ['splat'], kit: ['nod'],
   },
   neatnik: { // has just washed
-    plays: { looks: [0.35, 0.6], keen: 0.65, dares: 0.15, crouch: [0.45, 0.65], rests: [0.9, 1.7], most: 260, fleet: 0.95, sets: true }, // only jumps when it is sure
+    plays: { looks: [0.35, 0.6], keen: 0.65, dares: 0.15, crouch: [0.45, 0.65], rests: [0.9, 1.7], most: 260, fleet: 0.95, sets: true,
+      glee: { fleet: 0.4, trips: 0.1, turns: 0.15, bored: 0.15 } }, // only jumps when it is sure
     highs: { waits: [0.2, 0.35], sniffs: [0.7, 0.95], spins: 0, rubs: [0.4, 0.7], dazed: [2, 3.5] },
     claws: { leans: 0.6, bouts: [3, 3, 3], calm: 1.4 },
     wheel: { walk: [6, 12], trot: [6, 11], dash: [2, 4], wild: 0.25, halts: 0.4 },
@@ -95,6 +102,13 @@ function playful(cat) {
   return young(cat.coat) ? { ...plays, crouch: [0.4, 0.8], rests: [0.8, 2], most: 112, fleet: toddle(cat.coat).speed / FLEET, sets: true, aloof: false } : plays;
 }
 const heady = (cat) => (young(cat.coat) ? GIDDY : NATURES[cat.nature].highs);
+
+/* What it is like has changed, and it is after a toy. */
+function replays(cat) {
+  if (!cat.sport) return;
+  cat.sport.ways = playful(cat);
+  if (young(cat.coat)) cat.sport.glee = gleeful(cat);
+}
 
 /* How much more often than another cat it does this: it still does everything now and then. */
 const LIKED = 1.5;
@@ -202,7 +216,7 @@ function tempers(cat, kind, now) {
   if (cat.nature === kind) return;
   cat.self.nature = kind;
   saves();
-  if (cat.sport) cat.sport.ways = playful(cat);
+  replays(cat);
   cat.airy = 0;
   say({ cat: cat.id, nature: kind });
   const free = cat.state === 'rest' && !(cat.held || cat.hung || cat.busy || cat.sport || cat.arc || cat.pours || cat.comes) && cat.step?.to == null && !cat.move.includes('-sleep');

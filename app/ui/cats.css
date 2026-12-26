@@ -136,7 +136,7 @@ body {
 
 /* In hand or falling: in front of the other cats and without its tag. Its shade stays on the ground. */
 .aloft {
-  z-index: 1;
+  z-index: 2;
 }
 
 .aloft .tag {
@@ -148,6 +148,11 @@ body {
    cat: that it is your turn is to be seen at any time. With less movement there is only one cat, and its tag stays. */
 .playing {
   z-index: 1;
+}
+
+/* A kitten in front of the grown ones: they are twice as large, and it would not be seen for them. */
+.playing.kit {
+  z-index: 2;
 }
 
 .lively .playing .tag {
@@ -458,7 +463,7 @@ body {
    pointer is by the other side. */
 .menu {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   display: grid;
   grid-template-columns: auto auto;
   border-radius: 12px;
@@ -862,7 +867,7 @@ body {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   will-change: transform;
   pointer-events: none;
 }

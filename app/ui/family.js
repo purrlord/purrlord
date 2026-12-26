@@ -185,7 +185,7 @@ function relieves(cat, one) {
   const free = family.cats.filter((each) => each.kit === one.kit && SCRIPTS[one.kit ? `${each.coat}kit` : each.coat] && !abroad(each, cat));
   cat.self = family.who[cat.id] = longest(free) || guest(one.coat, one.kit);
   if (menu?.cat === cat) shut('left');
-  if (cat.sport) cat.sport.ways = playful(cat);
+  replays(cat);
   if (cat.session) cat.label(cat.session);
   redress(cat);
 }

@@ -618,6 +618,8 @@ assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['쓰다듬기', 
 assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`, `as-${pressed.nature}`], 'and which of the four it is, and what it is like');
 { // Each has a picture of its own in the one sheet, and a press between two of them, or in the rim, chooses the nearer.
   const css = read('cats.css');
+  const layer = (what) => Number(css.match(new RegExp(`(?:^|\\n)${what} \\{[^}]*z-index: (\\d+)`))[1]);
+  assert.ok(layer('\\.playing') < layer('\\.playing\\.kit') && layer('\\.playing\\.kit') <= layer('\\.toy') && layer('\\.toy') < layer('\\.menu'), 'a kitten is in front of a grown cat, the toy in front of both, and the menu over all');
   const nth = (kid) => {
     const [icon] = kid.children;
     const by = icon.tagClasses[1] ? `\\.icon\\.${icon.tagClasses[1]}` : `\\.${kid.tagClasses.find((c) => c.startsWith('as-'))} \\.icon`;
@@ -4926,6 +4928,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     check();
     for (const cat of kits()) {
       assert.ok(!/-(chase|zoom|trot)/.test(cat.move), `${cat.coat} never runs: ${cat.move}`);
+      if (!cat.sport) assert.ok(!/-(bound|plop|dab)/.test(cat.move), `${cat.coat} only bounces after a toy: ${cat.move}`);
       if (/^(flub|poke)$/.test(part(cat))) { // a little hop
         if (cat.step?.to != null) assert.ok(Math.abs(cat.step.to - cat.from) < 90 && Math.abs(cat.step.to - cat.from) / cat.dur < 0.12, `${cat.coat}: ${cat.step.to - cat.from}`);
         continue;
@@ -5248,24 +5251,51 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   for (const id of ['k', 'm']) assert.ok(Math.abs(cats.get(id).where(now) - cats.get(id).home) < 240);
   heard.seats();
 
-  // A toy: they toddle after it, bat at it over their heads, jump a little, and get hold of it. When it goes too fast for
-  // them they only watch it, or fall over.
+  // A toy: they bounce after it, not half as fast as a grown one, bat at it over their heads, jump a little, and get hold of
+  // it. They stop and look about, land on their bellies, and get tired.
   clear();
   come(of('a', 'a', 'work'), of('k', 'a', 'work'), of('l', 'a', 'rest'));
   advance(20_000, look);
   const [bait, rod] = [vm.runInContext('bait', context), () => vm.runInContext('rod', context)];
   const player = cats.get('k');
+  for (const cat of kits()) cat.self.nature = 'lovebug'; // the pace and the reach of which are as GLEE says
   const sports = new Set();
   let [top, fast] = [0, 0];
+  const [least, [midair], within] = vm.runInContext('[BOUNCY, MIDAIR, within]', context);
+  const [late, steps, before] = [new Map(), new Map(), new Map()];
+  let heaped = 0;
+  const heaps = new Map();
+  let [longest, paced, stuck] = [0, 0, 0];
   const played = () => {
     check();
     for (const cat of kits()) {
       assert.ok(!/-(chase|zoom|trot|skid)/.test(cat.move), cat.move);
       const b = cat.sport;
+      const last = before.get(cat);
+      before.set(cat, b && [b, part(cat), Math.abs(b.vx) > 60 && within(b.x + 30 * b.face) === b.x + 30 * b.face ? b.strode : 0]); // held up at the end of the strip it cannot make the hop to the end
       if (!b) continue;
+      if (last?.[0] === b && last[1] === 'bound' && /plop|dab/.test(part(cat))) assert.ok(last[2] < midair, `it comes down first, and then lands on its belly or slaps: ${last[2]}`);
+      for (const other of kits()) {
+        const o = other.sport;
+        const on = o && other.id > cat.id && !b.air && !o.air && Math.abs(b.x - o.x) < 20;
+        const both = `${cat.id} ${other.id}`;
+        heaps.set(both, on ? heaps.get(both) || now : 0);
+        if (on) heaped = Math.max(heaped, now - heaps.get(both));
+      }
       sports.add(b.mode);
       if (b.air) top = Math.max(top, b.air.ch);
       else fast = Math.max(fast, Math.abs(b.vx));
+      // Quick it bounces, slow it walks: one passes over into the other where the feet agree, and that is soon.
+      const wrong = b.mode === 'run' && Math.abs(b.vx) > 8 && (Math.abs(b.vx) > least[1] ? part(cat) !== 'bound' : Math.abs(b.vx) < least[0] && part(cat) !== 'walk');
+      if (!wrong) late.delete(cat);
+      else if (!late.has(cat)) late.set(cat, now);
+      else longest = Math.max(longest, now - late.get(cat));
+      // How far it gets while its paws go so far, a quarter of a second at a time.
+      const from = steps.get(cat);
+      const on = b.mode === 'run' && !b.air && from && from.going === b.going && b.ran >= from.ran && Math.sign(b.vx) === from.way;
+      if (on && now - from.at < 250) continue;
+      if (on && b.ran - from.ran > 20) [paced, stuck] = [paced + 1, stuck + (Math.abs(b.x - from.x) < 0.6 * (b.ran - from.ran))];
+      steps.set(cat, { x: b.x, ran: b.ran, going: b.going, way: Math.sign(b.vx), at: now });
     }
   };
   const swing = (kind, secs, at) => {
@@ -5288,26 +5318,107 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   const slow = swing('rod', 90, (t) => [here + 150 * Math.sin(t / 12), line + 40 + 50 * Math.sin(t / 3)]);
   assert.ok(slow.join >= 1 && slow.catch > 0 && slow.bat > 0 && slow.jump > 0 && slow.pounce > 0, JSON.stringify(slow));
   assert.ok(sports.has('run') && sports.has('grab') && sports.has('crouch'));
-  assert.ok(top < 125 && fast < 200, `they do not jump high: ${top}, nor run: ${fast}`);
+  for (const [name, m] of Object.entries(MOVES)) if (m.marks) { // how far it has gone by the end of each frame
+    assert.equal(m.marks.length, m.n, name);
+    assert.ok(m.marks.every((mark, i) => mark > (m.marks[i - 1] || 0)), name);
+  }
+  const fleet = vm.runInContext('GLEE.fleet * FLEET', context);
+  assert.ok(top < 125 && fast > 300 && fast <= fleet + 1 && fleet < vm.runInContext('FLEET', context) / 2, `they do not jump high: ${top}, and bounce, but not half as fast as the others run: ${fast}`);
   const quick = swing('rod', 60, (t) => [here + 380 * Math.sin(t * 2.4), line + 60]);
-  assert.ok(quick.flop > 0 && sports.has('flop') && sports.has('sit'), JSON.stringify(quick));
-  // Further off than it can walk to in five seconds it stays and looks, and whatever sends it there it walks.
-  heard.point({ payload: { x: here - 330, y: floor - 60 } });
-  bait(cats.get('a'), now, 'ball');
-  const put = () => rod() && Object.assign(rod(), { bx: here - 330, obx: here - 330, bh: 15, obh: 15, free: 1 }); // nobody bats it nearer
-  put();
-  if (!player.sport) player.join(now, 0.1);
-  const [x0, since] = [player.where(now), now]; // the grown one may shove it aside
-  const as = new Set();
-  advance(3_000, () => { put(); played(); if (now > since + 700) as.add(player.sport.mode); });
-  assert.ok(Math.abs(player.sport.x - x0) < 60 && [...as].every((mode) => /^(look|sit|flop)$/.test(mode)) && player.flip, `it looks after it: ${[...as]} ${player.sport.x - x0}`);
-  vm.runInContext("quit('done', performance.now())", context);
-  advance(60_000, played);
+  const both = (what) => (slow[what] || 0) + (quick[what] || 0);
+  assert.ok(both('plop') > 0 && both('tired') > 0 && sports.has('flop') && sports.has('sit'), JSON.stringify(quick));
+  // It goes to a ball that lies as far off as it could never walk, but at one that is farther still it only looks.
+  const lying = (off, secs) => {
+    heard.point({ payload: { x: here + off, y: floor - 60 } });
+    bait(player, now, 'ball'); // by itself: a grown one on its way there shoves it along
+    const put = () => rod() && Object.assign(rod(), { bx: here + off, obx: here + off, bh: 15, obh: 15, free: 1 }); // nobody bats it nearer
+    put();
+    if (!player.sport) player.join(now, 0.1);
+    const from = player.sport.x;
+    const as = new Set();
+    advance(secs * 1000, () => { put(); played(); if (player.sport) as.add(player.sport.mode); });
+    const went = player.sport.x - from;
+    vm.runInContext("quit('done', performance.now())", context);
+    advance(60_000, played);
+    return [went, as];
+  };
+  assert.ok(lying(-330, 6)[0] < -120, 'it goes there');
+  const [still, as] = lying(-vm.runInContext('GLEE.reach', context) - 200, 3);
+  assert.ok(Math.abs(still) < 60 && [...as].every((mode) => /^(look|sit|flop|run)$/.test(mode)), `it looks after it: ${[...as]} ${still}`);
+  // What lies at its paws it takes, and a dot that does not move is left alone after a while, or the page would never rest.
+  for (const [kind, off, up] of [['rod', -110, 94], ['laser', 0, 10]]) {
+    heard.point({ payload: { x: player.where(now) + off, y: floor - up } });
+    bait(player, now, kind);
+    advance(5_000, played);
+    if (kind === 'rod') assert.ok(rod().did.catch > 0, JSON.stringify(rod().did));
+    advance(15_000, played);
+    const did = JSON.stringify(rod().did);
+    advance(20_000, played);
+    assert.deepEqual([JSON.stringify(rod().did), player.sport.mode], [did, 'sit'], kind);
+    vm.runInContext("quit('done', performance.now())", context);
+    advance(60_000, played);
+  }
+  // How thrilled it is depends on its nature: every one of them bounces, and a rascal far more than a lounger. Another
+  // nature that is chosen in the middle of it counts at once.
+  const [NATURES, GLEE] = vm.runInContext('[NATURES, GLEE]', context);
+  const bounced = {};
+  for (const nature of Object.keys(NATURES)) {
+    heard.point({ payload: { x: player.x, y: floor - 250 } });
+    bait(player, now, 'laser');
+    advance(1_000, played);
+    vm.runInContext('tempers', context)(player, nature, now);
+    assert.deepEqual({ ...player.sport.glee }, { ...GLEE, ...NATURES[nature].plays.glee }, nature);
+    bounced[nature] = 0;
+    for (let t = 0; t < 60; t += 0.05) {
+      heard.point({ payload: { x: here - 400 + 400 * Math.sin(t), y: floor - 10 } });
+      const { x } = player.sport;
+      advance(50, played);
+      if (part(player) === 'bound') bounced[nature] += Math.abs(player.sport.x - x);
+    }
+    vm.runInContext("quit('done', performance.now())", context);
+    advance(60_000, played);
+  }
+  assert.ok(Math.min(...Object.values(bounced)) > 500 && bounced.rascal > bounced.lounger * 1.5, JSON.stringify(bounced));
+  player.self.nature = 'lovebug';
   const afoot = vm.runInContext('afoot', context);
   for (const move of ['chase', 'zoom', 'trot']) assert.match(afoot(player, { move: `${player.coat}-${move}-flow`, seq: [0], speed: 200, to: 5 }).move, /kit-walk/);
   assert.match(afoot(player, { move: `${player.coat}-stalk-flow`, seq: [0], speed: 85, to: 5 }).move, /kit-walk/);
   assert.equal(afoot(cats.get('a'), { move: 'tabby-chase-flow', speed: 200, to: 5 }).move, 'tabby-chase-flow');
-  swing('laser', 40, (t) => [here + 120 * Math.sin(t / 8), 10]);
+  const dot = swing('laser', 60, (t) => [here + 120 * Math.sin(t / 8), 10]);
+  assert.ok(dot.dab > 0 && dot.catch === 0, `it slaps the dot and looks under its paws: ${JSON.stringify(dot)}`);
+  // Nobody stands on a kitten: the grown one runs past it, and that is all.
+  assert.ok(longest < 400, `feet that do not go with how fast it is: ${longest} ms`);
+  assert.ok(heaped < 2_000, `one kitten sits on another: ${heaped} ms`);
+  let [near, all] = [0, 0];
+  const apart = () => {
+    played();
+    const [p, q] = [player.sport, cats.get('a').sport];
+    if (!p || !q || p.air || q.air || p.mode === 'flop') return; // flat on its belly it cannot get out of the way
+    all++;
+    if (Math.abs(p.x - q.x) < 44 && Math.abs(p.vx) < 150 && Math.abs(q.vx) < 150) near++;
+  };
+  heard.point({ payload: { x: here, y: floor - 250 } });
+  bait(cats.get('a'), now, 'rod');
+  for (let t = 0; t < 60; t += 0.05) {
+    heard.point({ payload: { x: here + 200 * Math.sin(t / 3), y: floor - line - 50 * Math.sin(t) } });
+    advance(50, apart);
+  }
+  assert.ok(all > 200 && near / all < 0.05, `they stand on each other: ${near} of ${all}`);
+  assert.ok(paced > 100 && stuck / paced < 0.15, `on the spot with its paws going: ${stuck} of ${paced}`);
+  // With less movement the game is over at once, and in the next one nobody goes anywhere.
+  heard.calm({ payload: true });
+  assert.ok(kits().every((cat) => !cat.sport));
+  advance(1_000);
+  bait(player, now, 'rod');
+  const put = player.where(now);
+  for (let t = 0; t < 10; t += 0.1) {
+    heard.point({ payload: { x: here + 200 * Math.sin(t), y: floor - 120 } });
+    advance(100, () => { for (const cat of kits()) assert.ok(!cat.sport && !/-(bound|plop|dab)/.test(cat.move), cat.move); });
+  }
+  assert.equal(player.where(now), put);
+  heard.calm({ payload: false });
+  heard.point({ payload: null });
+  advance(60_000);
   heard.point({ payload: { x: player.x, y: floor - 60 } });
   bait(player, now, 'ball');
   advance(26_000, played);
@@ -6328,6 +6439,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
       if (cat.lifted === tall && !beside(cat)) assert.equal(run('near'), cat); // or it has just lain down, and its tag with it
     }
     alone(cat);
+    hover(cat); // its head may have come down in the round before, and its tag from under the pointer
     for (const x of [-90, -45, 45, 90]) assert.equal(still(cat, x, cat.lifted + 30, 200), 0, 'and to either side of it');
     still(cat, 150, cat.lifted + 30, 200);
     assert.ok(!cat.peeks, 'past the end of it it goes');
