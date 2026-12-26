@@ -46,14 +46,16 @@ impl Session {
     pub fn enter(self, now: u64, look: &mut Look) {
         let ago = |at: u64| now.saturating_sub(at) / 60_000;
         let silent = ago(self.written);
-        let pending = self.tail.pending.as_ref();
+        // One that would have answered by now waits for you, whatever was called after it.
+        let late = self.tail.asked.as_ref().filter(|_| self.tail.due.is_some_and(|due| now >= due));
+        let pending = late.or(self.tail.pending.as_ref());
         let (state, doing, detail, mins) = match self.turn {
             Turn::Open => {
                 if !self.sure && silent >= if pending.is_some() { REST_MIN } else { STUCK_MIN } {
                     return;
                 }
                 let (state, doing) = match pending {
-                    Some(call) if call.tool == PERMIT || self.tail.due.is_some_and(|due| now >= due) => busy("waiting", "permission", Some(&self.tail), silent),
+                    Some(call) if call.tool == PERMIT || late.is_some() => busy("waiting", "permission", Some(&self.tail), silent),
                     _ => busy("busy", "", Some(&self.tail), silent),
                 };
                 let mins = if state == State::Work { 0 } else { pending.and_then(|call| call.at).map_or(silent, ago) };
@@ -129,8 +131,9 @@ mod tests {
         assert_eq!(shows(session(Turn::Open, PERMIT, 3, true)), shown(State::Wait, "permit", "it", 3));
         assert_eq!(shows(session(Turn::Open, "", 90, true)), shown(State::Work, "think", "", 0));
         // One that would have answered by now has stopped to ask.
-        let due = |at: u64| { let one = session(Turn::Open, "Bash", 1, true); Session { tail: Tail { due: Some(at), ..one.tail.clone() }, ..one } };
-        assert_eq!(shows(due(1_000_000_000)), shown(State::Wait, "permit", "it", 1));
+        let first = Call { tool: "Bash".into(), about: "the first".into(), ..Call::default() };
+        let due = |at: u64| { let one = session(Turn::Open, "Bash", 1, true); Session { tail: Tail { asked: Some(first.clone()), due: Some(at), ..one.tail.clone() }, ..one } };
+        assert_eq!(shows(due(1_000_000_000)), shown(State::Wait, "permit", "the first", 1));
         assert_eq!(shows(due(1_000_000_001)), shown(State::Work, "run", "it", 0));
         // Nobody knows whether it still runs: it is not kept at work for ever.
         assert_eq!(shows(session(Turn::Open, "", STUCK_MIN - 1, false)), shown(State::Work, "think", "", 0));

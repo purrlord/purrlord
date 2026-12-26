@@ -11,6 +11,8 @@
 //! and goes on in the background, and that time stands still while you are asked. So a call that has had no answer for
 //! longer than that waits for you. Other calls may take as long as they like, and show as stuck after ten minutes. A
 //! question it asks is a call like any other, so that is seen at once.
+//!
+//! Of several calls that are made at once, each is answered only when those before it have been.
 
 use crate::session::{file, foremost, written, Session, Turn, PERMIT};
 use crate::system::held;
@@ -206,9 +208,10 @@ const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_comple
 /// there are: when none of them begins a turn, there has not been one. Otherwise the turn began before them and goes on,
 /// for its end would be among them. `alone` says that the session was not opened by you.
 fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
-    let mut open: Vec<(String, Call, Option<u64>)> = Vec::new(); // each with when it would have answered at the latest
+    let mut open: Vec<(String, Call, Option<u64>)> = Vec::new(); // each with how long it takes at the most
     let mut tail = Tail::default();
     let mut turn = (!whole).then_some(Turn::Open);
+    let mut answered = 0; // when the last answer was written down
     let mut free = false; // it never asks for permission, so a call that takes long just takes long
     let mut yours = true; // it is you who is asked for one, and not a reviewer that Codex starts for it
     let whose = |trigger: Option<&str>| if alone || trigger.is_some_and(|by| by.starts_with("automation")) { "scheduled" } else { "human" };
@@ -246,20 +249,23 @@ fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
             ("response_item", "function_call" | "custom_tool_call" | "local_shell_call") => {
                 let call = Call { at, ..call(payload) };
                 tail.last = Some(call.clone());
-                let due = at.zip(within(payload)).map(|(at, most)| at + most + SLACK);
-                open.push((payload["call_id"].as_str().unwrap_or("").to_string(), call, due));
+                open.push((payload["call_id"].as_str().unwrap_or("").to_string(), call, within(payload)));
             }
             ("response_item", kind) if kind.ends_with("_call_output") => {
                 let id = payload["call_id"].as_str().unwrap_or("");
                 open.retain(|(call, ..)| call != id);
+                answered = at.unwrap_or(answered);
             }
             _ => {}
         }
     }
-    let asks = |call: &Call| call.tool == PERMIT || doing(&call.tool) == "ask";
-    let due = open.iter().filter_map(|(.., due)| *due).min();
-    tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: free && !asks(&call), ..call });
-    tail.due = due.filter(|_| !free && yours && !tail.pending.as_ref().is_some_and(asks));
+    let question = |call: &Call| call.tool == PERMIT || doing(&call.tool) == "ask";
+    // Only the first can be late: those after it may have to wait for it. Its own time may have begun with the answer
+    // before it.
+    let due = open.first().and_then(|(_, call, most)| Some(call.at?.max(answered) + (*most)? + SLACK));
+    tail.asked = open.first().map(|(_, call, _)| call.clone());
+    tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: free && !question(&call), ..call });
+    tail.due = due.filter(|_| !free && yours && !tail.pending.as_ref().is_some_and(question));
     (turn, tail)
 }
 
@@ -604,6 +610,30 @@ mod tests {
         assert_eq!(watcher.scan(), Scan::default());
         watcher.watch(Tool::Codex, true);
         assert!(!watcher.scan().cats.is_empty());
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    /// A session that began `ago` ms ago and may ask you, with calls that were made at once a second later.
+    fn asked(folder: &Folder, ago: u64, more: &[String]) -> Vec<String> {
+        let at = folder.now - ago;
+        let policy = line(at, "turn_context", json!({"approval_policy": "on-request", "approvals_reviewer": "user"}));
+        folder.session("25", "s", 1, json!({}), &[&[began(at), policy], more].concat());
+        shown(&folder.watcher().scan())
+    }
+
+    /// Codex writes the answers down in the order of the calls, so one that is done may have to wait for the one before.
+    #[test]
+    fn of_several_calls_the_first_is_the_one_that_waits_for_you() {
+        let mut folder = Folder::new("several");
+        folder.lock("s", true);
+        let at = folder.now - 17_000;
+        let quick = |id: &str| calls(at, id, "exec_command", json!({"cmd": "cargo publish"}));
+        let slow = |id: &str| calls(at, id, "exec_command", json!({"cmd": "cargo test", "yield_time_ms": 30_000}));
+        assert_eq!(asked(&folder, 18_000, &[quick("a"), slow("b")]), ["codex:s Wait permit [my.proj] [cargo publish] 0"]);
+        assert_eq!(asked(&folder, 18_000, &[slow("a"), quick("b")]), ["codex:s Work run [my.proj] [cargo publish] 0"], "the first may take that long");
+        assert_eq!(asked(&folder, 18_000, &[calls(at, "a", "wait_agent", json!({})), quick("b")]), ["codex:s Work run [my.proj] [cargo publish] 0"], "and this one as long as it likes");
+        // The second had its turn only once you had said yes to the first.
+        assert_eq!(asked(&folder, 18_000, &[quick("a"), quick("b"), answers(folder.now - 1_000, "a")]), ["codex:s Work run [my.proj] [cargo publish] 0"]);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }

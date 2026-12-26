@@ -117,6 +117,9 @@ pub struct Call {
 pub struct Tail {
     /// A tool that was called and has not answered yet.
     pub pending: Option<Call>,
+    /// Of several such calls, the one that a permission would be asked for. They get their turns in their order, and
+    /// `pending` is the last of them.
+    pub asked: Option<Call>,
     /// The last tool that was called.
     pub last: Option<Call>,
     /// Who opened the last turn: human, scheduled, peer, host_synthetic or task_notification.
@@ -125,8 +128,8 @@ pub struct Tail {
     pub opened: Option<u64>,
     /// The closing line of the last answer, when it is a question.
     pub question: Option<String>,
-    /// When the pending call would have answered at the latest, in milliseconds since 1970, had it not stopped to ask
-    /// you for a permission. `None` when nothing says how long it may take.
+    /// When `asked` would have answered at the latest, in milliseconds since 1970, had it not stopped to ask you for a
+    /// permission. `None` when nothing says how long it may take.
     pub due: Option<u64>,
 }
 
