@@ -5915,6 +5915,70 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   reseat();
 }
 
+{ // What nobody was looking at, or what changed under the cats: each of these went wrong once.
+  const run = (code) => vm.runInContext(code, context);
+  const [luck, reseat, seatX] = ['seed', 'reseat', 'seatX'].map(run);
+  const BODY = run('BODY');
+  const wide = (width) => { window.innerWidth = width; reseat(); };
+  const nobody = () => { heard.point({ payload: null }); send(); advance(60_000, check); assert.equal(cats.size, 0); };
+  const onIt = () => Boolean(calls.grab.at(-1)?.on);
+  const put = (cat, x, wait = 5_000) => {
+    const y = 480 - 8 - cat.up - 30;
+    stage.heard.pointerdown(press(cat.where(now), y));
+    const from = cat.where(now);
+    for (let i = 1; i <= 20; i++) {
+      advance(40);
+      stage.heard.pointermove({ clientX: from + ((x - from) * i) / 20, clientY: y, buttons: 1 });
+    }
+    advance(4_000); // the hand holds still until it hangs still: nothing is thrown
+    stage.heard.pointerup({});
+    advance(wait);
+  };
+  wide(2560);
+  nobody();
+  heard.seats();
+
+  // The pointer holds still, and is not heard of again. A cat that walks past it leaves the clicks to what is behind it, and
+  // one that sits down there takes them, as if the pointer had come to it.
+  const [first, past] = [seatX(0), seatX(0) + 60];
+  for (const [x, sits] of [[first, true], [past, false]]) {
+    calls.grab.length = 0;
+    heard.point({ payload: { x, y: 480 - 8 - 25 } });
+    send('wait');
+    const cat = cats.get('s0');
+    let by = false;
+    advance(20_000, () => {
+      if (cat.step?.to == null) return;
+      run('crowded = true'); // as when somebody else sits down in that moment
+      by ||= Math.abs(cat.where(now) - x) < 10;
+      assert.ok(!onIt(), 'it only walks past');
+    });
+    assert.ok(by || sits, 'it did come past');
+    assert.ok(Math.abs(cat.where(now) - first) < 1, 'and sits at its seat');
+    assert.equal(onIt(), sits);
+    const waits = cat.queued;
+    cat.queued = { to: 0 }; // it is to go on as soon as the picture for that is there
+    assert.equal(run('under')(first, 480 - 8 - 25, now, true), null);
+    cat.queued = waits;
+    nobody();
+  }
+  // What the pointer brings up on a cat that says little comes up then too.
+  heard.tags({ payload: 'brief' });
+  heard.calm({ payload: true });
+  heard.point({ payload: { x: first, y: 480 - 8 - 25 } });
+  send('rest');
+  for (let i = 0; i < 100 && !onIt(); i++) advance(50);
+  advance(100);
+  assert.ok(onIt() && cats.get('s0').peeks);
+  heard.calm({ payload: false });
+  heard.tags({ payload: 'full' });
+  nobody();
+
+  nobody();
+  heard.seats();
+  run(`seed = ${luck}`);
+}
+
 { // How much the tags say. Up to here all of them said everything, as the menu had it when the page came up.
   const run = (code) => vm.runInContext(code, context);
   const reseat = run('reseat');

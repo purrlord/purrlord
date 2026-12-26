@@ -3003,7 +3003,13 @@ function everybody() {
     heed(now);
     for (const cat of cats.values()) soon = Math.min(soon, cat.wake);
   }
-  if (crowded) spread();
+  if (crowded) {
+    spread();
+    if (last && !near && under(last.x, last.y, now, true)) { // a pointer that holds still is not heard of again, and somebody has sat down under it
+      point(last);
+      soon = 0; // what that changed is to be seen
+    }
+  }
   clearTimeout(timer); // somebody may have poked it meanwhile
   if (soon < Infinity) timer = setTimeout(pump, Math.max(16, soon - performance.now()));
 }
@@ -3147,12 +3153,15 @@ function shifts(to, now) {
 
 /* The cat at a point of the strip: on the part of its picture that is cat, or on its tag. A tag that is all there only
    because the pointer is on its cat is in front of everything. It stays while the pointer goes from the cat to it, and
-   where it is when it is cut down: or it would come and go under a pointer that holds still. */
-function under(x, y, now) {
+   where it is when it is cut down: or it would come and go under a pointer that holds still. `stays`: only one that is not
+   on its way somewhere. When it was the cat that came to the pointer, a press while it walks past is meant for what is
+   behind it. */
+function under(x, y, now, stays) {
   const paws = window.innerHeight - GROUND;
   let [found, held] = [null, null];
   for (const cat of cats.values()) {
     if (cat.state === 'gone' || !cat.move || cat.hung || cat.arc || cat.busy === 'home' || (cat.sport && cat.sport.air)) continue; // nobody is caught in the air, or running back from a game
+    if (stays && (cat.sport || (cat.queued ?? cat.step)?.to != null)) continue;
     const m = MOVES[cat.move];
     const at = cat.where(now);
     const off = Math.abs(x - at);
