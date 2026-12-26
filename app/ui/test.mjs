@@ -6088,6 +6088,49 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.seats();
   nobody();
 
+  // The cats are hidden, or something covers them, for as long as it takes. No timer runs then, and still nothing is left
+  // of the sessions that ended meanwhile, or that had just ended.
+  const left = () => [cats.size, run('seats').size, stage.children.filter((el) => el.className.split(' ')[0] === 'cat').length];
+  const hides = { hidden: (on) => heard.curtain({ payload: !on }), covered: (on) => { context.document.hidden = on; heard.visibilitychange(); } };
+  for (const [how, hide] of Object.entries(hides)) {
+    send('work', 'rest');
+    advance(20_000, check);
+    send('work');
+    advance(100);
+    assert.equal(cats.size, 2, 'one is on its way out');
+    hide(true);
+    assert.deepEqual(left(), [1, 1, 1], how);
+    for (let i = 0; i < 40; i++) heard.cats({ payload: [{ ...session('work', 0), id: `t${i}` }] });
+    assert.deepEqual(left(), [1, 1, 1], how);
+    assert.equal(timers.size, 0);
+    send();
+    assert.deepEqual(left(), [0, 0, 0], how);
+    hide(false);
+    advance(1_000);
+    assert.deepEqual(left(), [0, 0, 0], how);
+  }
+  // One that sits at something was in hand when they were hidden: what it sat at goes too.
+  send('work', 'work', 'work', 'work');
+  advance(20_000, check);
+  let sat;
+  for (let i = 0; i < 2_000 && !sat; i++) {
+    advance(250, check);
+    sat = [...cats.values()].find((cat) => cat.sitsAt() && Math.abs(cat.where(now) - cat.home) < 1);
+  }
+  assert.ok(sat, 'one of them sits at something in time');
+  stage.heard.pointerdown(press(sat.where(now), 480 - 8 - 30));
+  for (let i = 1; i <= 10; i++) {
+    advance(40);
+    stage.heard.pointermove({ clientX: sat.home - 20 * i, clientY: 480 - 8 - 60, buttons: 1 });
+  }
+  assert.ok(sat.prop, 'it was taken away from it');
+  heard.curtain({ payload: false });
+  send();
+  assert.deepEqual(left(), [0, 0, 0]);
+  stage.heard.pointerup({});
+  heard.curtain({ payload: true });
+  advance(1_000);
+
   nobody();
   heard.seats();
   run(`seed = ${luck}`);

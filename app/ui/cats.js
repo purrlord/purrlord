@@ -2886,6 +2886,7 @@ class Cat {
 
   gone() {
     vacate(this);
+    this.prop?.remove(); // what it sat at, if it was in hand or in a game when the strip was hidden
     if (lairs[this.id]) keep(); // it was here until today
     cats.delete(this.id);
     seats.delete(this.slot);
@@ -3107,10 +3108,17 @@ function apply(list) {
     vacant = true;
   }
   for (const [id, cat] of cats) if (!here.has(id)) cat.set('gone');
+  if (paused) vanish();
   if (menu && menu.cat.state === 'gone') shut('gone');
   if (rod && rod.cat.state === 'gone' && !housed(rod.cat)) quit('gone', performance.now()); // a cat of the house plays to the end
   for (const cat of [...pack]) if (cat.state === 'gone' && !housed(cat)) retire(cat, performance.now()); // it leaves from where it is
   poke();
+}
+
+/* Nobody sees the strip, and no timer runs: a cat whose session is over is gone at once. It would only be on its way out
+   when the strip is seen again, with everybody else who left meanwhile. */
+function vanish() {
+  for (const cat of [...cats.values()]) if (cat.state === 'gone') cat.gone();
 }
 
 function say(what) {
@@ -3774,6 +3782,7 @@ stage.addEventListener('contextmenu', (event) => {
     if (paused) sweep('hidden');
     if (paused) empties();
     if (paused) for (const cat of [...pack]) retire(cat, performance.now()); // on the way back from a game: there at once
+    if (paused) vanish();
     poke();
     fly();
   };
