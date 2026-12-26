@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The icons of the right-button menus that nobody drew for them: the faces of the kittens and the box a piece of
-furniture is put away in, cut out of films that are there already, the camera, which is drawn here, and the faces of the
+furniture is put away in, cut out of pictures that are there already, the camera, which is drawn here, and the faces of the
 coats that are dyed, as app/ui/dye.js dyes them.
 
-    menu_kits.py [the folder with the frames as they were drawn]
+    menu_kits.py [the folder with the art]
 
 Writes app/ui/menu-kit.webp: tabby, calico, ginger, tuxedo, the box, the camera, and app/ui/menu-dyed.webp: black, gray, white,
-and the same as kittens, side by side, each as big as in menu.webp. The strips in app/ui/sprites do for it; frames as they were drawn (art/staging, which is not in the repository) are a little sharper.
+and the same as kittens, side by side, each as big as in menu.webp. The kittens come from the sheets they were drawn on. Those are in the art, which is not in the repository: without it
+their faces stay as they are.
 Needs Pillow.
 """
 import json
@@ -18,16 +19,18 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 UI = pathlib.Path(__file__).resolve().parents[1] / "app/ui"
-DRAWN = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+ART = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 SIDE, EDGE, FINE = 160, 5, 4  # a cell, what is left free round the picture, and how much larger everything is worked out
 LINE = (74, 40, 30, 255)  # the brown line round the other icons
-# The film, the frame, how large that was drawn, and the head in it: the middle and the reach of the round of its cheeks.
+# Where the head of a kitten is on its sheet (gpt/cat-kitten/<name>-poses2.png): the middle and the reach of the round of its
+# cheeks, and by how many degrees it holds it askew.
 HEADS = {
-    "tabbykit-loaf-flow": (11, (130, 112), (87, 47), (40.5, 30)),
-    "calicokit-loaf-flow": (0, (134, 110), (91, 44), (40.5, 29)),
-    "cheesekit-loaf-flow": (16, (128, 115), (84.5, 49), (40.5, 29)),
-    "tuxedokit-loaf-flow": (24, (132, 111), (90, 46), (41, 28.5)),
+    "tabbykit": ((624, 252), (104, 66), 9),
+    "calicokit": ((626, 190), (97, 66), 9),
+    "cheesekit": ((605, 230), (101, 66), 9.5),
+    "tuxedokit": ((612, 206), (100, 68), 8),
 }
+LOOKS = [(614.8, 212, 18, 17.5), (677, 204, 13, 16.5)]  # the eyes of the tuxedo there
 FACE = 10  # the tuxedo in menu.webp
 EYES = [(51.5, 87.5, 12.5, 11.5), (108.5, 87.5, 12.5, 11.5)]  # there: the middle of each and how far it reaches
 RIM = 5  # pixels: so wide is the brown line round it, which is left as it is
@@ -54,8 +57,8 @@ def cut(name, nth, folder):
 
 def frame(name, nth, size):
     """One frame of a film, FINE times as large as it was drawn."""
-    if DRAWN and (DRAWN / name).is_dir():
-        im = Image.open(sorted((DRAWN / name).glob("*.png"))[nth]).convert("RGBA")
+    if ART and (ART / "staging" / name).is_dir():
+        im = Image.open(sorted((ART / "staging" / name).glob("*.png"))[nth]).convert("RGBA")
     else:
         im = cut(name, nth, "sprites").convert("RGBA")
     return im.resize((size[0] * FINE, size[1] * FINE), Image.LANCZOS)
@@ -94,16 +97,40 @@ def within(im, mask):
     return im.crop(im.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())
 
 
+def bare(im):
+    """A picture without the magenta it was drawn on, and without what that left on its edge."""
+    a = np.asarray(im.convert("RGB")).astype(float)
+    much = np.clip((np.minimum(a[..., 0], a[..., 2]) - a[..., 1] - 12) / 150, 0, 1)[..., None]
+    fur = np.clip((a - much * (255, 0, 255)) / np.maximum(1 - much, 0.05), 0, 255)
+    return Image.fromarray(np.concatenate([fur, 255 * (1 - much)], 2).round().astype(np.uint8))
+
+
 def head(name, coat=None):
-    nth, size, (cx, cy), (rx, ry) = HEADS[name]
-    im = frame(name, nth, size)
-    if coat:  # there is a keep for the strip, and not for the frame as it was drawn
-        im = dyed(cut(name, nth, "sprites").convert("RGBA"), cut(name, nth, "keeps"), coat, True).resize(im.size, Image.LANCZOS)
+    """The head of a kitten, held straight, FINE times as large as it will be."""
+    (cx, cy), (rx, ry), askew = HEADS[name]
+    im = bare(Image.open(ART / f"gpt/cat-kitten/{name}-poses2.png"))
+    eyes = Image.new("L", im.size)
+    for x, y, w, h in LOOKS if coat else []:
+        ImageDraw.Draw(eyes).ellipse((x - w, y - h, x + w, y + h), fill=64)
+    part = [round(v) for v in (cx - rx - 8, cy - 170, cx + rx + 8, cy + ry + 8)]
+    k = (SIDE - 2 * EDGE - 4) / (2 * rx)
+    size = [round(v * k) for v in (part[2] - part[0], part[3] - part[1])]
+    im, eyes = [each.rotate(-askew, Image.BICUBIC, center=(cx, cy)).crop(part).resize(size, Image.LANCZOS) for each in (im, eyes)]
+    if coat:
+        im = dyed(im, eyes.point(lambda v: 64 * (v > 32)), coat, True)
+    im = im.resize([v * FINE for v in size], Image.LANCZOS)
     mask = Image.new("L", im.size)
     draw = ImageDraw.Draw(mask)
-    draw.rectangle([v * FINE for v in (cx - rx - 1, 0, size[0], cy)], fill=255)  # over the cheeks nothing but the ears is wider
-    draw.ellipse([v * FINE for v in (cx - rx, cy - ry, cx + rx, cy + ry)], fill=255)
+    at = lambda *v: [(each - part[i % 2]) * k * FINE for i, each in enumerate(v)]
+    draw.rectangle(at(cx - rx - 8, cy - 170, cx + rx + 8, cy), fill=255)  # over the cheeks nothing but the ears is wider
+    draw.ellipse(at(cx - rx, cy - ry, cx + rx, cy + ry), fill=255)
     return within(im, mask)
+
+
+def kept(name):
+    """The pictures as they are."""
+    im = Image.open(UI / name).convert("RGBA")
+    return [im.crop((x, 0, x + SIDE, SIDE)) for x in range(0, im.width, SIDE)]
 
 
 def box():
@@ -200,8 +227,9 @@ def camera():
     return cell.resize((SIDE, SIDE), Image.LANCZOS)
 
 
-cells = [lined(head(name), 2) for name in HEADS] + [boxed(), camera()]
-dyes = [face(coat) for coat in coats()] + [lined(head("tuxedokit-loaf-flow", coat), 2) for coat in coats()]
+cells = ([lined(head(name), 2) for name in HEADS] if ART else kept("menu-kit.webp")[:len(HEADS)]) + [boxed(), camera()]
+dyes = [face(coat) for coat in coats()]
+dyes += [lined(head("tuxedokit", coat), 2) for coat in coats()] if ART else kept("menu-dyed.webp")[len(dyes):]
 for name, each in [("menu-kit.webp", cells), ("menu-dyed.webp", dyes)]:
     sheet = Image.new("RGBA", (SIDE * len(each), SIDE))
     for i, cell in enumerate(each):
