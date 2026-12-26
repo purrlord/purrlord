@@ -18,8 +18,8 @@ tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-pn
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSPasteboard"] }
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSLocale", "NSString"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSWorkspace", "NSRunningApplication", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSLocale", "NSRunLoop", "NSString"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

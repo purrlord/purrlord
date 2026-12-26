@@ -15,12 +15,13 @@ mod news;
 mod photo;
 mod settings;
 mod tray;
+mod waits;
 #[cfg(windows)]
 mod win;
 mod words;
 
 use home::{Home, House};
-use purrlord_watch::{asking, demo, Cat, Scan, Tool, Watcher};
+use purrlord_watch::{asking, crowd, demo, Cat, Scan, Tool, Watcher, MOST};
 use serde::Serialize;
 use settings::{Spread, Tags, Tools};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
@@ -29,6 +30,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use waits::Waits;
 #[cfg(windows)]
 use win::front;
 use words::{Language, Tongue};
@@ -57,6 +59,8 @@ const IN_FRONT: Duration = Duration::from_millis(500);
 #[derive(Default)]
 struct Shared {
     cats: Mutex<Vec<Cat>>,
+    /// Who waits, also without a cat.
+    waits: Mutex<Waits>,
     /// The user chose "hide" in the menu.
     hidden: AtomicBool,
     /// Which language everything is said in, kept between runs like the choices below.
@@ -227,16 +231,23 @@ fn toy(shared: State<Arc<Shared>>, on: bool) {
 }
 
 /// The page says a cat was clicked: the window its session runs in comes to the front. Returns nothing then, and else
-/// the word for what the cat says: that the window was not found, or that the session runs without one. Who was in
+/// the word for what the cat says: that the window was not found, or that the session runs without one.
+#[tauri::command]
+async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
+    Ok(visit(window, shared.inner().clone(), &id).await)
+}
+
+/// Does that for a cat that was clicked, and for a session that was chosen in the menu, which may have no cat. Who was in
 /// front before the click no longer matters then, so the keyboard is not given back to them; whoever is in front a
 /// moment later is noted instead, for as long as the pointer stays on the cat. If there is no window to be found they
 /// get the keyboard back.
-#[tauri::command]
-async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -> Result<&'static str, ()> {
-    let found = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(&id)).map(|cat| (cat.pid, cat.host.clone()));
+async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static str {
+    let at = |cat: &Cat| (cat.pid, cat.host.clone());
+    let seated = shared.cats.lock().unwrap().iter().find(|cat| cat.id == id && !home::lives(id)).map(at);
+    let found = seated.or_else(|| shared.waits.lock().unwrap().find(id).map(at));
     let Some((pid, host)) = found else {
         keyboard(&window, Keyboard::GiveBack);
-        return Ok("lost");
+        return "lost";
     };
     keyboard(&window, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
@@ -246,18 +257,32 @@ async fn go(window: WebviewWindow, shared: State<'_, Arc<Shared>>, id: String) -
     if done.is_err() {
         keyboard(&window, Keyboard::TakeBack);
     }
-    let shared = shared.inner().clone();
+    let word = match done {
+        Ok(_) => "",
+        Err(why) if go::unseen(&why) => "bare",
+        Err(_) => "lost",
+    };
+    shared.waits.lock().unwrap().asked(id, word);
+    tray::lead(window.app_handle());
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(800));
         if shared.held.load(Ordering::Relaxed) {
             keyboard(&window, Keyboard::Note);
         }
     });
-    Ok(match done {
-        Ok(_) => "",
-        Err(why) if go::unseen(&why) => "bare",
-        Err(_) => "lost",
-    })
+    word
+}
+
+/// The same for one that was chosen in the menu. If its window does not come, its cat says so as if it had been clicked,
+/// and so does its line in the menu, as it may have no cat.
+fn send(window: &WebviewWindow, shared: &Arc<Shared>, id: String) {
+    let (window, shared) = (window.clone(), shared.clone());
+    tauri::async_runtime::spawn(async move {
+        let word = visit(window.clone(), shared, &id).await;
+        if !word.is_empty() {
+            let _ = window.emit("sorry", (id, word));
+        }
+    });
 }
 
 #[tauri::command]
@@ -804,6 +829,7 @@ fn main() {
                     }
                     "settings" | "help" | "first" => settings::open(app, item),
                     "quit" => app.exit(0),
+                    _ if item.starts_with(tray::GO) => return send(&strip, &state, item[tray::GO.len()..].to_string()),
                     _ => {
                         let Some(now) = Tongue::asked(item) else { return };
                         *state.tongue.lock().unwrap() = now;
@@ -870,13 +896,16 @@ fn main() {
                         }
                         settings::tell(&handle, &state);
                     }
-                    let now = if pretend {
+                    let all = if pretend {
                         let cats = demo(started.elapsed().as_secs());
                         Scan { asking: asking(&cats), cats, unread: 0 }
                     } else {
-                        let scan = watcher.scan();
-                        Scan { cats: home.with(scan.cats, *state.house.lock().unwrap(), Instant::now()), ..scan }
+                        watcher.everyone()
                     };
+                    let mut led = state.waits.lock().unwrap().follow(&all.cats);
+                    let cats = crowd(all.cats, MOST);
+                    let cats = if pretend { cats } else { home.with(cats, *state.house.lock().unwrap(), Instant::now()) };
+                    let now = Scan { cats, ..all };
                     if last.as_ref() != Some(&now) {
                         if last.as_ref().map(|last| &last.cats) != Some(&now.cats) {
                             *state.cats.lock().unwrap() = now.cats.clone();
@@ -886,13 +915,16 @@ fn main() {
                             let _ = window.emit("cats", &now.cats);
                         }
                         // Next to the menu bar icon: how many sessions cannot go on until you answer. Sessions
-                        // that have no seat count too. A report does not; old ones nobody opened are in the menu.
+                        // that have no seat count too. A report does not; those are in the menu.
                         state.asking.store(now.asking, Ordering::Relaxed);
                         tray::sign(&handle, &state);
-                        if state.unread.swap(now.unread, Ordering::Relaxed) != now.unread {
-                            tray::follow(&handle, &state);
-                        }
+                        led |= state.unread.swap(now.unread, Ordering::Relaxed) != now.unread;
                         last = Some(now);
+                    }
+                    if led {
+                        tray::lead(&handle);
+                    } else {
+                        tray::again(&handle);
                     }
                     #[cfg(windows)]
                     if let (Some(tray), Some(last)) = (handle.tray_by_id("purrlord"), &last) {

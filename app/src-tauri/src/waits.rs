@@ -1,0 +1,129 @@
+//! Who waits for you: every session that does, also those that have no seat on the strip. The menu under the cat in the
+//! menu bar begins with them.
+
+use crate::settings::Tags;
+use crate::words::Language;
+use purrlord_watch::{Cat, State, Tool};
+use std::cmp::Reverse;
+
+/// The sessions that wait, in the order in which they are to be seen to: first those that cannot go on until they are
+/// answered, then the reports, and of each the one that has waited longest.
+#[derive(Default)]
+pub struct Waits {
+    line: Vec<Cat>,
+    /// The one whose window was asked for last and did not come, and the word for why.
+    lost: Option<(String, &'static str)>,
+}
+
+impl Waits {
+    /// Takes over what the last look at the sessions found. Returns whether anything is different.
+    pub fn follow(&mut self, all: &[Cat]) -> bool {
+        let mut line: Vec<Cat> = all.iter().filter(|cat| cat.state == State::Wait).cloned().collect();
+        // It is known to the minute only. Of two that have waited for as many, the one that was ahead stays ahead, or they
+        // would change places every time one of them has its minute full before the other.
+        let before = |cat: &Cat| self.line.iter().position(|each| each.id == cat.id).unwrap_or(usize::MAX);
+        line.sort_by_key(|cat| (cat.doing == "report", Reverse(cat.mins), before(cat), cat.born));
+        self.lost.take_if(|(id, _)| !line.iter().any(|cat| cat.id == *id));
+        let changed = self.line != line;
+        self.line = line;
+        changed
+    }
+
+    /// The one of this id, if it waits.
+    pub fn find(&self, id: &str) -> Option<&Cat> {
+        self.line.iter().find(|cat| cat.id == id)
+    }
+
+    /// The window of this one was asked for. `word` says why it did not come, or nothing if it did.
+    pub fn asked(&mut self, id: &str, word: &'static str) {
+        self.lost = (!word.is_empty()).then(|| (id.to_string(), word));
+    }
+
+    /// What the menu says of them: the id of each, and its name, what it waits for and since when. Whoever hides the
+    /// speech bubbles does not want the names of their sessions on the screen, and may be showing it to others: the menu
+    /// then has the names of the coding agents in their place. With any other choice the strip shows the names of those
+    /// that wait anyway.
+    pub fn said(&self, words: &Language, tags: Tags) -> Vec<(String, String)> {
+        self.line
+            .iter()
+            .map(|cat| {
+                let agent = Tool::ALL.into_iter().find(|tool| cat.id.split(':').next() == Some(tool.name())).map_or("Purrlord", Tool::said);
+                let name = if tags == Tags::None || cat.title.is_empty() { agent } else { &cat.title };
+                let word = |key: &str| words.say(&format!("strip.{key}"));
+                let what = match &self.lost {
+                    Some((id, why)) if *id == cat.id => word(why).to_string(),
+                    _ if cat.mins == 0 => format!("{} · {}", word(cat.doing), word("now")),
+                    _ => format!("{} · {}", word(cat.doing), words.count(if cat.doing == "report" { "strip.ago" } else { "strip.since" }, cat.mins)),
+                };
+                (cat.id.clone(), format!("{name} · {what}"))
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::words::Tongue;
+
+    fn cat(id: &str, doing: &'static str, mins: u64, born: u64) -> Cat {
+        let state = if ["ask", "permit", "stuck", "report"].contains(&doing) { State::Wait } else { State::Work };
+        Cat { id: id.into(), state, doing, title: format!("name of {id}"), detail: "secret".into(), mins, born, child: false, kin: String::new(), pid: 0, host: String::new() }
+    }
+
+    fn ids(waits: &Waits) -> Vec<&str> {
+        waits.line.iter().map(|cat| cat.id.as_str()).collect()
+    }
+
+    #[test]
+    fn the_one_that_has_waited_longest_is_first() {
+        let mut waits = Waits::default();
+        let all = [cat("report", "report", 50, 1), cat("new", "ask", 0, 2), cat("works", "code", 0, 3), cat("old", "permit", 9, 4), cat("stuck", "stuck", 12, 5), cat("late", "report", 3, 6)];
+        assert!(waits.follow(&all));
+        assert_eq!(ids(&waits), ["stuck", "old", "new", "report", "late"], "a report comes after all that cannot go on");
+        assert!(!waits.follow(&all), "nothing is different");
+        assert!(waits.find("new").is_some() && waits.find("works").is_none());
+        assert!(waits.follow(&[]) && ids(&waits).is_empty());
+    }
+
+    #[test]
+    fn nobody_is_overtaken_within_a_minute() {
+        let mut waits = Waits::default();
+        let both = |a, b| [cat("b", "ask", b, 1), cat("a", "ask", a, 2)];
+        waits.follow(&both(1, 0));
+        for (a, b) in [(1, 1), (2, 1), (2, 2), (3, 2)] {
+            waits.follow(&both(a, b));
+            assert_eq!(ids(&waits), ["a", "b"], "{a} and {b} minutes");
+        }
+    }
+
+    #[test]
+    fn many_wait_and_each_is_there() {
+        let mut waits = Waits::default();
+        let all: Vec<Cat> = (0..20).map(|n| cat(&format!("claude:{n}"), "ask", n, n)).collect();
+        waits.follow(&all);
+        assert!(all.len() > purrlord_watch::MOST);
+        assert_eq!(waits.said(Tongue::default().speaks(), Tags::Brief).len(), all.len(), "also those that have no seat");
+    }
+
+    #[test]
+    fn a_line_has_the_name_and_what_it_waits_for() {
+        let words = Tongue::asked("language-en").unwrap().speaks();
+        let mut waits = Waits::default();
+        waits.follow(&[cat("claude:1", "ask", 12, 1), cat("codex:2", "permit", 0, 2), cat("gemini:3", "report", 3, 3)]);
+        let said = |waits: &Waits, tags| waits.said(words, tags).into_iter().map(|(_, text)| text).collect::<Vec<_>>();
+        for tags in [Tags::Full, Tags::Brief, Tags::Mine] {
+            assert_eq!(said(&waits, tags), ["name of claude:1 · Asking · 12m", "name of codex:2 · Allow? · just now", "name of gemini:3 · Reported · 3m ago"]);
+        }
+        assert_eq!(said(&waits, Tags::None), ["Claude Code · Asking · 12m", "Codex · Allow? · just now", "Gemini CLI · Reported · 3m ago"], "no names while the bubbles are hidden");
+        waits.asked("codex:2", "lost");
+        assert_eq!(said(&waits, Tags::Brief)[1], "name of codex:2 · No window found");
+        waits.asked("claude:1", "");
+        assert_eq!(said(&waits, Tags::Brief)[1], "name of codex:2 · Allow? · just now", "another one was opened since");
+        waits.asked("codex:2", "bare");
+        waits.follow(&[cat("codex:2", "code", 0, 2)]);
+        waits.follow(&[cat("codex:2", "ask", 0, 2)]);
+        assert_eq!(said(&waits, Tags::Brief), ["name of codex:2 · Asking · just now"], "it has gone on since");
+        assert!(!said(&waits, Tags::Full)[0].contains("secret"), "what is asked is on its tag only");
+    }
+}

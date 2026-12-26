@@ -67,7 +67,7 @@
     "basin": "Small fishbowl"
   },
   "tray": {
-    "unread": "Unread reports: {n}",
+    "unread": "Reports unread for over an hour: {n}",
     "newer": "Get version {n}…",
     "settings": "Settings…",
     "help": "Help",
@@ -115,8 +115,8 @@
     "report": "Has a report for you",
     "work": "Working",
     "rest": "Resting",
-    "number": "The number in the menu bar counts the sessions waiting for your answer.",
-    "number-windows": "The number on the cat in the taskbar counts the sessions waiting for your answer.",
+    "number": "The number in the menu bar counts the sessions waiting for your answer. Click it and they are at the top.",
+    "number-windows": "The number on the cat in the taskbar counts the sessions waiting for your answer. Click it and they are at the top.",
     "kitten": "A kitten is a session that another session started in the Claude app.",
     "cup": "Leave a question for five minutes and the cat starts pushing a mug. After ten, over it goes.",
     "house": "When there are no sessions, house cats live here. They have no speech bubbles, and a click pets them.",

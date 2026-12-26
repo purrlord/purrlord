@@ -548,7 +548,12 @@ for (const [word, says] of [['lost', '창을 못 찾았어요'], ['bare', '창 �
   assert.equal(pressed.what.textContent, says);
   advance(3_000, check);
   assert.equal(pressed.what.textContent, wrote, 'and then what it said before');
+  heard.sorry({ payload: ['s1', word] });
+  assert.equal(pressed.what.textContent, says, 'also when it was asked for in the menu bar');
+  advance(3_000, check);
+  assert.equal(pressed.what.textContent, wrote);
 }
+heard.sorry({ payload: ['nobody', 'lost'] }); // a session that has no seat
 opens = '';
 assert.equal(calls.grab.filter((each) => each.carrying).length, held0, 'nobody was carried');
 down(press(pressed.home, floor - 30));

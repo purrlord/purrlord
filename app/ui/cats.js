@@ -3610,7 +3610,12 @@ function lift() {
 async function visit(cat) {
   if (housed(cat)) return fuss(cat, performance.now()), void invoke('back');
   say({ go: cat.id });
-  const word = await invoke('go', { id: cat.id }); // none if it did
+  sorry(cat, await invoke('go', { id: cat.id }));
+}
+
+/* The word for why its window did not come, or none if it did. It may have been asked for in the menu under the cat in the
+   menu bar. */
+function sorry(cat, word) {
   if (!word) return;
   clearTimeout(cat.sorry);
   cat.what.textContent = cat.sorrow = WORDS[word];
@@ -3752,6 +3757,7 @@ stage.addEventListener('contextmenu', (event) => {
   await listen('words', (event) => speaks(event.payload));
   await listen('point', (event) => point(event.payload));
   await listen('lost', empties);
+  await listen('sorry', ({ payload: [id, word] }) => cats.has(id) && sorry(cats.get(id), word));
   await listen('photo', () => photograph());
   await listen('calm', (event) => hush((chosen = event.payload)));
   await listen('thing', (event) => furnish(event.payload));

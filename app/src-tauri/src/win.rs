@@ -19,11 +19,11 @@ use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, O
 use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
-use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, SetEvent, WaitForSingleObject, INFINITE};
+use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, GetCurrentThreadId, SetEvent, WaitForSingleObject, INFINITE};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABM_GETAUTOHIDEBAR, APPBARDATA};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GWL_EXSTYLE, GWL_STYLE,
+    AllowSetForegroundWindow, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GWL_EXSTYLE, GWL_STYLE,
     STYLESTRUCT, SW_SHOWNA, WM_STYLECHANGING, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME, WS_VISIBLE,
 };
 
@@ -97,6 +97,13 @@ pub mod front {
 pub fn unplugged() -> bool {
     let mut power: SYSTEM_POWER_STATUS = unsafe { std::mem::zeroed() };
     unsafe { GetSystemPowerStatus(&mut power) != 0 && power.ACLineStatus == 0 }
+}
+
+/// The main thread, which asks this itself, has a menu open.
+pub fn choosing() -> bool {
+    let mut is: GUITHREADINFO = unsafe { std::mem::zeroed() };
+    is.cbSize = size_of::<GUITHREADINFO>() as u32;
+    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut is) != 0 && is.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE) != 0 }
 }
 
 /// Where the pointer is on the screens, in pixels. Asked of the system itself: the window would have its own thread
