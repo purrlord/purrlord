@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, Webvi
 /// the 32 points of its title bar. Its page is the file of the same name.
 const WINDOWS: [(&str, &str, [f64; 2]); 3] = [("settings", "settings.title", [480.0, 1072.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
 /// What the windows may ask for, by the names of the menu items; the languages come on top. Quitting is left to the menu.
-const CHOICES: [&str; 35] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer"];
+const CHOICES: [&str; 36] = ["settings", "help", "first", "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -192,6 +192,9 @@ pub struct Now {
     gemini: bool,
     /// Which of them have left records on this computer.
     found: Vec<&'static str>,
+    /// The sessions in WSL get cats too, and whether there is a WSL.
+    wsl: bool,
+    linux: bool,
     /// Which language was chosen, or `system`.
     language: &'static str,
     /// Every language there is, by its short name and by its own.
@@ -224,6 +227,11 @@ fn now(shared: &Shared) -> Now {
         opencode,
         gemini,
         found: Tool::ALL.into_iter().filter(|tool| tool.found()).map(Tool::name).collect(),
+        wsl: shared.wsl.load(Ordering::Relaxed),
+        #[cfg(windows)]
+        linux: purrlord_watch::there(),
+        #[cfg(not(windows))]
+        linux: false,
         language: shared.tongue.lock().unwrap().name(),
         languages: words::all().collect(),
         version: env!("CARGO_PKG_VERSION"),
@@ -347,6 +355,11 @@ mod tests {
     fn the_window_may_ask_for_any_number_of_house_cats() {
         assert!(House::ALL.into_iter().all(|each| CHOICES.contains(&each.item())));
         assert_eq!(now(&Shared::default()).house, "2", "what the window hears at first");
+    }
+
+    #[test]
+    fn wsl_is_left_alone_before_that_is_turned_on() {
+        assert!(!now(&Shared::default()).wsl);
     }
 
     #[test]

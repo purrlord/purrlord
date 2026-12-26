@@ -52,7 +52,7 @@ The version for Windows is an early one, for Windows 11 on a 64-bit Intel or AMD
 
 3. Start it with `Start-Process "$env:LOCALAPPDATA\Purrlord\purrlord.exe"`. `Get-Process purrlord` finds it when it runs.
 
-4. Tell the person what step 6 above says, with one difference: the cat with settings, help and quitting is at the right end of the taskbar, at first perhaps behind the `^`. Sessions that run inside WSL get no cat.
+4. Tell the person what step 6 above says, with one difference: the cat with settings, help and quitting is at the right end of the taskbar, at first perhaps behind the `^`. Sessions inside WSL get cats only for Claude Code and Codex, and only once the person turns that on in the settings.
 
 ## Building it
 

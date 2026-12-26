@@ -356,7 +356,7 @@ mod tests {
             }
 
             fn watcher(&self) -> Watcher {
-                Watcher { sources: vec![(Tool::OpenCode, Box::new(OpenCode::at(self.root.clone())))], off: HashSet::new() }
+                Watcher::one(Tool::OpenCode, OpenCode::at(self.root.clone()))
             }
         }
 

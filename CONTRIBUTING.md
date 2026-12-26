@@ -23,7 +23,7 @@ An app you build has the path of your home folder in it, and so your user name. 
 RUSTFLAGS="--remap-path-prefix=$HOME=~" pnpm tauri build
 ```
 
-Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made-up sessions that go through every state, `PURRLORD_BATTERY=1` behaves as on battery, and `PURRLORD_LOG=1` prints what the page does.
+Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made-up sessions that go through every state, `PURRLORD_BATTERY=1` behaves as on battery, and `PURRLORD_LOG=1` prints what the page does. On Windows, `PURRLORD_WSL=/tmp/try` takes that folder for the home folder in WSL, to try it with made-up sessions.
 
 ## Testing
 

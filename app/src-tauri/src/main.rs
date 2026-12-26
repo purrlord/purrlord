@@ -70,6 +70,8 @@ struct Shared {
     spread: Mutex<Spread>,
     /// Which coding agents' sessions get cats, kept between runs in the same way.
     tools: Mutex<Tools>,
+    /// The sessions in WSL get cats too, kept between runs in the same way. Off at first.
+    wsl: AtomicBool,
     /// How many cats live here while there is no session, kept between runs in the same way.
     house: Mutex<House>,
     /// GitHub is asked once a day whether there is a newer version, kept between runs in the same way. Off at first.
@@ -730,11 +732,11 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // What is kept between runs, each in a file of its own: "calm" or "lively", how much the tags say, where the
-            // seats are, which coding agents were turned on or off, the language, how many house cats there are, and "on" or "off" for news of a
-            // newer version.
-            const KEPT: [&str; 7] = ["motion", "tags", "spread", "tools", "language", "house", "news"];
+            // seats are, which coding agents were turned on or off, the language, how many house cats there are, and "on" or
+            // "off" for news of a newer version and for the sessions in WSL.
+            const KEPT: [&str; 8] = ["motion", "tags", "spread", "tools", "language", "house", "news", "wsl"];
             let dir = app.path().app_config_dir().ok();
-            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
+            let [kept, kept_tags, kept_spread, kept_tools, kept_tongue, kept_house, kept_news, kept_wsl] = KEPT.map(|name| dir.as_ref().map(|dir| dir.join(name)));
             *shared.calm.lock().unwrap() = kept.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).and_then(|said| match said.trim() {
                 "calm" => Some(true),
                 "lively" => Some(false),
@@ -745,7 +747,9 @@ fn main() {
             *shared.tools.lock().unwrap() = kept_tools.as_deref().map(Tools::kept).unwrap_or_default();
             *shared.tongue.lock().unwrap() = kept_tongue.as_deref().map(Tongue::kept).unwrap_or_default();
             *shared.house.lock().unwrap() = kept_house.as_deref().map(House::kept).unwrap_or_default();
-            shared.news.store(kept_news.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|said| said.trim() == "on"), Ordering::Relaxed);
+            for (choice, file) in [(&shared.news, &kept_news), (&shared.wsl, &kept_wsl)] {
+                choice.store(file.as_ref().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|said| said.trim() == "on"), Ordering::Relaxed);
+            }
             let (wakes, woken) = mpsc::channel();
 
             // Before the page: it says at once how much its cats move and which furniture is up.
@@ -830,6 +834,14 @@ fn main() {
                             tray::sign(app, &state);
                         }
                     }
+                    "wsl" => {
+                        let on = !state.wsl.load(Ordering::Relaxed);
+                        state.wsl.store(on, Ordering::Relaxed);
+                        if let Some(file) = &kept_wsl {
+                            let _ = file.parent().map(std::fs::create_dir_all);
+                            let _ = std::fs::write(file, if on { "on" } else { "off" });
+                        }
+                    }
                     "newer" => news::open(),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
                     "login" => login::turn(!login::on()),
@@ -912,6 +924,8 @@ fn main() {
                         }
                         settings::tell(&handle, &state);
                     }
+                    #[cfg(windows)]
+                    watcher.inside(state.wsl.load(Ordering::Relaxed));
                     let now = if pretend {
                         let cats = demo(started.elapsed().as_secs());
                         Scan { asking: asking(&cats), cats, unread: 0 }

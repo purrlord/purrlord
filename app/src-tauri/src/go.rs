@@ -13,8 +13,9 @@
 //!
 //! Windows has no terminal devices. There the console a session is in says which window shows it and what its tab is
 //! called; a session that is in no such window, as in an editor, has the window of the nearest program above it that
-//! has one. Windows lets a program put a window in front only right after it was clicked itself, and otherwise makes
-//! the window's button in the taskbar blink.
+//! has one. A session in WSL is in a system of its own, whose processes Windows does not know. It is looked for in the
+//! windows of the programs that led there. Windows lets a program put a window in front only right after it was clicked
+//! itself, and otherwise makes the window's button in the taskbar blink.
 
 /// How it went, for the page and the log.
 pub type Outcome = Result<&'static str, String>;
@@ -37,6 +38,12 @@ fn link(host: &str) -> Option<String> {
 /// Shows the session with this process, which the desktop app calls `host` if it runs there. For a session of another
 /// coding agent `host` is that agent's name and what finds the session: see `Cat::host`.
 pub fn go(pid: u32, host: &str) -> Outcome {
+    #[cfg(windows)]
+    if let Some(at) = host.strip_prefix("wsl:") {
+        let (session, folder) = place(at);
+        let (system, title) = session.split_once(' ').unwrap_or((session, ""));
+        return linux(system, title, folder);
+    }
     if let Some((agent @ ("codex" | "opencode" | "gemini"), at)) = host.split_once(':') {
         let (at, folder) = place(at);
         let shown = other(agent, at, folder, pid);
@@ -126,6 +133,33 @@ fn terminal(pid: u32, folder: &str) -> Outcome {
     let (window, title) = here::find(pid, folder)?;
     here::raise(window)?;
     Ok(if title.is_some_and(|title| here::tab(window, &title)) { "tab" } else { "window" })
+}
+
+/// Shows the window of a session in this system of WSL.
+#[cfg(windows)]
+fn linux(system: &str, title: &str, folder: &str) -> Outcome {
+    let mut found = Vec::new();
+    for pid in here::doors(system) {
+        found.extend(here::find(pid, folder).ok().filter(|at| !found.contains(at)));
+    }
+    let windows: Vec<_> = found.iter().map(|(window, title)| (*window as usize, title.as_deref())).collect();
+    let (window, tab) = &found[only(&windows, title).ok_or("no window that is surely the one")?];
+    here::raise(*window)?;
+    Ok(if tab.as_ref().is_some_and(|tab| here::tab(*window, tab)) { "tab" } else { "window" })
+}
+
+/// Which of the windows that lead to its system a session is in, each with the title that its console has: the one with the title
+/// of the session, or else the only one there is.
+#[cfg(any(windows, test))]
+fn only(windows: &[(usize, Option<&str>)], title: &str) -> Option<usize> {
+    let short = title.trim_end_matches('…'); // a long one was cut off
+    let named = |console: &str| same(console, title) || short != title && console.trim_start_matches(|c: char| !c.is_alphanumeric()).starts_with(short);
+    let found: Vec<usize> = (0..windows.len()).filter(|at| windows[*at].1.is_some_and(named)).collect();
+    match found[..] {
+        [one] => Some(one),
+        [] if windows.len() == 1 => Some(0),
+        _ => None,
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -498,14 +532,13 @@ fn runs(command: &str, program: &str) -> bool {
 #[cfg(windows)]
 mod here {
     use super::{line, pick, runs, same};
-    use purrlord_watch::began;
-    use std::collections::HashMap;
+    use purrlord_watch::{began, command, processes};
     use std::mem::{size_of, zeroed};
     use std::ptr::{null, null_mut};
     use std::sync::Mutex;
     use std::time::Duration;
     use windows_sys::core::BOOL;
-    use windows_sys::Win32::Foundation::{CloseHandle, HWND, INVALID_HANDLE_VALUE, LPARAM};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     fn wide(text: &str) -> Vec<u16> {
@@ -540,26 +573,6 @@ mod here {
         list
     }
 
-    /// Every process, with its parent and the name of its program.
-    fn processes() -> HashMap<u32, (u32, String)> {
-        use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-        let mut all = HashMap::new();
-        unsafe {
-            let list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if list == INVALID_HANDLE_VALUE {
-                return all;
-            }
-            let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..zeroed() };
-            let mut more = Process32FirstW(list, &mut entry);
-            while more != 0 {
-                all.insert(entry.th32ProcessID, (entry.th32ParentProcessID, read(&entry.szExeFile)));
-                more = Process32NextW(list, &mut entry);
-            }
-            CloseHandle(list);
-        }
-        all
-    }
-
     /// A process and the ones above it.
     pub fn above(pid: u32) -> Vec<(u32, String)> {
         line(&processes(), began, pid)
@@ -576,23 +589,10 @@ mod here {
         found.iter().copied().filter(|pid| !found.contains(&all[pid].0)).collect()
     }
 
-    /// The command line a process was started with.
-    fn command(pid: u32) -> Option<String> {
-        use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
-        use windows_sys::Win32::Foundation::UNICODE_STRING;
-        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
-        // The text comes after what says how long it is, which is never longer than this.
-        let mut told = vec![0u64; (size_of::<UNICODE_STRING>() + 65_536) / 8];
-        unsafe {
-            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if process.is_null() {
-                return None;
-            }
-            let status = NtQueryInformationProcess(process, ProcessCommandLineInformation, told.as_mut_ptr().cast(), (told.len() * 8) as u32, null_mut());
-            CloseHandle(process);
-            let text = &*told.as_ptr().cast::<UNICODE_STRING>();
-            (status >= 0 && !text.Buffer.is_null()).then(|| String::from_utf16_lossy(std::slice::from_raw_parts(text.Buffer, text.Length as usize / 2)))
-        }
+    /// The processes that lead into this system of WSL: each has started a `wslhost.exe` with the system's number.
+    pub fn doors(system: &str) -> Vec<u32> {
+        let all = processes().into_iter().filter(|(_, (_, name))| name.eq_ignore_ascii_case("wslhost.exe"));
+        all.filter(|(pid, _)| command(*pid).is_some_and(|line| line.to_ascii_lowercase().contains(system))).map(|(_, (parent, _))| parent).collect()
     }
 
     /// The window that shows the console of a process, and the title of that console. Windows Terminal makes its window
@@ -873,6 +873,18 @@ mod tests {
         assert_eq!(pick(&titles, "/work/house"), 3);
         assert_eq!(pick(&titles, r"C:\work\project"), 4, "a name that is a part of another");
         assert_eq!([pick(&titles, r"C:\work\elsewhere"), pick(&titles, ""), pick(&[], "x")], [0; 3]);
+    }
+
+    #[test]
+    fn a_session_in_wsl_is_in_the_window_with_its_title() {
+        let windows = [(1, Some("me@pc: ~")), (1, Some("✳ fix the login bug")), (2, None)];
+        assert_eq!(only(&windows, "fix the login bug"), Some(1));
+        assert_eq!(only(&windows, "fix the lo…"), Some(1), "the cat has room for the beginning only");
+        assert_eq!(only(&windows, "fix the lo"), None, "that is another title");
+        assert_eq!(only(&windows, "release notes"), None, "it may be any of them");
+        assert_eq!(only(&windows[..1], "release notes"), Some(0), "there is only this one");
+        assert_eq!(only(&[windows[1], windows[1]], "fix the login bug"), None, "two of the same name");
+        assert_eq!(only(&[], "fix the login bug"), None);
     }
 
     #[test]

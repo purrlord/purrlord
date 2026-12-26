@@ -207,6 +207,8 @@ struct Owed {
 /// Looks at the sessions of Claude Code.
 pub struct Claude {
     root: PathBuf,
+    /// Where the files of the system are that the sessions run in, if that is a Linux inside this Windows.
+    system: Option<PathBuf>,
     /// Says where the desktop app keeps its file for each session, in the order to look through. An update of the app
     /// may move them.
     desktop: Box<dyn Fn() -> Vec<PathBuf> + Send>,
@@ -232,7 +234,13 @@ impl Claude {
     /// Watches one folder. The desktop app's files are looked for in `claude-code-sessions` inside it.
     pub fn at(root: PathBuf) -> Claude {
         let inside = root.join("claude-code-sessions");
-        Claude { root, desktop: Box::new(move || vec![inside.clone()]), entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
+        Claude { root, system: None, desktop: Box::new(move || vec![inside.clone()]), entries: HashMap::new(), transcripts: HashMap::new(), tails: HashMap::new(), hosts: HashMap::new(), metas: HashMap::new(), owed: HashMap::new(), scans: 0 }
+    }
+
+    /// Watches one folder of a Linux inside this Windows, whose files are at `system`. The desktop app runs outside.
+    #[cfg(any(windows, test))]
+    pub fn inside(root: PathBuf, system: &Path) -> Claude {
+        Claude { system: Some(system.to_path_buf()), desktop: Box::new(|| desktop(&home())), ..Claude::at(root) }
     }
 
     /// The end of a session's transcript, and how many minutes ago it was last written. With `deep`, a turn whose
@@ -317,7 +325,7 @@ impl Source for Claude {
                 },
             };
             present.insert(name);
-            if alive(entry.pid, entry.born) {
+            if self.system.as_ref().map_or_else(|| alive(entry.pid, entry.born), |system| wsl::alive(system, entry.pid)) {
                 live.push(entry);
             }
         }
@@ -331,6 +339,9 @@ impl Source for Claude {
         let mut cats = Vec::new();
         let mut unread = 0;
         for (entry, meta) in live.iter().zip(&metas) {
+            if wsl::going(&self.system) {
+                break;
+            }
             let meta = meta.as_ref();
             if meta.is_some_and(|meta| meta.archived) {
                 continue;

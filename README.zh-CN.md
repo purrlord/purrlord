@@ -107,7 +107,7 @@ Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 
 ## 还没做到的
 
 - 还不支持 Linux。
-- Windows 版刚刚做好。应用已经在 Windows 11 上安装并在屏幕上试用过，但还没有人连续用过一天。在 WSL 里运行的会话不会有猫，因为 WSL 把它们的记录存在自己的文件系统里。在 Windows Terminal 里，只有标题不重复的标签页才能直接切换过去。
+- Windows 版刚刚做好。应用已经在 Windows 11 上安装并在屏幕上试用过，但还没有人连续用过一天。在 WSL 里运行的会话，要先在设置里打开才会有猫，而且只支持 Claude Code 和 Codex，目前只用虚构的记录测试过。在 Windows Terminal 里，只有标题不重复的标签页才能直接切换过去。
 - 点击跳转一直在 Claude 桌面应用上使用，也在 Mac 上用 Codex 试过，包括它的桌面应用、“终端”的窗口和 tmux。OpenCode 在“终端”的窗口里试过。Gemini CLI 和 iTerm 只用虚构的进程列表测试过。没有窗口的会话，例如没有在任何终端里显示的 tmux，点击时会直接说明。在 Windows 上，点击可能找不到终端里 Codex 的窗口，因为 Codex 有时会把这类会话交给后台的服务器。如果 Codex 的桌面应用开着，会话会在那里打开。
 - 猫咪只出现在主显示器上。
 

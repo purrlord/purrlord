@@ -94,6 +94,8 @@
     "put-back": "元の場所に戻す",
     "tools": "見守るツール",
     "no-records": "記録なし",
+    "wsl": "WSLの中のセッション",
+    "wsl-why": "Linuxの動作中に、Claude CodeとCodexを見ます。終了と重なると、まれにもう一度起動することがあります",
     "version": "バージョン",
     "login": "パソコンの起動時に開く",
     "news": "新しいバージョンを知らせる",
