@@ -14,13 +14,13 @@ It knows Claude Code, Codex, OpenCode and Gemini CLI. While no session is runnin
 
 Each session has a cat, and the colour of the bubble over its head says how things stand.
 
-- Yellow is your turn. A session that cannot go on without you shows its question or the command it wants to run; one that has left a report shows its name and can wait.
+- Yellow is your turn. A session that cannot go on without you shows its question or the command it wants to run; one that has left a report shows its name and can wait. If an error or a used-up limit stopped it, the bubble says so.
 - Dark is a session at work, by its name.
 - A resting cat has no bubble. After a quiet hour it leaves.
 
 Point at a cat to read all of its bubble: "Coding · cats.js", "Running · the tests", "Reported · 3m ago". How much is there without pointing is up to you, from everything to nothing.
 
-Click a cat and its session comes to the front, whichever of the four tools it belongs to. In the desktop apps of Claude and Codex that is the session itself, in Terminal and iTerm its tab, in tmux its pane, and in any other terminal the window. The number beside the cat in the menu bar counts the sessions that cannot go on until you answer. Click it for the list, the one that has waited longest first, and pick one to go there. A shortcut does it from any app, once you have chosen the keys for it in the settings. A kitten is a session that another session started, which only the Claude desktop app writes down. There are never more than six cats at once, and those that need your answer get their seats first.
+Click a cat and its session comes to the front, whichever of the four tools it belongs to. In the desktop apps of Claude and Codex that is the session itself, in Terminal and iTerm its tab, in tmux its pane, and in any other terminal the window. The number beside the cat in the menu bar counts the sessions that cannot go on until you answer. Click it for the list, the one that has waited longest first, and pick one to go there. A shortcut does it from any app, once you have chosen the keys for it in the settings. A kitten is a session that another session started, which only the Claude desktop app writes down, or an agent that a Claude Code session sent off to help. At most six sessions have a cat at once, and those that need your answer get their seats first.
 
 Clicks go to the app behind, except on a cat, its bubble, a toy or the furniture. Drag the furniture aside, or turn off a piece in the menu. While the wand, the laser or the spray is out, the whole strip takes clicks.
 

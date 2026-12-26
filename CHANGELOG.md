@@ -2,6 +2,19 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- The menu under the cat in the menu bar begins with the sessions that wait for you, also those that have no cat, the one that has waited longest first. A click on one opens it. With the speech bubbles off, the menu shows no session names
+- You can choose keys that open the session that has waited longest, from any app. Press them again for the next one. There are none until you set them in the settings
+- With more than one screen, the settings let you choose the one the cats are on. If it is unplugged they go to the main one, and they come back with it
+- An agent that a Claude Code session sends off to help is a kitten beside the cat of that session, up to two for each, once it has been at work for twenty seconds and while there is room. A click on it opens the session. This needs Claude Code 2.1.304 or later
+- The bubble says when an error or a used-up limit stopped a session of Claude Code, Codex or OpenCode. It used to call that a report. A used-up limit does not count in the number in the menu bar, as no answer helps it
+- While a session of Claude Code or OpenCode cannot reach its model, the bubble says that it reconnects
+- Three more coats, grown up and as kittens: black, gray and white. Your cats keep the coats they have. On a Mac they need Safari 16.4 or later
+- On Windows, sessions of Claude Code and Codex inside WSL can have cats. It is off until you turn it on in the settings. If you shut Linux down in the moment the app reads there, it may very rarely start again
+- The cats come back by themselves when the system ends the process that draws them. On Windows the strip stayed empty or grey until the app was started again
+- On Windows, the cats also make room for a film or a game that fills their screen while you work on another one
+
 ## 1.1.1 (2026-12-26)
 
 - A cat that walks to a pointer that holds still and sits down there can be clicked. Before, the click went to the app behind it. The same goes for a pointer that holds still while Purrlord starts
