@@ -140,18 +140,19 @@ function burrow(cat) {
   return best ?? roomy();
 }
 
-/* Everybody was seated anew, and those that chose first may have taken all the room there was beside the cat of another one,
-   where furniture leaves little: then that kitten chooses first, if none is as far from its own that way. */
-function huddles(list) {
+/* Those that chose first may have taken all the room there was beside the cat of another one, where furniture leaves little:
+   then that kitten chooses first, if the farthest is nearer to its own by so much that way. Says who has another seat. */
+function huddles(list, least = 1) {
   const kits = list.filter((cat) => little(cat) && !cat.aide && !cat.byHand);
   const off = (cat) => Math.abs(cat.home - anchor(cat));
   const farthest = () => Math.max(...kits.map(off));
   const lost = kits.filter((cat) => off(cat) > LEASH);
-  if (!lost.length) return;
+  if (!lost.length) return [];
   const [was, homes] = [farthest(), kits.map(({ home }) => home)];
   for (const cat of kits) cat.home = null;
   for (const cat of new Set([...lost, ...kits])) nestles(cat);
-  if (farthest() >= was) kits.forEach((cat, i) => (cat.home = homes[i]));
+  if (farthest() > was - least) kits.forEach((cat, i) => (cat.home = homes[i]));
+  return kits.filter((cat, i) => cat.home !== homes[i]);
 }
 
 /* An agent that a session has sent off (`aide`) has a kitten too, but only while there is room for it right beside the cat
@@ -453,6 +454,11 @@ function gathers(now) {
   for (const cat of cats.values()) {
     if (!cat.aide && little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
   }
+  const settled = (cat) => cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && !(cat.place || cat.held || cat.hung || cat.arc || cat.sport || cat.busy) && cat.state !== 'gone';
+  for (const cat of huddles([...cats.values()].filter(settled), 100)) {
+    cat.flitted = now;
+    again(cat, now);
+  }
   return now + LOOKS;
 }
 
@@ -556,10 +562,12 @@ function bides(cat, r, far) {
 
 /* How near each other two cats on the ground may be, see shove(). A kitten that bounces along gets past another, and closely
    past a grown one: held back by it, it would be on the spot with its paws going. Two that bounce the same way are half a
-   kitten apart. */
+   kitten apart. One that is flat on the ground cannot make room, so a grown one goes past behind it: in a corner it would
+   run on the spot, and press two of them into one. */
 function elbowroom(...two) {
   const kits = two.filter(({ coat }) => young(coat));
   const quick = kits.filter(({ sport }) => Math.abs(sport.vx) > BOUNCY[1]);
+  if (kits.length === 1 && kits[0].sport.mode === 'flop') return 0;
   if (!quick.length) return kits.length === 2 ? HUDDLE : APART;
   if (kits.length < 2) return ELBOWS / 2;
   return quick.length === 2 && quick[0].sport.vx * quick[1].sport.vx > 0 ? HUDDLE * 0.7 : 0;
