@@ -22,10 +22,6 @@ pub fn folder() -> PathBuf {
 /// So much later than another copy a transcript was written to if it is the one that the session goes on in.
 const LATER: Duration = Duration::from_secs(10);
 
-/// Looking for the message that opened a long turn goes back at most this many pieces of this size.
-const FAR: u32 = 32;
-const PIECE: u64 = 1024 * 1024;
-
 /// What a tool call is on: the file, what the command is for, what is searched, what is asked.
 fn about(tool: &str, input: &Value) -> String {
     let text = |key: &str| input[key].as_str().unwrap_or("");
@@ -50,7 +46,7 @@ const WORTH: [&str; 5] = ["\"tool_use\"", "\"tool_result\"", "\"call-started\"",
 /// Reads transcript lines (one JSON object a line): the tool call that is still open, who opened the last turn,
 /// and how the last answer closes.
 fn analyze(text: &str) -> Tail {
-    let mut open: Vec<(String, Call)> = Vec::new(); // call id, the call
+    let mut open: Vec<(String, Call, &Value)> = Vec::new(); // call id, the call, and the message it is in
     let mut started = HashSet::new(); // ids of the calls Claude Code marked as started
     let mut said: Option<&str> = None; // the answer the turn closes with, so far
     let mut tail = Tail::default();
@@ -82,19 +78,22 @@ fn analyze(text: &str) -> Tail {
                     let at = entry["timestamp"].as_str().and_then(stamp);
                     let call = Call { tool: tool.to_string(), about: about(tool, &part["input"]), started: false, at };
                     tail.last = Some(call.clone());
-                    open.push((part["id"].as_str().unwrap_or("").to_string(), call));
+                    open.push((part["id"].as_str().unwrap_or("").to_string(), call, &entry["message"]["id"]));
                     said = None; // it went on working after what it said
                 }
                 ("assistant", Some("text")) => said = part["text"].as_str().filter(|text| !text.trim().is_empty()).or(said),
                 ("user", Some("tool_result")) => {
                     let id = part["tool_use_id"].as_str().unwrap_or("");
-                    open.retain(|(call, _)| call != id);
+                    open.retain(|(call, ..)| call != id);
                 }
                 _ => {}
             }
         }
     }
-    tail.pending = open.pop().map(|(id, call)| Call { started: started.contains(id.as_str()), ..call });
+    // Those of an earlier message were cut off with their turn.
+    let same = |message: &Value| open.last().is_some_and(|(.., last)| *last == message);
+    tail.asked = open.iter().find(|(id, _, message)| same(message) && !started.contains(id.as_str())).map(|(_, call, _)| call.clone());
+    tail.pending = open.pop().map(|(id, call, _)| Call { started: started.contains(id.as_str()), ..call });
     tail.question = said.and_then(closing);
     tail
 }
@@ -109,35 +108,6 @@ fn opener(line: &str) -> Option<(String, Option<u64>)> {
         return None;
     }
     Some((entry["turnOrigin"].as_str()?.to_string(), entry["timestamp"].as_str().and_then(stamp)))
-}
-
-/// Looks back from the end of a transcript for the message that opened the last turn. A long turn's first message
-/// is far before the part of the transcript that is normally read.
-fn find_opener(path: &Path) -> Option<(String, Option<u64>)> {
-    let mut file = fs::File::open(path).ok()?;
-    let mut end = file.metadata().ok()?.len();
-    let mut rest: Vec<u8> = Vec::new(); // the end of a line whose start is in the piece before
-    for _ in 0..FAR {
-        if end == 0 {
-            break;
-        }
-        let from = end.saturating_sub(PIECE);
-        file.seek(SeekFrom::Start(from)).ok()?;
-        let mut bytes = vec![0; (end - from) as usize];
-        file.read_exact(&mut bytes).ok()?;
-        bytes.extend_from_slice(&rest);
-        let whole = match from {
-            0 => 0,
-            _ => bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |at| at + 1),
-        };
-        if let Some(found) = String::from_utf8_lossy(&bytes[whole..]).lines().rev().find_map(opener) {
-            return Some(found);
-        }
-        bytes.truncate(whole);
-        rest = bytes;
-        end = from;
-    }
-    None
 }
 
 /// One session file.
@@ -251,7 +221,7 @@ impl Claude {
             None => (analyze(&read_tail(&path, TAIL).unwrap_or_default()), false),
         };
         if deep && tail.origin.is_none() {
-            if let Some((origin, opened)) = find_opener(&path) {
+            if let Some((origin, opened)) = look_back(&path, 0, opener) {
                 (tail.origin, tail.opened) = (Some(origin), opened);
             }
             dug = true;
@@ -316,8 +286,8 @@ impl Source for Claude {
                     None => continue,
                 },
             };
-            present.insert(name);
             if alive(entry.pid, entry.born) {
+                present.insert(name);
                 live.push(entry);
             }
         }
@@ -342,7 +312,9 @@ impl Source for Claude {
                 continue;
             }
             let (tail, silent) = self.tail(entry, over);
-            let pending = tail.as_ref().and_then(|t| t.pending.as_ref());
+            // What it is stopped on, or else what it does.
+            let stopped = tail.as_ref().and_then(|t| t.asked.as_ref()).filter(|_| entry.status == "waiting");
+            let pending = stopped.or(tail.as_ref().and_then(|t| t.pending.as_ref()));
             let (state, doing, detail, mins) = if over {
                 let fresh = match tail.as_ref() {
                     Some(tail) => news(tail, child, entry.updated).then(|| Owed { at: entry.updated, question: tail.question.clone() }),
@@ -391,7 +363,12 @@ impl Source for Claude {
                 host: if entry.host.is_empty() { format!("claude:{}", entry.cwd) } else { entry.host.clone() },
             });
         }
+        // Nothing is kept of a session that ended.
         self.owed.retain(|session, _| live.iter().any(|entry| &entry.session == session));
+        self.transcripts.retain(|(session, _), _| live.iter().any(|entry| &entry.session == session));
+        self.tails.retain(|path, _| self.transcripts.values().flatten().any(|found| found == path));
+        self.hosts.retain(|host, _| live.iter().any(|entry| &entry.host == host));
+        self.metas.retain(|path, _| self.hosts.values().flatten().any(|found| found == path));
         Look { cats, unread }
     }
 }
@@ -795,7 +772,58 @@ mod tests {
         folder.transcript("mine", &turn("human"));
         let mut watcher = Watcher::at(folder.root.clone());
         assert_eq!(shown(&watcher.scan()), ["claude:nightly Rest rest [my.proj] [] 1", "claude:mine Wait report [my.proj] [] 1"]);
-        assert_eq!(find_opener(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl")), Some(("scheduled".to_string(), Some(1798074000000))));
+        assert_eq!(look_back(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl"), 0, opener), Some(("scheduled".to_string(), Some(1798074000000))));
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn of_several_calls_the_first_that_did_not_start_is_the_one_it_asks_about() {
+        let folder = Folder::new("several");
+        let calls = |message: &str, named: &[(&str, &str)]| -> Vec<String> {
+            let one = |(id, what): &(&str, &str)| format!(r#"{{"type":"assistant","message":{{"id":"{message}","content":[{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"x","description":"{what}"}}}}]}}}}"#);
+            named.iter().map(one).collect()
+        };
+        let mark = |id: &str| format!(r#"{{"type":"call-started","toolUseId":"{id}","name":"Bash"}}"#);
+        let shows = |lines: &[Vec<String>], status: &str| {
+            folder.session("s", status, 0, 1, if status == "waiting" { r#","waitingFor":"permission prompt""# } else { "" });
+            folder.transcript("s", &lines.concat());
+            shown(&Watcher::at(folder.root.clone()).scan())
+        };
+        // One that was cut off in an earlier turn never got its answer.
+        let old = calls("m1", &[("old", "Cut off")]);
+        let three = calls("m2", &[("a", "Run the tests"), ("b", "Push the branch"), ("c", "Clean up")]);
+        assert_eq!(shows(&[old.clone(), three.clone()], "waiting"), ["claude:s Wait permit [my.proj] [Run the tests] 0"]);
+        assert_eq!(shows(&[old.clone(), three.clone(), vec![mark("a"), answer("a")]], "waiting"), ["claude:s Wait permit [my.proj] [Push the branch] 0"]);
+        assert_eq!(shows(&[old.clone(), three.clone(), vec![mark("a")]], "waiting"), ["claude:s Wait permit [my.proj] [Push the branch] 0"], "the first is running");
+        assert_eq!(shows(&[old, three], "busy"), ["claude:s Work run [my.proj] [Clean up] 0"]);
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn nothing_is_kept_of_sessions_that_ended() {
+        let folder = Folder::new("ended");
+        let mut claude = Claude::at(folder.root.clone());
+        let kept = |claude: &Claude| [claude.entries.len(), claude.transcripts.len(), claude.tails.len(), claude.hosts.len(), claude.metas.len(), claude.owed.len()];
+        for day in 0..5 {
+            let id = format!("day-{day}");
+            folder.app_session(&id, "idle", 1, 1, &folder.focused(3));
+            folder.transcript(&id, &[opens("human", "2026-12-24T01:00:00.000Z"), says("끝났습니다.")]);
+            assert_eq!(claude.look(now_ms()).cats.len(), 1);
+            // Its transcript and the app's file stay on the disk, and what it said of itself does if it crashed.
+            let file = folder.root.join(format!("sessions/{id}.json"));
+            if day % 2 == 0 {
+                fs::remove_file(file).unwrap();
+            } else {
+                let mut left: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+                left["pid"] = u32::MAX.into();
+                fs::write(file, left.to_string()).unwrap();
+            }
+            assert!(claude.look(now_ms()).cats.is_empty());
+        }
+        for _ in 0..RETRY {
+            claude.look(now_ms());
+        }
+        assert_eq!(kept(&claude), [0; 6]);
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }

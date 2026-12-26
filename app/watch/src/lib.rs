@@ -39,6 +39,10 @@ pub const MOST: usize = 6;
 /// How much of the end of a transcript is read.
 const TAIL: u64 = 256 * 1024;
 
+/// Looking for the beginning of a long turn goes back at most this many pieces of this size.
+const FAR: u32 = 32;
+const PIECE: u64 = 1024 * 1024;
+
 /// A transcript that was not found is looked for again after this many scans.
 const RETRY: u32 = 15;
 
@@ -117,6 +121,9 @@ pub struct Call {
 pub struct Tail {
     /// A tool that was called and has not answered yet.
     pub pending: Option<Call>,
+    /// Of several such calls, the one that a permission would be asked for. They get their turns in their order, and
+    /// `pending` is the last of them.
+    pub asked: Option<Call>,
     /// The last tool that was called.
     pub last: Option<Call>,
     /// Who opened the last turn: human, scheduled, peer, host_synthetic or task_notification.
@@ -125,8 +132,8 @@ pub struct Tail {
     pub opened: Option<u64>,
     /// The closing line of the last answer, when it is a question.
     pub question: Option<String>,
-    /// When the pending call would have answered at the latest, in milliseconds since 1970, had it not stopped to ask
-    /// you for a permission. `None` when nothing says how long it may take.
+    /// When `asked` would have answered at the latest, in milliseconds since 1970, had it not stopped to ask you for a
+    /// permission. `None` when nothing says how long it may take.
     pub due: Option<u64>,
 }
 
@@ -389,6 +396,36 @@ fn read_tail(path: &Path, max: u64) -> Option<String> {
         0 => text.into_owned(),
         _ => text.split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default(),
     })
+}
+
+/// Goes back through the lines of a file, the last one first, until `find` has what it looks for: a long turn begins
+/// far before the part that is normally read. It goes back no further than to `floor`, where an earlier look ended.
+fn look_back<T>(path: &Path, floor: u64, mut find: impl FnMut(&str) -> Option<T>) -> Option<T> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut end = file.metadata().ok()?.len();
+    let floor = floor.saturating_sub(1); // the end of the line before it, so that the next one is whole
+    let mut rest: Vec<u8> = Vec::new(); // the end of a line whose start is in the piece before
+    for _ in 0..FAR {
+        if end <= floor {
+            break;
+        }
+        let from = end.saturating_sub(PIECE).max(floor);
+        file.seek(SeekFrom::Start(from)).ok()?;
+        let mut bytes = vec![0; (end - from) as usize];
+        file.read_exact(&mut bytes).ok()?;
+        bytes.extend_from_slice(&rest);
+        let whole = match from {
+            0 => 0,
+            _ => bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |at| at + 1),
+        };
+        if let Some(found) = String::from_utf8_lossy(&bytes[whole..]).lines().rev().find_map(&mut find) {
+            return Some(found);
+        }
+        bytes.truncate(whole);
+        rest = bytes;
+        end = from;
+    }
+    None
 }
 
 /// The home folder. On Windows some programs set `HOME` for themselves, and none of the coding agents asks for it there.
