@@ -1173,14 +1173,15 @@ function launch(h, edges, place) {
   const m = seen.has(h.flips) && MOVES[h.flips];
   const low = m && m.mid[m.phases.reach.at(-1)][1] - m.low[m.phases.reach.at(-1)];
   const enough = (ground) => lasts(ground) > (Math.abs(vx) > HURLED[0] ? HURLED[1] : HIGH);
-  const baby = young(h.coat); // no such film was drawn for a kitten: it goes over as it is
-  const way = (m && enough(low)) || (baby && enough(floor)) ? wayDown() : 'plain';
+  const baby = young(h.coat); // until its film is here it goes over as it is
+  let way = (m && enough(low)) || (baby && !m && enough(floor)) ? wayDown() : 'plain';
+  if (baby && m && way === 'whirl') way = 'flip'; // it is a ball of fluff, and not long enough for that
   if (way === 'spins' && vh > -LEAPT) vh = Math.min(Math.max(vh, LEAPT), most);
   let wait = way === 'whirl' && m && !vx && !vh ? HOVER : 0;
   const flip = m && way !== 'plain' ? somersault(m, lasts(low) + wait, side, off, way, wait, vh > LEAPT) : null;
   if (flip) [floor, long, wait] = [low, lasts(low) + flip.wait, flip.wait];
   else long = lasts(floor);
-  const over = baby && (way === 'spins' || way === 'whirl') ? 2 * Math.PI * clamp(Math.floor((0.85 * long) / (1.3 * OVERS[0])), 1, 2) : 0; // it is all legs: a little slower
+  const over = baby && !m && (way === 'spins' || way === 'whirl') ? 2 * Math.PI * clamp(Math.floor((0.85 * long) / (1.3 * OVERS[0])), 1, 2) : 0; // it is all legs: a little slower
   return {
     fall, soft, slip: flip ? flip.slip : soft ? fall.mid[landed][0] * side - off : 0,
     cx, ch, vx, vh, floor, ceil, t: 0, from: h.lean, phi: h.lean, flip, long, side,

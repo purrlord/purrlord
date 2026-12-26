@@ -334,6 +334,7 @@ const roomier = (cat) => (leeway(cat, -1) === leeway(cat, 1) ? Math.random() < 0
 /* A film once through, in which it goes on or back in some of the phases, as fast as is written with them. */
 function* acting(cat, move, flip) {
   const film = take(move);
+  if (!film) return;
   const { phases = {}, paces = {} } = MOVES[film];
   const { seq, per } = reel(film);
   const pace = (frame) => paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0;

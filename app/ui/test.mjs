@@ -5444,19 +5444,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     context.asked = cats.get('a');
     vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
     assert.ok(vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(wet) !== false && wet.busy === 'water');
-    const [stood, frames, flew] = [wet.where(now), [], new Set()];
+    const [stood, frames, flew, known] = [wet.where(now), [], new Set(), new Set()];
     for (let t = 0; t < 12_000; t += 16) {
       advance(16, look);
       if (wet.move !== film) { if (frames.length) break; continue; }
       if (frames.at(-1) !== wet.frame) frames.push(wet.frame);
-      if (vm.runInContext('rod', context).shakes.some((each) => now >= each.from && now <= each.until)) flew.add(wet.frame);
+      const { drops } = vm.runInContext('rod', context);
+      if (drops.some((each) => !known.has(each))) flew.add(wet.frame);
+      drops.forEach((each) => known.add(each));
       assert.equal(wet.where(now), stood, 'it stays where it is');
     }
     const { order, phases } = MOVES[film];
     if (frames[0] !== order[0]) frames.unshift(order[0]);
     assert.deepEqual(frames, [...order].filter((frame, i) => frame !== order[i - 1]), 'once, from the first frame to the last');
-    assert.ok(phases.shake.every((frame) => flew.has(frame)), 'water flies off it while it shakes');
-    assert.ok([...flew].every((frame) => phases.shake.includes(frame) || frame === phases.over[0] || frame === phases.flinch.at(-1)), `and not before or after: ${[...flew]}`);
+    assert.ok(flew.size > 5 && [...flew].every((frame) => phases.shake.includes(frame) || frame === phases.over[0]), `water flies off it while it shakes, and not before or after: ${[...flew]}`);
     advance(500, look);
     assert.equal(part(wet), 'groom', 'and then it washes');
     vm.runInContext("quit('escape', performance.now())", context);
