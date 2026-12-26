@@ -1,6 +1,6 @@
 /* Kittens. A session that another one started is shown as a kitten: of the same coat as the cat of the one that started
    it, and close beside that. It does what the grown ones do, in pictures of its own, <coat>kit-<move>, all of which are
-   films. It toddles wherever it goes, on the way to its seat and after a toy: a kitten never runs. */
+   films. It toddles wherever it goes, to its seat and back. Only a toy makes it run, and then it bounces. */
 
 const young = (coat) => coat.endsWith('kit');
 const grown = (coat) => (young(coat) ? coat.slice(0, -3) : coat);
@@ -468,56 +468,139 @@ function flits(cat, now, least = 0) {
   again(cat, now);
 }
 
-/* A kitten and a toy. It goes after it as fast as it can, which is not fast. What is over its head it bats at, or jumps
-   for, not high; what lies near it on the ground it pounces on; and what is gone again before it gets there it only
-   watches, or it falls over its own feet. The rest is as for the grown ones, see act(). */
+/* A kitten and a toy. It is thrilled, and bounces after it like a ball of wool, not half as fast as a grown one runs.
+   That does not last: it stops and looks about, or its paws slip away and it lands flat on its belly, and after a few such
+   bursts it has to sit for a while. Close to the toy it patters. What is over its head it bats at, or jumps for, not high;
+   what lies near it on the ground it pounces on; and the dot of the laser it slaps with both paws, and then looks under
+   them. The rest is as for the grown ones, see act(). */
 const TINY = [26, 32]; // its paws in a jump: so far from its middle, and so much over it
 const HOPS = 34; // points: and a jump takes that at least so much up
 const OVERHEAD = 112; // a toy no higher than this it can bat at from where it sits
 
-const flops = (coat) => ['topple', 'tail'].map((move) => reel(TAKES[`${coat}-${move}`][0]));
-const toys = (coat) => ['bat', 'walk', 'stalk', 'grab', 'leap', 'topple', 'tail'].map((move) => TAKES[`${coat}-${move}`][0]);
+/* How thrilled it is. What a cat has as `glee` in its ways (see WAYS) goes before what is written here. `fleet`: its share
+   of the top speed. `reach`: at a toy farther off than so many points it only looks. `burst`: so many s it bounces along at
+   a time, and `pause`: s it looks about then. After so many `bursts` it is tired, and sits for so many s (`tired`). `trips`:
+   how often a burst ends on its belly, and `turns`: how often it does when the toy goes back the way it came. `bored`: how
+   often it only looks after a toy that is too quick for it. */
+const GLEE = { fleet: 0.42, reach: 800, burst: [1.2, 2.6], pause: [0.5, 1.1], bursts: [2, 4], tired: [2.5, 4.5], trips: 0.35, turns: 0.4, bored: 0.12 };
+const PATTER = 90; // points a second: as fast as it goes in a walk
+const BOUNCY = [95, 125]; // slower than the first it walks, and faster than the second it bounces, as in HURRY
+const GATHERED = 5; // the frame of a hop with all four paws on the ground: there it goes over into its walk and back
+const MIDAIR = [7, 150]; // from this frame of a hop to its last it is in the air, and cannot slow down there to less than so many points a second
+const EAGER = [1100, 1500]; // points a second a second: so hard it speeds up and slows down
+const SLIPS = 700; // and so hard it comes to rest on its belly
+const QUICK = 260; // points a second: a toy as fast as this is too quick for it
+const HUDDLE = 30; // points: and two kittens may be as near each other as this, or they hold each other fast under a grown one
+const ELBOWS = 88; // points: it comes no nearer than this to a grown one that is jumping about there
 
-/* Head over heels, more often after a quick one. */
-function topples(b, r) {
-  if (Math.random() >= (r.speed < 260 ? 0.04 : 0.12)) return false;
-  b.flop = any(b.flops);
-  r.did.flop = (r.did.flop || 0) + 1;
-  turn(b, 'flop', (b.flop.seq.length * b.flop.per) / 1000);
+const filmed = (coat, move) => TAKES[`${coat}-${move}`]?.[0];
+const flops = (coat) => ['topple', 'tail'].map((move) => reel(filmed(coat, move)));
+const toys = (coat) => ['bat', 'walk', 'bound', 'stalk', 'grab', 'leap', 'topple', 'tail', 'plop', 'dab'].map((move) => filmed(coat, move)).filter(Boolean);
+
+/* What only a kitten after a toy has, see body(). Without the pictures of it bouncing it walks there, if that is near. */
+function thrilled(coat) {
+  const [hop, walk] = [filmed(coat, 'bound'), toddle(coat)];
+  const glee = { ...GLEE, ...WAYS[coat].glee };
+  const once = (move) => filmed(coat, move) && reel(filmed(coat, move));
+  const own = { glee, vim: rand(...glee.burst), bursts: Math.round(rand(...glee.bursts)), spent: false, plop: once('plop'), dab: once('dab') };
+  if (!hop) return { ...own, glee: { ...glee, fleet: walk.speed / FLEET, reach: strides(coat) }, hurry: [Infinity, Infinity] };
+  const { marks } = MOVES[hop]; // how far it has gone by the end of each frame: little while a paw is down, and the rest in the air
+  const gait = { ...walk, move: hop, seq: reel(hop).seq, marks, stride: marks.at(-1) };
+  return { ...own, gait, amble: { ...walk, joints: walk.seq.flatMap((_, i) => (i % 4 ? [] : [[i, GATHERED]])) }, hurry: BOUNCY };
+}
+
+/* It is at one of its films, once through, and slides on meanwhile if it was quick. */
+function flop(b, reel, what, slips = BRAKE) {
+  [b.flop, b.slips, b.spent] = [reel, slips, false];
+  turn(b, 'flop', (reel.seq.length * reel.per) / 1000);
+  if (rod) rod.did[what] = (rod.did[what] || 0) + 1;
   return true;
 }
+
+/* Its paws slip away, and it is flat on its belly. */
+const plops = (b) => (b.plop ? flop(b, b.plop, 'plop', SLIPS) : flop(b, any(b.flops), 'flop'));
+
+/* Head over heels where it is, more often after a quick one. */
+const topples = (b, r) => Math.random() < (r.speed < QUICK ? 0.04 : 0.12) && flop(b, any(b.flops), 'flop');
+
+/* It has jumped on the dot of the laser, and there is nothing there. A kitten has to look under its paws first. */
+const duped = (b) => (b.dab ? flop(b, b.dab, 'dab') : turn(b, 'grab', rand(...FOOLED)));
 
 /* It would set off, but what it sees is too far: it goes on looking, without getting up for a moment in between. */
 function bides(cat, r, far) {
   const b = cat.sport;
-  if (Math.abs(b.vx) < 8 && far > strides(cat.coat) && !topples(b, r)) turn(b, 'sit', rand(0.4, 1));
+  if (Math.abs(b.vx) < 8 && far > b.glee.reach && !topples(b, r)) turn(b, 'sit', rand(0.4, 1));
+}
+
+/* It goes there, or comes to a stop where that is `null`, not from one step to the next. */
+function scampers(b, to, top, idle) {
+  const gap = to == null ? 0 : to - b.x;
+  const want = Math.abs(gap) < (Math.abs(b.vx) < 30 ? idle : 6) ? 0 : Math.sign(gap) * Math.min(top, Math.sqrt(1.6 * EAGER[1] * Math.abs(gap)));
+  const gain = (want * b.vx >= 0 && Math.abs(want) > Math.abs(b.vx) ? EAGER[0] : EAGER[1]) * STEP;
+  const aloft = b.going === b.gait && b.going.move !== b.amble?.move && b.strode >= MIDAIR[0] && Math.abs(b.vx) >= MIDAIR[1];
+  b.vx += clamp(want - b.vx, -gain, gain);
+  if (aloft && Math.abs(b.vx) < MIDAIR[1]) b.vx = (b.vx || b.face) < 0 ? -MIDAIR[1] : MIDAIR[1];
+  fare(b);
+  return want;
+}
+
+/* Where it can go on the way to a spot, with the grown ones that are after the same toy: not under their paws. */
+function amid(cat, to) {
+  const { x } = cat.sport;
+  for (const each of pack) {
+    const { x: at, air: a, home } = each.sport;
+    if (young(each.coat) || home) continue;
+    const down = a && a.down == null ? within(a.cx + a.vx * Math.max(0, (a.vh + Math.sqrt(a.vh * a.vh + 2 * a.pull * Math.max(0, a.ch - a.floor))) / a.pull)) : at; // where it lands
+    const side = Math.sign(x - down) || 1;
+    if ((to - down) * side >= ELBOWS) continue;
+    to = down + side * ELBOWS;
+    if (Math.abs(within(to) - down) < ELBOWS / 2) to = down - side * ELBOWS; // no room in the corner: out past it on the other side
+  }
+  return within(to);
 }
 
 function after(cat, r, far, side, up) {
   const b = cat.sport;
-  if (r.idle) {
-    halt(b);
-    if (Math.abs(b.vx) < 1) turn(b, 'sit');
-    return;
+  const { glee } = b;
+  const pace = Math.abs(b.vx);
+  if (r.idle || b.spent || (far > glee.reach * (pace > 8 ? 1.2 : 1))) { // it stops, and only then looks about or sits down
+    scampers(b, null, 0, 0);
+    if (Math.abs(b.vx) > 8) return;
+    b.vx = 0;
+    if (!b.spent) return turn(b, 'sit', r.idle ? 0 : rand(0.4, 1));
+    [b.spent, b.vim] = [false, rand(...glee.burst)];
+    if (--b.bursts > 0) return turn(b, 'sit', rand(...glee.pause));
+    b.bursts = Math.round(rand(...glee.bursts));
+    r.did.tired = (r.did.tired || 0) + 1;
+    return turn(b, 'sit', rand(...glee.tired));
   }
-  if (b.rest <= 0 && !r.held && r.free <= 0) {
-    b.rest = rand(0.5, 1.2); // it makes up its mind so often
-    const slow = r.speed < 260;
-    if (up && far < 46 && r.bh < OVERHEAD && slow) {
+  if (pace > b.hurry[0] && (b.vim -= STEP) <= 0) {
+    if (pace < 200 || Math.random() >= glee.trips) return void (b.spent = true);
+    b.vim = rand(...glee.burst);
+    return void plops(b);
+  }
+  if (b.rest <= 0 && !r.held && r.free <= 0 && (up || far > 34)) { // what lies at its paws it takes, see reaches()
+    b.rest = rand(0.4, 1); // it makes up its mind so often
+    const slow = r.speed < QUICK;
+    if (pace < 200 && up && far < 46 && r.bh < OVERHEAD && slow) {
       r.did.bat++;
       return turn(b, 'bat');
     }
-    if ((up && far < 70 && r.bh < 190 && Math.random() < b.ways.keen) || (!up && far > 34 && far < 110)) {
+    if (pace < 200 && ((up && far < 70 && r.bh < 190 && Math.random() < b.ways.keen) || (!up && far > 34 && far < 110))) {
       [b.quick, b.low] = [false, !up];
       return turn(b, 'crouch', rand(...b.ways.crouch));
     }
-    if (far > 130 && topples(b, r)) return;
-    if (!slow && Math.random() < 0.4) return turn(b, 'sit', rand(0.6, 1.6)); // too fast: it only looks
+    if (pace < 8 && far > 130 && topples(b, r)) return;
+    if (!slow && Math.random() < glee.bored) return void (b.spent = true); // too fast: it only looks
   }
-  if (far > strides(cat.coat) * (Math.abs(b.vx) > 8 ? 1.3 : 1)) return turn(b, 'sit', rand(0.4, 1)); // and at one that is far off
-  const most = b.ways.fleet * FLEET;
-  head(b, within(r.bx + b.lane * 0.3), most, false, 26);
-  b.vx = clamp(b.vx, -most, most);
+  const was = b.vx;
+  const near = far < 60 && pace < b.hurry[1];
+  const want = scampers(b, amid(cat, r.bx + b.lane * 0.3), near ? PATTER : glee.fleet * FLEET, 26);
+  if (want * was < 0 && pace > 200 && !b.turned) { // the toy has gone back: it wants to, too, but its paws go on
+    b.turned = true;
+    if (Math.random() < glee.turns) return void plops(b);
+  }
+  if (want * b.vx > 0) b.turned = false;
   if (Math.abs(b.vx) > 4) b.face = Math.sign(b.vx);
   else if (far > 16) b.face = side;
 }

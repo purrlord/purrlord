@@ -1473,7 +1473,7 @@ function amble(coat) {
 /* The run it is in: at a walk the canter, in a hurry the gallop. It goes over from the one to the other in a frame in
    which the two look alike, or at once if it was not running. Returns that run and which of its frames is due. */
 function running(cat, b) {
-  const want = b.amble && Math.abs(b.vx) < (b.going === b.amble ? HURRY[1] : HURRY[0]) ? b.amble : b.gait;
+  const want = b.amble && Math.abs(b.vx) < (b.going === b.amble ? b.hurry[1] : b.hurry[0]) ? b.amble : b.gait;
   const due = (g) => {
     const gone = b.ran % g.stride;
     return g.marks.findIndex((mark) => gone < mark);
@@ -1511,7 +1511,7 @@ function body(cat, wait) {
   const crouched = leap && !best(`${coat}-stalk`); // no stalking drawn yet, but its jump is: that begins crouched
   return {
     x: cat.x, vx: 0, face: cat.flip ? -1 : 1, mode: 'look', t: 0, wait, rest: 0, far: 0, ran: 0, from: 0, round: null, quick: false, low: false, air: null,
-    lane: 0, fooled: false, amble: amble(coat), going: null, strode: 0, slow: false, home: false, again: false, done: false, ways: WAYS[coat],
+    lane: 0, fooled: false, amble: amble(coat), hurry: HURRY, going: null, strode: 0, slow: false, home: false, again: false, done: false, ways: WAYS[coat],
     fall, falls: `${coat}-fall`, leap, skid,
     fore: young(coat) ? TINY : leap ? REACH : FORE, least: young(coat) ? HOPS : LEAST, flops: young(coat) ? flops(coat) : null,
     // Its middle is this high when its paws touch: as it leaves the ground, and as it comes down.
@@ -1519,6 +1519,7 @@ function body(cat, wait) {
     gait: gait(coat),
     look: acts(coat, 'look'), grab: acts(coat, 'grab'), bat: acts(coat, 'bat'),
     stalk: crouched ? { move: leap.move, seq: [0, 0, 1, 1].map((i) => leap.phases.spring[i]), per: 70 } : acts(coat, 'stalk'),
+    ...(young(coat) && thrilled(coat)),
   };
 }
 
@@ -1533,8 +1534,8 @@ function fare(b, free) {
 }
 
 /* It stops. */
-function halt(b) {
-  b.vx -= Math.sign(b.vx) * Math.min(Math.abs(b.vx), BRAKE * STEP);
+function halt(b, by = BRAKE) {
+  b.vx -= Math.sign(b.vx) * Math.min(Math.abs(b.vx), by * STEP);
   fare(b);
 }
 
@@ -1677,7 +1678,8 @@ function act(cat, r) {
       if (a.down >= (mine ? 0.14 : b.leap ? DOWN : 0.16)) {
         [b.x, b.vx, b.air] = [within(a.cx + shift(b, 'land', a.low ? dips(b) : 0, -1)), a.vx, null];
         b.rest = rand(...b.ways.rests);
-        turn(b, mine || b.fooled ? 'grab' : 'run', b.fooled && !mine ? rand(...FOOLED) : 0);
+        if (b.fooled && !mine) duped(b);
+        else turn(b, mine ? 'grab' : 'run');
         b.fooled = false;
       }
     }
@@ -1744,9 +1746,9 @@ function act(cat, r) {
         turn(b, 'run');
       }
       break;
-    case 'flop': // a kitten fell over
-      halt(b);
-      if (b.t >= b.wait) turn(b, 'run');
+    case 'flop': // a kitten fell over, or looks under its paws
+      halt(b, b.slips);
+      if (b.t >= b.wait) turn(b, r.idle ? 'sit' : 'run');
       break;
     case 'crouch':
       if (b.quick) {
@@ -1801,7 +1803,7 @@ function shove() {
     for (let j = i + 1; j < down.length; j++) {
       const [p, q] = [down[i].sport, down[j].sport];
       const gap = at(q) - at(p);
-      const less = APART - Math.abs(gap);
+      const less = (young(down[i].coat) && young(down[j].coat) ? HUDDLE : APART) - Math.abs(gap);
       if (less <= 0) continue;
       const d = (gap < 0 ? -1 : 1) * less * 6 * STEP;
       by(p, -d);
@@ -1875,7 +1877,7 @@ function grasp(r) {
       r.did.miss++;
       r.free = SPRUNG;
       if (b.air) b.fooled = b.air.low;
-      else turn(b, 'grab', rand(...FOOLED));
+      else duped(b);
       return;
     }
     if (r.kind === 'ball' && !swat(cat, r)) return;
