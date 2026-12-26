@@ -945,12 +945,14 @@ function paces(coat) {
   return { walk: film(walk, MOVES[walk].by), trot: film(trot, MOVES[trot].by || PACED[trot]), dash };
 }
 
+const JOGS = { walk: [4, 8], trot: [6, 12], dash: [3, 6], wild: 0.5, halts: 0.35 }; // while its session runs something they are all alike in there
+
 /* One round after another: it walks, canters, now and then runs flat out, canters again, walks, and stops for a while
    or does not. The wheel goes on by as much as a paw that is down goes back, frame by frame, so nothing slides at any
    speed: to be faster is to have more frames go by in a beat. From one film it goes over into the next in a frame in
    which its legs are alike, at about the speed it has. */
 function* laps(cat, thing, { walk, trot, dash }) {
-  const ways = NATURES[cat.nature].wheel;
+  const ways = cat.state === 'rest' ? NATURES[cat.nature].wheel : JOGS;
   const set = { per: REEL, flip: cat.flip, tall: Math.round(thing.h) - cat.up, along: [walk, trot, dash].filter(Boolean).map(({ move }) => move) };
   const stand = STANDS[cat.coat];
   let [film, at, v] = [walk, stand + 0.5, 0]; // which one, how far into it, and points a beat

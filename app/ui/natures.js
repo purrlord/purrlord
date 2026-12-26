@@ -141,7 +141,8 @@ const AIRS = {
   wash: { after: { pet: ODDS, play: ODDS } },
 };
 const SELDOM = [90, 180]; // s from one to the next: it does the next when it is done with what it is at, which makes it two to four minutes
-const STALE = 90000; // ms: and the same one never sooner than this
+const STALE = 90000; // ms: and the same one never sooner than this, whoever it is that does it
+const aired = {}; // which -> when it was last done
 const OVERLAP = 30; // points: so much wider than its place up there a picture may be
 let airer = null; // the cat that is at it, one at a time, and the script it does it in
 
@@ -175,7 +176,7 @@ function* flaunts(cat, after) {
   cat.airy ??= now + rand(0, SELDOM[1]) * 1000; // not all of them at the same time
   if (calm || paused || cat.state !== 'rest' || (!after && now < cat.airy) || airing() || menu?.cat === cat) return false;
   const { airs: own, kit } = NATURES[cat.nature];
-  const could = (young(cat.coat) ? kit : own).filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) : !AIRS[move].only) && now - (cat.aired?.[move] ?? -Infinity) >= STALE && airs(cat, move));
+  const could = (young(cat.coat) ? kit : own).filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move));
   if (!could.length) return false;
   yield* enacts(cat, could.length > 1 ? other(could, cat.air) : could[0]);
   return true;
@@ -184,7 +185,7 @@ function* enacts(cat, move) {
   const now = performance.now();
   airer = { cat, script: cat.script };
   cat.air = move;
-  (cat.aired ||= {})[move] = now;
+  aired[move] = now;
   say({ cat: cat.id, nature: cat.nature, air: move });
   const name = `${cat.coat}-${move}`;
   const [film] = TAKES[name];
@@ -211,7 +212,7 @@ function tempers(cat, kind, now) {
   cat.nature = natures[cat.id] = kind;
   remembers();
   if (cat.sport) cat.sport.ways = playful(cat);
-  [cat.airy, cat.aired] = [0, null];
+  cat.airy = 0;
   say({ cat: cat.id, nature: kind });
   const free = cat.state === 'rest' && !(cat.held || cat.hung || cat.busy || cat.sport || cat.arc || cat.pours || cat.comes) && cat.step?.to == null && !cat.move.includes('-sleep');
   if (!free || !NATURES[kind][young(cat.coat) ? 'kit' : 'airs'].some((move) => !AIRS[move].only && airs(cat, move))) return;

@@ -2692,7 +2692,8 @@ class Cat {
       tuck(this, null);
       this.put(this.x);
     }
-    this.busy = this.game = busy; // and what it was, when it is done with it
+    this.busy = busy;
+    this.game = busy === 'play' && rod?.kind === 'spray' ? 'water' : busy; // what it was, when it is done with it
     this.was = null;
     if (busy === 'play') this.el.classList.add('playing');
   }

@@ -4458,8 +4458,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   }
   const line = Object.entries(share).map(([coat, each]) => `${coat} ${Object.values(each).map((v) => Math.round(v * 100)).join('/')}`).join(', ');
   console.log(`in the wheel, % at a walk, a canter, flat out and still: ${line}`);
-  assert.ok(coats.every((coat) => coat === 'tuxedo' || share.tuxedo.walk > share[coat].walk + 0.1), 'the tuxedo walks most');
-  assert.ok(coats.every((coat) => coat === 'cheese' || share.cheese.chase > share[coat].chase + 0.05), 'the orange one runs most');
+  for (const way of ['walk', 'trot', 'chase']) assert.ok(Math.max(...coats.map((coat) => share[coat][way])) - Math.min(...coats.map((coat) => share[coat][way])) < 0.3, `at work all of them ${way} alike`);
   // When the command is over it goes on for a while and then does something else; the next one is let in.
   crew('run', 'work', 'work', 'work');
   advance(20_000, check);
@@ -8201,6 +8200,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   for (const cat of all.values()) cat.treat('pet', now);
   advance(60_000, () => assert.ok(!airs_(), 'nor when it was petted: it goes back to that at once'));
 
+  // Two that are alike do not do it one after the other, and to change its mind and back does not make one do it again.
+  forgets();
+  kept.natures = JSON.stringify({ a: 'rascal', b: 'rascal' });
+  ({ run, all } = await opened());
+  send(['a', 'rest'], ['b', 'rest']);
+  let done = [];
+  advance(2 * HOUR, () => {
+    const who_ = [...all.values()].find(air)?.id;
+    if (who_ && who_ !== done.at(-1)?.[0]) done.push([who_, now]);
+    else if (!who_ && done.at(-1)?.[0]) done.push([null, now]);
+  });
+  done = done.filter(([id]) => id);
+  assert.ok(done.length > 10 && done.every(([, at], i) => !i || at - done[i - 1][1] >= 90_000), 'ninety seconds between them');
+
   // Kittens have theirs, and without pictures nobody does anything.
   for (const kind of KINDS) {
     const kit = await alone(kind, { baby: true, coat: 'tabby' });
@@ -8255,6 +8268,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const cat = await alone('lounger');
   advance(20_000);
   for (const kind of ['rascal', 'neatnik', 'lookout', 'tease', 'lovebug', 'lounger']) {
+    run('for (const each of Object.keys(aired)) delete aired[each]'); // nobody did that a moment ago
     for (let t = 0; t < HOUR && (cat.step?.to != null || air(cat) || cat.busy || cat.move.includes('-sleep')); t += 200) advance(200);
     run('ask')(cat.where(now), floor - 30, now);
     const marked = [...run('menu').rows].filter(({ el }) => el.classList.contains('now')).map((row) => row.kind);
