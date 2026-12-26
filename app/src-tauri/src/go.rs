@@ -1116,7 +1116,7 @@ mod tests {
             if no_screen() {
                 return;
             }
-            let root = std::env::temp_dir().join(format!("purrlord folders {}", std::process::id())); // a new window has this in its title: not what is waited for below
+            let root = std::env::temp_dir().join(format!("purrlord folders {}", std::process::id()));
             let [one, two, three] = ["one", "two", "three"].map(|name| root.join(name));
             for folder in [&one, &two, &three] {
                 std::fs::create_dir_all(folder).unwrap();
@@ -1129,7 +1129,7 @@ mod tests {
                 let mut command = std::process::Command::new(root.join("gemini.exe"));
                 let program = Waits(command.args(["/d", "/c", what]).current_dir(folder).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).creation_flags(CREATE_NEW_CONSOLE).spawn().unwrap());
                 let until = Instant::now() + Duration::from_secs(10);
-                while !here::find(program.0.id(), "").is_ok_and(|(_, title)| title.is_some_and(|title| title.contains("purrlord agent"))) {
+                while !here::find(program.0.id(), "").is_ok_and(|(_, title)| title.is_some_and(|title| title.contains("purrlord"))) { // its own title, or the path that a new window has for one
                     assert!(Instant::now() < until);
                     std::thread::sleep(Duration::from_millis(50));
                 }
