@@ -40,7 +40,7 @@ const NATURES = {
     claws: { leans: 0.5, bouts: [3, 3], calm: 1.2 },
     wheel: { walk: [6, 12], trot: [5, 10], dash: [2, 4], wild: 0.3, halts: 0.45 },
     wet: 0.5, shy: -400,
-    likes: ['flop', 'loaf', 'floor', 'topple', 'blink', 'tilt'], minds: ['tower', 'wheel', 'walk', 'poke'],
+    likes: ['flop', 'loaf', 'floor', 'topple', 'blink', 'tilt', 'teddy'], minds: ['tower', 'wheel', 'walk', 'poke'],
     airs: ['greet', 'beg'], kit: ['snug'],
   },
   lookout: { // has to see what that is, from here
@@ -60,7 +60,7 @@ const NATURES = {
     claws: { leans: 0.2, bouts: [2, 2, 3], calm: 0.3, quick: 1.3 }, // can't get enough of it
     wheel: { walk: [2, 4], trot: [4, 8], dash: [6, 12], wild: 0.85, halts: 0.25 },
     wet: 1, shy: 0,
-    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke', 'phone'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
+    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke', 'phone', 'teddy'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
     airs: ['crab'], kit: ['crab'],
   },
   lounger: { // it is too far from here
@@ -70,7 +70,7 @@ const NATURES = {
     claws: { leans: 2.2, bouts: [3, 4], calm: 1 }, // is there for the stretch
     wheel: { walk: [5, 10], trot: [6, 12], dash: [3, 5], wild: 0.4, halts: 0.4 },
     wet: 0.1, shy: 0,
-    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
+    likes: ['sleep', 'loaf', 'tower', 'bowl', 'blank', 'blink', 'teddy'], minds: ['walk', 'wheel', 'pompom', 'groom', 'flub', 'tail'],
     airs: ['splat'], kit: ['nod'],
   },
   neatnik: { // has just washed
@@ -143,9 +143,10 @@ const AIRS = {
   blink: { after: { pet: ODDS } }, // looks at you and slowly shuts its eyes
   phone: { stays: [4, 11] }, // a telephone comes up, and it listens for a while
   tilt: {}, // looks at you, its head on one side and then on the other
+  teddy: { after: { nap: ODDS }, stays: [1.5, 4] }, // falls on its bottom, sits there like a teddy bear and has a look at its toes
 };
 const ALIKE = ['blink', 'phone']; // every grown cat does these, some more often, and rather one of its own if there is one for that moment
-const SMALL = ['tilt']; // and every kitten this
+const SMALL = ['tilt', 'teddy']; // and every kitten this
 const SELDOM = [90, 180]; // s from one to the next: it does the next when it is done with what it is at, which makes it two to four minutes
 const STALE = 90000; // ms: and the same one never sooner than this, whoever it is that does it
 const aired = {}; // which -> when it was last done

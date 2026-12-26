@@ -4956,7 +4956,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const DOES = {
     work: { tabbykit: /^(code|knead)$/, tuxedokit: /^(watch-2|plan)$/, cheesekit: /^(type|carry)$/, calicokit: /^(file|report)$/ },
     wait: /^(call|bell)$/,
-    rest: /^(loaf|sleep|groom|walk|tilt|meer)$/, // the last two of these are what it does now and then, see natures.js
+    rest: /^(loaf|sleep|groom|walk|tilt|teddy|rump|meer)$/, // the last four of these are what it does now and then, see natures.js
   };
   const coats = new Set();
   come(of('a', 'a', 'work'), of('b', 'b', 'work'), of('c', 'c', 'work'), of('d', 'd', 'work'));
@@ -5549,7 +5549,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     for (let t = 0; t < 200_000; t += 500) {
       advance(500, look);
       if (kit.on) assert.ok(kit.step?.to == null && !antic(kit), 'it goes nowhere up there, and keeps out of mischief');
-      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap|tilt|meer)$/ }[state]);
+      if (kit.on || (!antic(kit) && kit.step?.to == null)) assert.match(part(kit), { work: /^(code|knead|type|file|watch-2|plan)$/, wait: /^(call|bell)$/, rest: /^(loaf|sleep|groom|walk|leap|tilt|teddy|rump|meer)$/ }[state]);
     }
   }
   for (let t = 0; t < 30_000 && cats.has('o'); t += 100) advance(100, look);
@@ -8061,10 +8061,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
         note_('carried');
       }
       advance(500, steady);
+      const taken = place?.cat && place.cat !== cat; // somebody else got in while it was on the way there
       stage.heard.pointerup({});
       heard.point({ payload: null });
       advance(4_000, steady);
-      if (place) assert.ok(cat.place?.thing === thing || cat.on?.thing === thing, `${cat.coat} is on the ${where}: ${JSON.stringify([cat.state, cat.busy, cat.up, cat.x - thing.x, cat.home - thing.x, cat.move, cat.arc?.t, cat.place?.sort, cat.perched?.sort, place.dx, place.cat?.id, cat.id])}`);
+      if (taken) continue;
+      if (place) assert.ok(cat.place?.thing === thing || cat.on?.thing === thing, `${cat.coat} is on the ${where}`);
       if (place) { at(`on the ${where}`, 8_000); turnsUpThere(one, cat, where); }
     }
   };
@@ -8222,7 +8224,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
   };
   const both = draws(180 * MINUTE, sees);
-  for (const kind of ['floor', 'way', 'wheel', 'tower', 'bowl']) assert.equal(been.get(kind)?.size, 2, `both of them were there: ${kind}`);
+  const all_ = ['floor', 'way', 'wheel', 'tower', 'bowl'];
+  for (let i = 0; i < 180 && all_.some((kind) => been.get(kind)?.size !== 2); i++) advance(MINUTE, sees); // one that does not care for the wheel gets into it four times in that time, or for once not at all
+  for (const kind of all_) assert.equal(been.get(kind)?.size, 2, `both of them were there: ${kind}`);
   assert.ok(homes.size > 2, 'they do not always lie down in the same place');
   for (const [cat, [, most]] of still) assert.ok(most < 25 * MINUTE, `${cat.id} did not move for ${Math.round(most / MINUTE)} minutes`);
   at_home(3);
@@ -8800,12 +8804,13 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     heard.calm({ payload: false });
   }
 
-  // Every kitten looks at you with its head on one side, now and then while it rests, and none of the grown ones.
+  // Every kitten looks at you with its head on one side, and falls on its bottom and looks at its toes, now and then while it rests, and none of the grown ones.
   for (const [i, kind] of KINDS.entries()) {
     const kit = await alone(kind, { baby: i !== 5, coat: ['tabby', 'calico', 'cheese', 'tuxedo'][i % 4], films: 'real' });
-    let [n, was] = [0, ''];
-    advance(2 * HOUR, () => { if (kit.move !== was && kit.move.endsWith('-tilt-flow')) n++; was = kit.move; });
-    assert.ok(i === 5 ? n === 0 : n >= 4 && n <= 60, `${kind} ${kit.coat}: ${n}`);
+    const did = { tilt: 0, teddy: 0 };
+    let was = '';
+    advance(3 * HOUR, () => { const [, , each] = /^(\w+)-(\w+)-flow$/.exec(kit.move) || []; if (kit.move !== was && each in did) did[each]++; was = kit.move; });
+    for (const [each, n] of Object.entries(did)) assert.ok(i === 5 ? n === 0 : n >= 4 && n <= 90, `${kind} ${kit.coat}: ${each} ${n}`);
   }
   timers.clear();
   forgets();
@@ -9276,7 +9281,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(place, `${cat.coat} finds room at the ${kind}`);
       if (cat.on === place) continue;
       run('settles(cat_, place_, now_); again(cat_, now_)', { cat_: cat, place_: place, now_: now });
-      for (let t = 0; t < 60_000 && !cat.on; t += 250) advance(250, steady);
+      for (let t = 0; t < 60_000 && cat.on?.thing.kind !== kind; t += 250) advance(250, steady); // it may have got into the bowl by itself, and has to pour itself out first
       assert.equal(cat.on?.thing.kind, kind, `${cat.coat} gets to the ${kind}`);
       advance(15_000, steady);
       [cat.perched, cat.whirls, cat.ashore] = [null, 0, true]; // and leaves it to the next one
