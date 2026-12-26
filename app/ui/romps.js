@@ -25,6 +25,7 @@ const ROMPING = { taste: () => 1, whiles: [120, 300] };
 const SOONEST = 45; // s: the first comes no earlier than this after the first kitten
 const SOON = [1.5, 4]; // s: and so long after what brings it on
 const NESTLED = 130; // points: no farther from its parent
+const STRIDES = 40; // points: farther than any of them gets
 let romped = 0; // when the next one is due
 let began = -Infinity; // when the last one began
 let lull = true; // there was no kitten, or less movement
@@ -34,6 +35,8 @@ function nestled(cat) {
   const by = cat.child && parent(cat);
   return Boolean(by) && by.state !== 'gone' && !by.up && Math.abs(by.where(performance.now()) - cat.home) <= NESTLED;
 }
+/* How far it can go to one side: at the edge of the screen it would walk on the spot. */
+const headway = (cat, side) => (Math.abs(within(cat.x + side * STRIDES) - cat.x) < STRIDES ? 0 : leeway(cat, side));
 const groomed = (cat) => nestled(cat) && parent(cat).move.includes('-groom');
 
 for (const [romp, how] of Object.entries(ROMPS)) {
@@ -43,7 +46,7 @@ for (const [romp, how] of Object.entries(ROMPS)) {
     if (!film) return;
     const { paces, stay, then } = MOVES[film];
     if (paces) { // it gets a little way
-      yield* acting(cat, name, how.faces ? how.faces(cat) : roomier(cat));
+      yield* acting(cat, name, how.faces ? how.faces(cat) : headway(cat, -1) === headway(cat, 1) ? Math.random() < 0.5 : headway(cat, -1) > headway(cat, 1));
       yield* goes(cat, cat.home);
     } else if (stay != null || then) yield* through(name, rand(...(how.stays || [0.3, 0.6])), [], { flip: how.faces ? how.faces(cat) : cat.flip });
     else yield* acting(cat, name, how.faces ? how.faces(cat) : cat.flip);
@@ -68,7 +71,7 @@ function rompable(cat) {
   return known(cat).filter((romp) => {
     const { from = 'loaf' } = ROMPS[romp];
     if (from && !cat.move.startsWith(`${cat.coat}-${from}`)) return false;
-    if (MOVES[TAKES[`${cat.coat}-${romp}`][0]].paces && Math.max(leeway(cat, -1), leeway(cat, 1)) < CLOSE + HOPPED) return false; // no room to get anywhere
+    if (MOVES[TAKES[`${cat.coat}-${romp}`][0]].paces && Math.max(headway(cat, -1), headway(cat, 1)) < CLOSE + HOPPED) return false; // no room to get anywhere
     return inclination(cat, romp) > 0;
   });
 }

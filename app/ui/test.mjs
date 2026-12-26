@@ -4903,7 +4903,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
         continue;
       }
       if (cat.step?.to != null && cat.dur > 0 && !cat.busy) assert.ok(Math.abs(cat.step.to - cat.from) / cat.dur < 0.04, `${cat.coat} goes at its own pace: ${Math.abs(cat.step.to - cat.from) / cat.dur} in ${cat.move}`);
-      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|carry|report)$/, 'and on its own legs');
+      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|carry|report|crab)$/, 'and on its own legs');
     }
   };
   const calm = () => vm.runInContext('calm', context);
@@ -5517,7 +5517,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(took > 3_000 && took < 75_000, `${coat} ${romp}: ${took} ms`);
       assert.equal(last, m.order.at(-1), `${coat} ${romp} to its end`);
       assert.equal(m.order.at(-1), m.order[0], 'which is how it began');
-      assert.ok(m.paces ? far > 5 && far < 60 : far === 0, `${coat} ${romp}: ${far} from its seat`);
+      assert.ok(m.paces ? far > 15 && far < 40 : far === 0, `${coat} ${romp}: ${far} from its seat`);
       for (let t = 0; t < 8_000 && part(one) !== 'loaf'; t += 20) { quiet(); advance(20, look); }
       assert.ok(part(one) === 'loaf' && one.where(now) === one.home && !one.flip, `and it lies as before: ${one.move}`);
     }
