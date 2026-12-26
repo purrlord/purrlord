@@ -27,7 +27,7 @@ use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, G
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, SHAppBarMessage, SetWindowSubclass, ABE_BOTTOM, ABM_GETAUTOHIDEBAREX, APPBARDATA};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GWL_EXSTYLE, GWL_STYLE,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, SetWindowLongW, ShowWindow, ASFW_ANY, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE, GWL_EXSTYLE, GWL_STYLE,
     STYLESTRUCT, SW_SHOWNA, WM_STYLECHANGING, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME, WS_VISIBLE,
 };
 
@@ -241,17 +241,23 @@ pub struct Full {
     /// How many looks in a row it has been in front: what is there for a moment only, such as the picture that is
     /// taken of the screen, does not count.
     seen: u32,
+    /// The screen that was looked at last.
+    screen: HMONITOR,
 }
 
 impl Full {
     pub fn new() -> Full {
-        Full { over: std::ptr::null_mut(), seen: 0 }
+        Full { over: std::ptr::null_mut(), seen: 0, screen: std::ptr::null_mut() }
     }
 
     /// Looks again, at the screen that has this spot on it.
     pub fn look(&mut self, at: [f64; 2]) -> bool {
         let front = unsafe { GetForegroundWindow() };
         let here = under(at);
+        if here != self.screen {
+            // The cats have just come here. Something may have filled it all along, while the user is on another one.
+            *self = Full { over: highest(here), seen: 2, screen: here };
+        }
         let elsewhere = front.is_null() || ours(front) || unsafe { MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) } != here;
         let stays = elsewhere && fills(self.over, here);
         self.saw(front, fills(front, here), stays)
@@ -264,24 +270,49 @@ impl Full {
             self.seen = if front == self.over { self.seen.saturating_add(1) } else { 1 };
             self.over = front;
         } else if !stays {
-            *self = Full::new();
+            (self.over, self.seen) = (std::ptr::null_mut(), 0);
         }
         self.seen > 1
     }
 }
 
+/// It is there to be seen: not hidden, not put away, and not on another desktop.
+fn shows(window: HWND) -> bool {
+    let mut away = 0u32;
+    unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut away).cast(), 4) };
+    away == 0 && unsafe { IsWindowVisible(window) != 0 && IsIconic(window) == 0 }
+}
+
+/// The window that fills this screen, unless another one lies over the middle of it. What clicks go through, or what is
+/// never in front, is no window in this sense: this app is not the only one that lays something over everything.
+fn highest(screen: HMONITOR) -> HWND {
+    unsafe extern "system" fn each(window: HWND, found: LPARAM) -> i32 {
+        let (middle, found) = unsafe { &mut *(found as *mut (POINT, HWND)) };
+        let mut is: RECT = unsafe { std::mem::zeroed() };
+        let odd = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32 & (WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) != 0;
+        let there = !odd && !ours(window) && shows(window) && unsafe { GetWindowRect(window, &mut is) } != 0;
+        if there && (is.left..is.right).contains(&middle.x) && (is.top..is.bottom).contains(&middle.y) {
+            *found = window;
+            return 0;
+        }
+        1
+    }
+    let Some(all) = whole(screen) else { return std::ptr::null_mut() };
+    let mut found = (POINT { x: (all.left + all.right) / 2, y: (all.top + all.bottom) / 2 }, std::ptr::null_mut());
+    unsafe { EnumWindows(Some(each), &raw mut found as LPARAM) };
+    if fills(found.1, screen) { found.1 } else { std::ptr::null_mut() }
+}
+
 /// The window covers the whole of this screen and is not the desktop, the Start menu or the like. One that is only as
 /// large as it gets still has its frame, and covers the screen too while the taskbar is hidden.
 fn fills(window: HWND, screen: HMONITOR) -> bool {
-    if window.is_null() || unsafe { IsWindowVisible(window) == 0 || IsIconic(window) != 0 } || owner(window) == owner(unsafe { GetShellWindow() }) || ours(window) {
+    if window.is_null() || !shows(window) || owner(window) == owner(unsafe { GetShellWindow() }) || ours(window) {
         return false;
     }
     let mut name = [0u16; 32];
     let long = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) };
     let framed = unsafe { GetWindowLongW(window, GWL_STYLE) as u32 & (WS_CAPTION | WS_THICKFRAME) != 0 && IsZoomed(window) != 0 };
-    let mut away = 0u32; // on another desktop
-    unsafe { DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut away).cast(), 4) };
-    if framed || away != 0 || String::from_utf16_lossy(&name[..long as usize]) == "Windows.UI.Core.CoreWindow" {
+    if framed || String::from_utf16_lossy(&name[..long as usize]) == "Windows.UI.Core.CoreWindow" {
         return false;
     }
     let mut is: RECT = unsafe { std::mem::zeroed() };
@@ -510,6 +541,10 @@ mod tests {
             assert!(today.starts_with(r"\\.\") && always.starts_with(r"\\?\"), "{today} {always}");
             assert!(screens[..i].iter().all(|other| other.1 != *always), "{always} is there twice");
         }
+        let mut full = Full::new();
+        let first = full.look([0.0, 0.0]);
+        println!("a window fills the first: {first}");
+        assert!(!first || !full.over.is_null(), "something has to fill it");
         assert!([0.0, 2.0].contains(&lift([-5_000.0, 5_000.0])), "a spot on none of them is on the nearest one");
     }
 
