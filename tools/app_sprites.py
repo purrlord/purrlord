@@ -28,7 +28,7 @@ sixty frames, twenty-four a second. Where that is too heavy for one strip it com
 It has one and a half pixels to the point (or what its move.json says in `px`) and should weigh no more than 8 MB once the app has read it. One that is
 played once and not round and round may say in `stay` at which of its frames the cat can be left for a while.
 A walk says in `pace` how many points a second the ground goes by under its paws; moves.js has it as `by`, for a frame.
-`paces` says it for each of the `phases` and goes in as it is.
+`paces` says it for each of the `phases` and goes in as it is, and so does `marks`: how far it has gone by the end of each frame.
 The fur of a coat has one colour in all its moves: fur.py.
 """
 import json
@@ -65,7 +65,7 @@ tabby-code-2 tabby-code-3 tuxedo-watch-2 tuxedo-plan calico-report cheese-carry
 """.split())
 WALL = 34  # pixels of a handed over frame: a longer straight edge at the side is where something was cut off
 GOES_ON = 1.5  # a move in two strips: the step from the one to the other is at most so many times the largest of the four before and the four after it
-HANDED = set("name n like size align order holds per loop tips phases keys grow stay pace paces px straight note fits sinks lies post enter leave gets".split())  # what is known of a move.json
+HANDED = set("name n like size align order holds per loop tips phases keys grow stay pace paces marks px straight note fits sinks lies post enter leave gets".split())  # what is known of a move.json
 FILM = 12  # frames in a row of a move taken from a film (<move>-flow, <move>-flow-2)
 WIDEST = 16384  # a strip wider than this many pixels may not be drawn by the web view
 
@@ -287,7 +287,7 @@ def known():
 
 def said(info):
     """What of a move.json goes into moves.js as it is."""
-    return {k: info[k] for k in ("holds", "per", "loop", "phases", "stay", "paces", "lies", "post", "enter", "leave", "gets", "tips") if info.get(k) is not None} | ({"by": round(info["pace"] / 24, 2)} if info.get("pace") else {})
+    return {k: info[k] for k in ("holds", "per", "loop", "phases", "stay", "paces", "marks", "lies", "post", "enter", "leave", "gets", "tips") if info.get(k) is not None} | ({"by": round(info["pace"] / 24, 2)} if info.get("pace") else {})
 
 
 def some(names):
