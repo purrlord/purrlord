@@ -173,7 +173,8 @@ def staged(only=()):
                 assert info.get("straight") or wall(im) <= WALL, f"frame {p.stem} looks cut off at the side: {wall(im)} pixels as straight as a wall (\"straight\": true in move.json if it is drawn so)"
                 frames.append(im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS))
             if info.get("sinks"):  # drawn over the ground it lies or slides on: so many points further down, frame by frame
-                frames = [down(im, round(by * k * size / SHOWN)) for im, by in zip(frames, info["sinks"], strict=True)]
+                assert len(info["sinks"]) == n, "sinks does not match the frames"
+                frames = [down(im, round(by * k * size / SHOWN)) for im, by in zip(frames, info["sinks"])]
             assert len({f.size for f in frames}) == 1, "the frames are not all one size"
             assert all(f.getchannel("A").getbbox() for f in frames), "a frame is empty"
         except (AssertionError, KeyError, ValueError, OSError) as why:

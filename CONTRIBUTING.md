@@ -71,9 +71,16 @@ Say in the pull request how the pictures were made. They have to be yours to giv
 
 ## Adding a coat
 
-The least work is to recolour every strip of a cat that is there. Its frames, its furniture and its timing stay as they are, and so do the numbers that were measured on them. A new coat has the strips `<coat>-*` and, for the kitten, `<coat>kit-*`.
+The least work is a coat that the app dyes itself. Black, gray and white have no pictures: `dye.js` makes them from the tuxedo's when they are wanted. Such a coat takes everything from the cat it is dyed from and needs only this:
 
-These places know the coats by name, and each needs a line for the new one. With a recoloured cat, copy the line of the cat you started from.
+- `DYES` in `dye.js`: the cat it is dyed from, and what colour each shade of its fur gets, and `KITS` where that is to be different for the kitten
+- `WAYS` in `cats.js`: how it plays, unless it plays like the other one
+- `cats.css` and `menu-dyed.webp`: its face in the menu, which `tools/menu_kits.py` dyes too
+- `app/ui/words`: its name in every language
+
+So far only the tuxedo can be dyed. For another cat `tools/keeps.py` first has to write down where its eyes are and what is not its fur, into `app/ui/keeps`.
+
+A coat with pictures of its own has the strips `<coat>-*` and, for the kitten, `<coat>kit-*`. These places know the coats by name, and each needs a line for the new one.
 
 - `cats.js`: `FACES`, `WAYS` (how it plays), `ARM`, `TREADS`, `SHUT`, `WORKS`, `WAITS`, `RESTS`, `SCRIPTS`, `UNTIL`, `PACED`, `JOINTS`, `AT_WORK` and `AT_REST`
 - `things.js`: `SEATED`, `CLAWS`, `WHEELS`, `STANDS` and `STARTS`
