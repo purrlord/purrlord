@@ -1803,7 +1803,7 @@ function shove() {
     for (let j = i + 1; j < down.length; j++) {
       const [p, q] = [down[i].sport, down[j].sport];
       const gap = at(q) - at(p);
-      const less = (young(down[i].coat) && young(down[j].coat) ? HUDDLE : APART) - Math.abs(gap);
+      const less = elbowroom(down[i], down[j]) - Math.abs(gap);
       if (less <= 0) continue;
       const d = (gap < 0 ? -1 : 1) * less * 6 * STEP;
       by(p, -d);

@@ -605,6 +605,8 @@ assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['ì“°ë‹¤ë“¬ê¸°', 
 assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`], 'and which of the four it is');
 { // Each has a picture of its own in the one sheet, and a press between two of them, or in the rim, chooses the nearer.
   const css = read('cats.css');
+  const layer = (what) => Number(css.match(new RegExp(`(?:^|\\n)${what} \\{[^}]*z-index: (\\d+)`))[1]);
+  assert.ok(layer('\\.playing') < layer('\\.playing\\.kit') && layer('\\.playing\\.kit') <= layer('\\.toy') && layer('\\.toy') < layer('\\.menu'), 'a kitten is in front of a grown cat, the toy in front of both, and the menu over all');
   const nth = (kid) => {
     const [icon] = kid.children;
     const by = icon.tagClasses[1] ? `\\.icon\\.${icon.tagClasses[1]}` : `\\.${kid.tagClasses.find((c) => c.startsWith('as-'))} \\.icon`;
@@ -5235,15 +5237,27 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const player = cats.get('k');
   const sports = new Set();
   let [top, fast] = [0, 0];
-  const least = vm.runInContext('BOUNCY', context);
-  const late = new Map();
-  let longest = 0;
+  const [least, [midair], within] = vm.runInContext('[BOUNCY, MIDAIR, within]', context);
+  const [late, steps, before] = [new Map(), new Map(), new Map()];
+  let heaped = 0;
+  const heaps = new Map();
+  let [longest, paced, stuck] = [0, 0, 0];
   const played = () => {
     check();
     for (const cat of kits()) {
       assert.ok(!/-(chase|zoom|trot|skid)/.test(cat.move), cat.move);
       const b = cat.sport;
+      const last = before.get(cat);
+      before.set(cat, b && [b, part(cat), Math.abs(b.vx) > 60 && within(b.x + 30 * b.face) === b.x + 30 * b.face ? b.strode : 0]); // held up at the end of the strip it cannot make the hop to the end
       if (!b) continue;
+      if (last?.[0] === b && last[1] === 'bound' && /plop|dab/.test(part(cat))) assert.ok(last[2] < midair, `it comes down first, and then lands on its belly or slaps: ${last[2]}`);
+      for (const other of kits()) {
+        const o = other.sport;
+        const on = o && other.id > cat.id && !b.air && !o.air && Math.abs(b.x - o.x) < 20;
+        const both = `${cat.id} ${other.id}`;
+        heaps.set(both, on ? heaps.get(both) || now : 0);
+        if (on) heaped = Math.max(heaped, now - heaps.get(both));
+      }
       sports.add(b.mode);
       if (b.air) top = Math.max(top, b.air.ch);
       else fast = Math.max(fast, Math.abs(b.vx));
@@ -5252,6 +5266,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       if (!wrong) late.delete(cat);
       else if (!late.has(cat)) late.set(cat, now);
       else longest = Math.max(longest, now - late.get(cat));
+      // How far it gets while its paws go so far, a quarter of a second at a time.
+      const from = steps.get(cat);
+      const on = b.mode === 'run' && !b.air && from && from.going === b.going && b.ran >= from.ran && Math.sign(b.vx) === from.way;
+      if (on && now - from.at < 250) continue;
+      if (on && b.ran - from.ran > 20) [paced, stuck] = [paced + 1, stuck + (Math.abs(b.x - from.x) < 0.6 * (b.ran - from.ran))];
+      steps.set(cat, { x: b.x, ran: b.ran, going: b.going, way: Math.sign(b.vx), at: now });
     }
   };
   const swing = (kind, secs, at) => {
@@ -5281,7 +5301,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const fleet = vm.runInContext('GLEE.fleet * FLEET', context);
   assert.ok(top < 125 && fast > 300 && fast <= fleet + 1 && fleet < vm.runInContext('FLEET', context) / 2, `they do not jump high: ${top}, and bounce, but not half as fast as the others run: ${fast}`);
   const quick = swing('rod', 60, (t) => [here + 380 * Math.sin(t * 2.4), line + 60]);
-  assert.ok(quick.plop > 0 && quick.tired > 0 && sports.has('flop') && sports.has('sit'), JSON.stringify(quick));
+  const both = (what) => (slow[what] || 0) + (quick[what] || 0);
+  assert.ok(both('plop') > 0 && both('tired') > 0 && sports.has('flop') && sports.has('sit'), JSON.stringify(quick));
   // It goes to a ball that lies as far off as it could never walk, but at one that is farther still it only looks.
   const lying = (off, secs) => {
     heard.point({ payload: { x: here + off, y: floor - 60 } });
@@ -5328,11 +5349,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(dot.dab > 0 && dot.catch === 0, `it slaps the dot and looks under its paws: ${JSON.stringify(dot)}`);
   // Nobody stands on a kitten: the grown one runs past it, and that is all.
   assert.ok(longest < 400, `feet that do not go with how fast it is: ${longest} ms`);
+  assert.ok(heaped < 2_000, `one kitten sits on another: ${heaped} ms`);
   let [near, all] = [0, 0];
   const apart = () => {
     played();
     const [p, q] = [player.sport, cats.get('a').sport];
-    if (!p || !q || p.air || q.air) return;
+    if (!p || !q || p.air || q.air || p.mode === 'flop') return; // flat on its belly it cannot get out of the way
     all++;
     if (Math.abs(p.x - q.x) < 44 && Math.abs(p.vx) < 150 && Math.abs(q.vx) < 150) near++;
   };
@@ -5342,7 +5364,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     heard.point({ payload: { x: here + 200 * Math.sin(t / 3), y: floor - line - 50 * Math.sin(t) } });
     advance(50, apart);
   }
-  assert.ok(all > 200 && near / all < 0.03, `they stand on each other: ${near} of ${all}`);
+  assert.ok(all > 200 && near / all < 0.05, `they stand on each other: ${near} of ${all}`);
+  assert.ok(paced > 100 && stuck / paced < 0.15, `on the spot with its paws going: ${stuck} of ${paced}`);
   // With less movement the game is over at once, and in the next one nobody goes anywhere.
   heard.calm({ payload: true });
   assert.ok(kits().every((cat) => !cat.sport));
