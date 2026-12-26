@@ -12,6 +12,8 @@ use std::collections::HashSet;
 #[derive(Default)]
 pub struct Waits {
     line: Vec<Cat>,
+    /// Those that no longer wait, but still have a line in the menu: it is not written anew while it is open.
+    past: Vec<Cat>,
     /// The one whose window was asked for last and did not come, and the word for why.
     lost: Option<(String, &'static str)>,
     /// Those whose windows were asked for since they began to wait.
@@ -32,13 +34,14 @@ impl Waits {
         let shown = self.shown.iter().filter(|id| same(id)).cloned().collect();
         self.shown = shown;
         let changed = self.line != line;
-        self.line = line;
+        let before = std::mem::replace(&mut self.line, line);
+        self.past.extend(before.into_iter().filter(|cat| !self.line.iter().any(|each| each.id == cat.id)));
         changed
     }
 
-    /// The one of this id, if it waits.
+    /// The one of this id, if it waits, or if the menu still says so.
     pub fn find(&self, id: &str) -> Option<&Cat> {
-        self.line.iter().find(|cat| cat.id == id)
+        self.line.iter().chain(self.past.iter().rev()).find(|cat| cat.id == id)
     }
 
     /// The window of this one was asked for. `word` says why it did not come, or nothing if it did.
@@ -58,11 +61,12 @@ impl Waits {
         Some(id)
     }
 
-    /// What the menu says of them: the id of each, and its name, what it waits for and since when. Whoever hides the
+    /// What the menu is to say of them now: the id of each, and its name, what it waits for and since when. Whoever hides the
     /// speech bubbles does not want the names of their sessions on the screen, and may be showing it to others: the menu
     /// then has the names of the coding agents in their place. With any other choice the strip shows the names of those
     /// that wait anyway.
-    pub fn said(&self, words: &Language, tags: Tags) -> Vec<(String, String)> {
+    pub fn said(&mut self, words: &Language, tags: Tags) -> Vec<(String, String)> {
+        self.past.clear();
         self.line
             .iter()
             .map(|cat| {
@@ -134,6 +138,19 @@ mod tests {
     }
 
     #[test]
+    fn what_the_open_menu_says_can_still_be_chosen() {
+        let mut waits = Waits::default();
+        let words = Tongue::default().speaks();
+        waits.follow(&[cat("a", "report", 9, 1)]);
+        assert_eq!(waits.said(words, Tags::Full).len(), 1);
+        waits.follow(&[]);
+        waits.follow(&[cat("b", "ask", 0, 2)]);
+        assert!(waits.find("a").is_some(), "the menu was open all the while and has its line yet");
+        assert_eq!(waits.said(words, Tags::Full).len(), 1);
+        assert!(waits.find("a").is_none(), "now it has not");
+    }
+
+    #[test]
     fn many_wait_and_each_is_there() {
         let mut waits = Waits::default();
         let all: Vec<Cat> = (0..20).map(|n| cat(&format!("claude:{n}"), "ask", n, n)).collect();
@@ -147,19 +164,19 @@ mod tests {
         let words = Tongue::asked("language-en").unwrap().speaks();
         let mut waits = Waits::default();
         waits.follow(&[cat("claude:1", "ask", 12, 1), cat("codex:2", "permit", 0, 2), cat("gemini:3", "report", 3, 3)]);
-        let said = |waits: &Waits, tags| waits.said(words, tags).into_iter().map(|(_, text)| text).collect::<Vec<_>>();
+        let said = |waits: &mut Waits, tags| waits.said(words, tags).into_iter().map(|(_, text)| text).collect::<Vec<_>>();
         for tags in [Tags::Full, Tags::Brief, Tags::Mine] {
-            assert_eq!(said(&waits, tags), ["name of claude:1 · Asking · 12m", "name of codex:2 · Allow? · just now", "name of gemini:3 · Reported · 3m ago"]);
+            assert_eq!(said(&mut waits, tags), ["name of claude:1 · Asking · 12m", "name of codex:2 · Allow? · just now", "name of gemini:3 · Reported · 3m ago"]);
         }
-        assert_eq!(said(&waits, Tags::None), ["Claude Code · Asking · 12m", "Codex · Allow? · just now", "Gemini CLI · Reported · 3m ago"], "no names while the bubbles are hidden");
+        assert_eq!(said(&mut waits, Tags::None), ["Claude Code · Asking · 12m", "Codex · Allow? · just now", "Gemini CLI · Reported · 3m ago"], "no names while the bubbles are hidden");
         waits.asked("codex:2", "lost");
-        assert_eq!(said(&waits, Tags::Brief)[1], "name of codex:2 · No window found");
+        assert_eq!(said(&mut waits, Tags::Brief)[1], "name of codex:2 · No window found");
         waits.asked("claude:1", "");
-        assert_eq!(said(&waits, Tags::Brief)[1], "name of codex:2 · Allow? · just now", "another one was opened since");
+        assert_eq!(said(&mut waits, Tags::Brief)[1], "name of codex:2 · Allow? · just now", "another one was opened since");
         waits.asked("codex:2", "bare");
         waits.follow(&[cat("codex:2", "code", 0, 2)]);
         waits.follow(&[cat("codex:2", "ask", 0, 2)]);
-        assert_eq!(said(&waits, Tags::Brief), ["name of codex:2 · Asking · just now"], "it has gone on since");
-        assert!(!said(&waits, Tags::Full)[0].contains("secret"), "what is asked is on its tag only");
+        assert_eq!(said(&mut waits, Tags::Brief), ["name of codex:2 · Asking · just now"], "it has gone on since");
+        assert!(!said(&mut waits, Tags::Full)[0].contains("secret"), "what is asked is on its tag only");
     }
 }
