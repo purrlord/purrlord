@@ -22,10 +22,6 @@ pub fn folder() -> PathBuf {
 /// So much later than another copy a transcript was written to if it is the one that the session goes on in.
 const LATER: Duration = Duration::from_secs(10);
 
-/// Looking for the message that opened a long turn goes back at most this many pieces of this size.
-const FAR: u32 = 32;
-const PIECE: u64 = 1024 * 1024;
-
 /// What a tool call is on: the file, what the command is for, what is searched, what is asked.
 fn about(tool: &str, input: &Value) -> String {
     let text = |key: &str| input[key].as_str().unwrap_or("");
@@ -112,35 +108,6 @@ fn opener(line: &str) -> Option<(String, Option<u64>)> {
         return None;
     }
     Some((entry["turnOrigin"].as_str()?.to_string(), entry["timestamp"].as_str().and_then(stamp)))
-}
-
-/// Looks back from the end of a transcript for the message that opened the last turn. A long turn's first message
-/// is far before the part of the transcript that is normally read.
-fn find_opener(path: &Path) -> Option<(String, Option<u64>)> {
-    let mut file = fs::File::open(path).ok()?;
-    let mut end = file.metadata().ok()?.len();
-    let mut rest: Vec<u8> = Vec::new(); // the end of a line whose start is in the piece before
-    for _ in 0..FAR {
-        if end == 0 {
-            break;
-        }
-        let from = end.saturating_sub(PIECE);
-        file.seek(SeekFrom::Start(from)).ok()?;
-        let mut bytes = vec![0; (end - from) as usize];
-        file.read_exact(&mut bytes).ok()?;
-        bytes.extend_from_slice(&rest);
-        let whole = match from {
-            0 => 0,
-            _ => bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |at| at + 1),
-        };
-        if let Some(found) = String::from_utf8_lossy(&bytes[whole..]).lines().rev().find_map(opener) {
-            return Some(found);
-        }
-        bytes.truncate(whole);
-        rest = bytes;
-        end = from;
-    }
-    None
 }
 
 /// One session file.
@@ -254,7 +221,7 @@ impl Claude {
             None => (analyze(&read_tail(&path, TAIL).unwrap_or_default()), false),
         };
         if deep && tail.origin.is_none() {
-            if let Some((origin, opened)) = find_opener(&path) {
+            if let Some((origin, opened)) = look_back(&path, 0, opener) {
                 (tail.origin, tail.opened) = (Some(origin), opened);
             }
             dug = true;
@@ -805,7 +772,7 @@ mod tests {
         folder.transcript("mine", &turn("human"));
         let mut watcher = Watcher::at(folder.root.clone());
         assert_eq!(shown(&watcher.scan()), ["claude:nightly Rest rest [my.proj] [] 1", "claude:mine Wait report [my.proj] [] 1"]);
-        assert_eq!(find_opener(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl")), Some(("scheduled".to_string(), Some(1798074000000))));
+        assert_eq!(look_back(&folder.root.join("projects/-tmp-my-proj/nightly.jsonl"), 0, opener), Some(("scheduled".to_string(), Some(1798074000000))));
         fs::remove_dir_all(&folder.root).unwrap();
     }
 

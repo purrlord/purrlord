@@ -78,11 +78,64 @@ impl Meta {
     }
 }
 
+/// What is written down where a turn begins, and holds for all of it.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+struct Start {
+    /// Who asked for it, by the names `Tail` has for that, and when.
+    by: Option<(&'static str, Option<u64>)>,
+    asks: Option<Asks>,
+}
+
+/// Who is asked for a permission.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Asks {
+    You,
+    /// A reviewer that Codex starts for it.
+    Another,
+    /// It does without, so a call that takes long just takes long.
+    Nobody,
+}
+
+/// Who asked for a turn. `alone` says that the session was not opened by you.
+fn whose(trigger: Option<&str>, alone: bool) -> &'static str {
+    if alone || trigger.is_some_and(|by| by.starts_with("automation")) { "scheduled" } else { "human" }
+}
+
+impl Start {
+    /// What one line says of it, if it does.
+    fn of(entry: &Value, alone: bool) -> Start {
+        let payload = &entry["payload"];
+        match (entry["type"].as_str().unwrap_or(""), payload["type"].as_str().unwrap_or("")) {
+            ("turn_context", _) if payload["approval_policy"] == "never" => Start { asks: Some(Asks::Nobody), by: None },
+            ("turn_context", _) => Start { asks: Some(if payload["approvals_reviewer"].as_str().is_none_or(|by| by == "user") { Asks::You } else { Asks::Another }), by: None },
+            ("event_msg", "task_started" | "turn_started") => Start { by: Some((whose(payload["turn_attribution"]["turn_trigger"].as_str(), alone), entry["timestamp"].as_str().and_then(stamp))), asks: None },
+            _ => Start::default(),
+        }
+    }
+
+    /// The same with what an earlier line said of the rest.
+    fn or(self, earlier: Start) -> Start {
+        Start { by: self.by.or(earlier.by), asks: self.asks.or(earlier.asks) }
+    }
+
+    /// Adds what a line before those that are known says, until there is nothing left to know.
+    fn learn(&mut self, line: &str, alone: bool) -> Option<()> {
+        if ["\"task_started\"", "\"turn_started\"", "\"turn_context\""].iter().any(|mark| line.contains(mark)) {
+            if let Ok(entry) = serde_json::from_str::<Value>(line) {
+                *self = std::mem::take(self).or(Start::of(&entry, alone));
+            }
+        }
+        (self.by.is_some() && self.asks.is_some()).then_some(())
+    }
+}
+
 /// One session's file, as it was when last read.
 struct Record {
     size: u64,
     time: SystemTime,
     meta: Option<Meta>,
+    /// How the last turn began.
+    start: Start,
     turn: Option<Turn>,
     tail: Tail,
 }
@@ -136,8 +189,18 @@ impl Codex {
         let last = self.records.get(path);
         if last.is_none_or(|last| last.size != info.len() || last.time != time) {
             let meta = last.and_then(|last| last.meta.clone()).or_else(|| Meta::read(path));
-            let (turn, tail) = analyze(&read_tail(path, TAIL)?, info.len() <= TAIL, meta.as_ref().is_some_and(|meta| meta.alone));
-            self.records.insert(path.to_path_buf(), Record { size: info.len(), time, meta, turn, tail });
+            let alone = meta.as_ref().is_some_and(|meta| meta.alone);
+            let text = read_tail(path, TAIL)?;
+            // A long turn began before what is read now: that was read before, or is somewhere in between.
+            let (floor, known) = last.filter(|last| last.size <= info.len()).map(|last| (last.size, last.start.clone())).unwrap_or_default();
+            let mut start = Start::default();
+            let mut learn = |line: &str| start.learn(line, alone);
+            if text.lines().rev().find_map(&mut learn).is_none() && floor + TAIL <= info.len() {
+                look_back(path, floor, learn);
+            }
+            let start = start.or(known);
+            let (turn, tail) = analyze(&text, info.len() <= TAIL, alone, &start);
+            self.records.insert(path.to_path_buf(), Record { size: info.len(), time, meta, start, turn, tail });
         }
         self.records.get(path).map(|record| (record, written(&info)))
     }
@@ -206,29 +269,24 @@ const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_comple
 
 /// Reads the lines of a session's file: how far the session is, and what it is on. `whole` says that they are all
 /// there are: when none of them begins a turn, there has not been one. Otherwise the turn began before them and goes on,
-/// for its end would be among them. `alone` says that the session was not opened by you.
-fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
+/// for its end would be among them. `alone` says that the session was not opened by you, and `start` how that turn began.
+fn analyze(text: &str, whole: bool, alone: bool, start: &Start) -> (Option<Turn>, Tail) {
     let mut open: Vec<(String, Call, Option<u64>)> = Vec::new(); // each with how long it takes at the most
-    let mut tail = Tail::default();
     let mut turn = (!whole).then_some(Turn::Open);
     let mut answered = 0; // when the last answer was written down
-    let mut free = false; // it never asks for permission, so a call that takes long just takes long
-    let mut yours = true; // it is you who is asked for one, and not a reviewer that Codex starts for it
-    let whose = |trigger: Option<&str>| if alone || trigger.is_some_and(|by| by.starts_with("automation")) { "scheduled" } else { "human" };
-    tail.origin = Some(whose(None).to_string());
+    let mut asks = start.asks.unwrap_or(Asks::You);
+    let (origin, opened) = start.by.unwrap_or((whose(None, alone), None));
+    let mut tail = Tail { origin: Some(origin.to_string()), opened, ..Tail::default() };
     for line in text.lines().filter(|line| WORTH.iter().any(|mark| line.contains(mark))) {
         let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
         let at = entry["timestamp"].as_str().and_then(stamp);
         let payload = &entry["payload"];
         match (entry["type"].as_str().unwrap_or(""), payload["type"].as_str().unwrap_or("")) {
-            ("turn_context", _) => {
-                free = payload["approval_policy"] == "never";
-                yours = payload["approvals_reviewer"].as_str().is_none_or(|by| by == "user");
-            }
+            ("turn_context", _) => asks = Start::of(&entry, alone).asks.unwrap_or(asks),
             ("event_msg", "task_started" | "turn_started") => {
                 turn = Some(Turn::Open);
                 open.clear();
-                tail.origin = Some(whose(payload["turn_attribution"]["turn_trigger"].as_str()).to_string());
+                tail.origin = Start::of(&entry, alone).by.map(|(origin, _)| origin.to_string());
                 (tail.opened, tail.question) = (at, None);
             }
             ("event_msg", "task_complete" | "turn_complete") => {
@@ -264,8 +322,8 @@ fn analyze(text: &str, whole: bool, alone: bool) -> (Option<Turn>, Tail) {
     // before it.
     let due = open.first().and_then(|(_, call, most)| Some(call.at?.max(answered) + (*most)? + SLACK));
     tail.asked = open.first().map(|(_, call, _)| call.clone());
-    tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: free && !question(&call), ..call });
-    tail.due = due.filter(|_| !free && yours && !tail.pending.as_ref().is_some_and(question));
+    tail.pending = foremost(open.into_iter().map(|(_, call, _)| call).collect()).map(|call| Call { started: asks == Asks::Nobody && !question(&call), ..call });
+    tail.due = due.filter(|_| asks == Asks::You && !tail.pending.as_ref().is_some_and(question));
     (turn, tail)
 }
 
@@ -404,7 +462,7 @@ mod tests {
     }
 
     fn read(lines: &[String]) -> (Option<Turn>, Tail) {
-        analyze(&lines.join("\n"), true, false)
+        analyze(&lines.join("\n"), true, false, &Start::default())
     }
 
     #[test]
@@ -430,13 +488,13 @@ mod tests {
         // Nobody asked for it: a schedule did.
         let beat = line(1_000, "event_msg", json!({"type": "task_started", "turn_attribution": {"turn_trigger": "automation_heartbeat_scheduled"}}));
         assert_eq!(read(&[beat, ended(900_000, "다 봤습니다.")]).0, Some(Turn::Over { at: 900_000, left: false }));
-        assert_eq!(analyze(&[began(1_000), ended(900_000, "다 봤습니다.")].join("\n"), true, true).0, Some(Turn::Over { at: 900_000, left: false }));
+        assert_eq!(analyze(&[began(1_000), ended(900_000, "다 봤습니다.")].join("\n"), true, true, &Start::default()).0, Some(Turn::Over { at: 900_000, left: false }));
     }
 
     #[test]
     fn the_beginning_of_a_long_turn_is_out_of_reach() {
         let lines = [answers(1_000, "gone"), calls(2_000, "b", "exec_command", json!({"cmd": "cargo test"}))].join("\n");
-        let (turn, tail) = analyze(&lines, false, false);
+        let (turn, tail) = analyze(&lines, false, false, &Start::default());
         assert_eq!((turn, tail.pending.unwrap().about), (Some(Turn::Open), "cargo test".to_string()));
     }
 
@@ -634,6 +692,63 @@ mod tests {
         assert_eq!(asked(&folder, 18_000, &[calls(at, "a", "wait_agent", json!({})), quick("b")]), ["codex:s Work run [my.proj] [cargo publish] 0"], "and this one as long as it likes");
         // The second had its turn only once you had said yes to the first.
         assert_eq!(asked(&folder, 18_000, &[quick("a"), quick("b"), answers(folder.now - 1_000, "a")]), ["codex:s Work run [my.proj] [cargo publish] 0"]);
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    /// Enough commands and their answers that nothing before them is in the end that is read.
+    fn much(at: u64) -> Vec<String> {
+        let work: Vec<String> = (0..2_000).flat_map(|n| [calls(at, &format!("c{n}"), "exec_command", json!({"cmd": "cargo test --all"})), answers(at, &format!("c{n}"))]).collect();
+        assert!(work.join("\n").len() as u64 > TAIL);
+        work
+    }
+
+    #[test]
+    fn a_long_turn_is_followed_back_to_its_beginning() {
+        let mut folder = Folder::new("long");
+        for id in ["nightly", "mine", "reviewed"] {
+            folder.lock(id, true);
+        }
+        let now = folder.now;
+        let beat = line(now - 400_000, "event_msg", json!({"type": "task_started", "turn_attribution": {"turn_trigger": "automation_heartbeat_scheduled"}}));
+        let done = ended(now - 60_000, "다 봤습니다. 고칠까요?");
+        let first = [began(now - 900_000), ended(now - 800_000, "끝.")];
+        folder.session("25", "nightly", 1, json!({}), &[&first[..], std::slice::from_ref(&beat), &much(now - 300_000), std::slice::from_ref(&done)].concat());
+        folder.session("25", "mine", 2, json!({}), &[&[beat.clone(), ended(now - 390_000, "끝."), began(now - 380_000)], &much(now - 300_000)[..], std::slice::from_ref(&done)].concat());
+        // Another agent is asked for its permissions, and takes its time.
+        let policy = line(now - 400_000, "turn_context", json!({"approval_policy": "on-request", "approvals_reviewer": "auto_review"}));
+        let waits = calls(now - 50_000, "z", "exec_command", json!({"cmd": "cargo publish"}));
+        folder.session("25", "reviewed", 3, json!({}), &[&[began(now - 400_000), policy], &much(now - 300_000)[..], &[waits]].concat());
+        let seen = ["codex:nightly Rest rest [my.proj] [] 1", "codex:mine Wait ask [my.proj] [다 봤습니다. 고칠까요?] 1", "codex:reviewed Work run [my.proj] [cargo publish] 0"];
+        let mut watcher = folder.watcher();
+        assert_eq!(shown(&watcher.scan()), seen);
+
+        // It is the same for one that was watched from its beginning, and for one that wrote all that between two looks.
+        folder.session("25", "nightly", 1, json!({}), &[&first[..], std::slice::from_ref(&beat)].concat());
+        assert_eq!(shown(&watcher.scan())[0], "codex:nightly Work think [my.proj] [] 0");
+        let path = folder.root.join("sessions/2026/12/25/rollout-2026-12-25T10-00-00-nightly.jsonl");
+        let write = |lines: &[String]| std::io::Write::write_all(&mut fs::File::options().append(true).open(&path).unwrap(), format!("{}\n", lines.join("\n")).as_bytes()).unwrap();
+        write(&[String::new()]);
+        for part in much(now - 300_000).chunks(1_000) {
+            write(part);
+            assert_eq!(shown(&watcher.scan())[0], "codex:nightly Work think [my.proj] [] 0");
+        }
+        write(std::slice::from_ref(&done));
+        assert_eq!(shown(&watcher.scan())[0], seen[0]);
+        write(&[&[began(now - 50_000)], &much(now - 40_000)[..], std::slice::from_ref(&done)].concat());
+        assert_eq!(shown(&watcher.scan())[0], "codex:nightly Wait ask [my.proj] [다 봤습니다. 고칠까요?] 1", "this one was yours");
+
+        // As much as is read, to the byte: the line it begins with is taken for the end of one before.
+        write(std::slice::from_ref(&beat));
+        assert_eq!(shown(&watcher.scan())[0], "codex:nightly Work think [my.proj] [] 0");
+        let mut lines = [&[began(now - 30_000)], &much(now - 20_000)[..200], std::slice::from_ref(&done)].concat();
+        let short = TAIL as usize - 1 - lines.join("\n").len();
+        lines.insert(1, line(now, "response_item", json!({"type": "message", "text": ""})));
+        let more = short - 1 - lines[1].len();
+        lines[1] = lines[1].replace(r#""text":"""#, &format!(r#""text":"{}""#, "x".repeat(more)));
+        let before = fs::metadata(&path).unwrap().len();
+        write(&lines);
+        assert_eq!(fs::metadata(&path).unwrap().len() - before, TAIL);
+        assert_eq!(shown(&watcher.scan())[0], "codex:nightly Wait ask [my.proj] [다 봤습니다. 고칠까요?] 1");
         fs::remove_dir_all(&folder.root).unwrap();
     }
 }
