@@ -6054,6 +6054,40 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(30_000, check);
   [0, 1, 2, 3, 4].forEach((i) => (five[i] = cats.get(`s${i}`)));
 
+  // It gets narrower while a cat falls that nobody sees fall, or while there is a menu.
+  put(five[0], 2300, 60);
+  assert.ok(five[0].hung?.air, 'it is still in the air');
+  heard.curtain({ payload: false });
+  wide(1440);
+  advance(5_000);
+  heard.curtain({ payload: true });
+  advance(10_000);
+  assert.ok(five[0].home <= 1440 - 116 && five[0].where(now) <= 1440 - 116, `${five[0].where(now)} is on the screen`);
+  wide(2560);
+  put(five[1], 2100); // and one that was only pressed is where it was put, all the same
+  const once = kept.seats;
+  stage.heard.pointerdown(press(five[1].where(now), 480 - 8 - 30));
+  advance(1_000);
+  stage.heard.pointerup({});
+  advance(50);
+  heard.curtain({ payload: false });
+  wide(1440);
+  advance(5_000);
+  heard.curtain({ payload: true });
+  advance(10_000);
+  assert.ok(five[1].where(now) <= 1440 - 116 && five[1].home <= 1440 - 116);
+  assert.equal(kept.seats, once);
+  wide(2560);
+  const asked = five[4];
+  heard.point({ payload: { x: asked.where(now), y: 480 - 8 - 25 } });
+  stage.heard.pointerdown(right(asked.where(now), 480 - 8 - 25));
+  assert.ok(run('menu'));
+  wide(1440);
+  assert.equal(run('menu'), null, 'its menu would stay beyond the edge');
+  wide(2560);
+  heard.seats();
+  nobody();
+
   nobody();
   heard.seats();
   run(`seed = ${luck}`);

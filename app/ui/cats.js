@@ -2616,6 +2616,7 @@ class Cat {
       const foot = stir < STIR ? null : nearest([...things.values()].filter((thing) => Math.abs(this.x - thing.x) <= thing.w / 2), this.x, 0, this.coat);
       if (foot) settles(this, foot, now);
       else if (Math.abs(this.x - this.taken) > 4) {
+        if (this.x !== within(this.x)) this.put((this.x = within(this.x))); // the screen got narrower while it fell
         this.home = aside(this.x);
         moved[this.slot] = Math.round(width() - this.home);
         [this.byHand, this.ashore, this.whim] = [true, true, null];
@@ -3131,6 +3132,7 @@ function reseat() {
   const now = performance.now();
   const out = new Set([...cats.values()].filter((cat) => Math.abs(cat.x - cat.home) > 3)); // these go to their seats by themselves
   const were = new Map([...cats.values()].map((cat) => [cat, cat.home]));
+  if (menu) shut('resize'); // it would stay where its cat was, perhaps beyond the edge
   fit();
   replaceThings();
   seatAll();
