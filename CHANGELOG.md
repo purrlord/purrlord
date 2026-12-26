@@ -15,6 +15,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - A cat that rests now and then looks at you and slowly blinks, most of all when you have petted it
 - Some personalities have a move of their own when they rest: a clingy cat comes up to you with its tail in the air, a curious one stands on its hind legs to look around, a cheeky one hops sideways with its back arched, and a lazy one lies flat on its belly
 - While a session thinks, its cat often sits at its laptop and thinks too, with a paw at its chin
+- When its session is done and reports, a cat shuts its laptop, stretches and yawns before it waits for you
 - A cat that rests now and then picks up a telephone and listens. Kittens tilt their heads at you
 - Your cats stay. Each has a name, a coat, a personality, its hearts and the day it came, and takes on the next session when one is over. The settings have a window for them, and a right-click leads there. The hearts a coat had belong to the first cat of that coat now
 - The bubble of a kitten says all of what it needs from you, in two lines where one is too short. It used to be cut off. The faces of the kittens in the menu are sharper

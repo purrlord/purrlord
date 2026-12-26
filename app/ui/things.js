@@ -1178,6 +1178,7 @@ function* spell(cat) {
   if (housed(cat)) muses(cat, performance.now());
   if (cat.on?.thing.glass && calls(cat, performance.now()) !== cat.on.thing.kind) yield* wells(cat);
   if (cat.state === 'gone') return; // while it poured itself out
+  yield* stows(cat);
   const kind = calls(cat, performance.now());
   if (cat.place && cat.place.thing.kind !== kind) vacate(cat);
   const place = kind && claim(cat, kind);

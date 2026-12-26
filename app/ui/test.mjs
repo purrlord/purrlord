@@ -5022,7 +5022,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(work.size === 2 && wait.size === 2 && rest.size >= 2, `${coat} does what it can: ${[...work, '/', ...wait, '/', ...rest]}`); // it may not come to one of them for long
     for (const each of work) assert.ok(!wait.has(each) && !rest.has(each), `${coat}: ${each}`);
   }
-  assert.equal(new Set([...shown.values()].flatMap(({ rest }) => [...rest])).size, 4, 'and between them they do all there is to rest with');
+  const rested = new Set([...shown.values()].flatMap(({ rest }) => [...rest]));
+  for (const each of ['loaf', 'sleep', 'groom', 'walk']) assert.ok(rested.has(each), `and between them they do all there is to rest with, also ${each}`);
   assert.ok(total(warmed.keys()) <= CAP + 24, `${Math.round(total(warmed.keys()))} MB of pictures are held`);
 
   // A litter: the parent has one on each side. The first looks like it, and no two are alike while there are coats left.
@@ -5335,9 +5336,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const slow = swing('rod', 90, (t) => [here + 150 * Math.sin(t / 12), line + 40 + 50 * Math.sin(t / 3)]);
   assert.ok(slow.join >= 1 && slow.catch > 0 && slow.bat > 0 && slow.jump > 0 && slow.pounce > 0, JSON.stringify(slow));
   assert.ok(sports.has('run') && sports.has('grab') && sports.has('crouch'));
-  for (const [name, m] of Object.entries(MOVES)) if (m.marks) { // how far it has gone by the end of each frame
-    assert.equal(m.marks.length, m.n, name);
-    assert.ok(m.marks.every((mark, i) => mark > (m.marks[i - 1] || 0)), name);
+  for (const [name, m] of Object.entries(MOVES)) if (m.marks) { // how far it has gone by the end of each frame, in the order they are shown
+    assert.equal(m.marks.length, m.order.length, name);
+    const runs = name.includes('-bound-'); // it is never still in that; one that hops along sideways is while it is on the ground
+    if (runs) assert.deepEqual([...m.order], Array.from({ length: m.n }, (_, i) => i), name);
+    assert.ok(m.marks.at(-1) > 0 && m.marks.every((mark, i) => (runs ? mark > (m.marks[i - 1] || 0) : mark >= (m.marks[i - 1] || 0))), name);
   }
   const fleet = vm.runInContext('GLEE.fleet * FLEET', context);
   assert.ok(top < 125 && fast > 300 && fast <= fleet + 1 && fleet < vm.runInContext('FLEET', context) / 2, `they do not jump high: ${top}, and bounce, but not half as fast as the others run: ${fast}`);
@@ -8326,7 +8329,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   until('and then they go on', 20 * MINUTE, () => [...all.values()].some((cat) => cat.step?.to != null));
 
   // A kitten that lives here has the floor and its own bowl.
-  run('swap')(all.get('house:2'), two.coat, now, true);
+  const leaps = all.get('house:2');
+  if (leaps.arc) run('arrive')(leaps, now, leaps.arc.place, leaps.arc.to, leaps.arc.high); // it lands first, as it does when that is chosen in its menu
+  run('swap')(leaps, two.coat, now, true);
   const small = all.get('house:2');
   const bathed = new Set();
   advance(180 * MINUTE, () => { steady(); if (small.on) bathed.add(small.on.thing.kind); });
@@ -8741,6 +8746,57 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     heard.calm({ payload: true });
     advance(20_000);
     assert.equal(thinks(HOUR / 4), 0, 'with less movement it does not');
+    heard.calm({ payload: false });
+  }
+
+  // Its work over, it shuts its laptop and stretches, once, where it works. What it sat at goes down into the ground then.
+  for (const [i, coat] of ['tabby', 'calico', 'cheese', 'tuxedo'].entries()) {
+    const one = await alone(KINDS[i], { coat, state: 'work', films: 'real' });
+    const last = coat === 'tuxedo' ? 'tuxedo-done-flow-end' : `${coat}-done-flow`;
+    const shuts = (long) => {
+      const seen = { n: 0, sinks: 0, after: [], still: 0 };
+      let [was, sunk, at] = ['', null, now];
+      advance(long, () => {
+        if (one.move === `${coat}-done-flow` && !was.includes('-done-')) seen.n++;
+        if (one.move.includes('-done-')) assert.ok(Math.abs(one.x - one.home) <= 3 && !one.flip);
+        else if (seen.n) seen.after.push(one.move);
+        if (one.move === last && one.frame === run('MOVES')[last].stay) seen.still += (now - at) / 1000;
+        if (one.sunk && one.sunk !== sunk) seen.sinks++;
+        [was, sunk, at] = [one.move, one.sunk, now];
+      });
+      return seen;
+    };
+    send(['x', 'work', { doing: 'code' }]);
+    advance(60_000);
+    send(['x', 'wait', { doing: 'report' }]);
+    const { n, sinks, after, still } = shuts(HOUR / 4);
+    assert.deepEqual([n, sinks, one.sunk], [1, 1, null], coat);
+    assert.ok(still >= 1.4 && still <= 6, `${coat} sits there for ${still} s`);
+    assert.ok(!after.some((move) => /-(watch|code|think)/.test(move)), `${coat} does not open it again: ${[...new Set(after)]}`);
+    // Back at work before it is through with that, it has its laptop open again, and none goes down. Called to rest, one does.
+    for (const [state, doing, goes] of [['work', 'think', null], ['rest', 'rest', 1]]) {
+      send(['x', 'work', { doing: 'code' }]);
+      advance(60_000);
+      send(['x', 'wait', { doing: 'report' }]);
+      for (let t = 0; t < 1_000 && !one.move.includes('-done-'); t++) advance(20);
+      assert.ok(one.move.includes('-done-'), coat);
+      advance(1_000);
+      send(['x', state, { doing }]);
+      for (let t = 0; t < 1_000 && one.move.includes('-done-'); t++) advance(20);
+      assert.equal(Boolean(one.sunk), goes ? true : !/-(code|think|watch)/.test(one.move), `${coat} ${state} ${one.move}`);
+      advance(20_000);
+      assert.equal(one.sunk, null);
+    }
+    // To ask you something is not to be done, and with less movement nothing is shut.
+    send(['x', 'work', { doing: 'code' }]);
+    advance(60_000);
+    send(['x', 'wait', { doing: 'ask' }]);
+    assert.equal(shuts(HOUR / 12).n, 0, coat);
+    send(['x', 'work', { doing: 'code' }]);
+    heard.calm({ payload: true });
+    advance(60_000);
+    send(['x', 'wait', { doing: 'report' }]);
+    assert.equal(shuts(HOUR / 12).n, 0, coat);
     heard.calm({ payload: false });
   }
 

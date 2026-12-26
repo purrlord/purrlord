@@ -875,6 +875,19 @@ function* works(cat, ways) {
   yield* through(move, rand(5, 14), [], { flip: false });
 }
 
+/* Its work is over and it says so: it shuts its laptop, stretches and yawns, and sits before it for a moment, once. Not
+   up on the tower where there is no room for that, and not in a ring or a bowl. */
+function* stows(cat) {
+  const move = `${cat.coat}-done`;
+  const over = cat.ended && cat.state === 'wait' && cat.doing === 'report';
+  cat.ended = false;
+  if (!over || calm || !TAKES[move] || (tight() && !here(move)) || (cat.on && (DESK.has(cat.coat) || !aloft(cat.on, move)))) return;
+  if (cat.coat === 'cheese') yield* home(cat, run);
+  else if (!cat.on) yield* goes(cat, cat.home);
+  cat.did = move;
+  yield* through(move, rand(1.5, 3), [], { flip: false });
+}
+
 // The things there are to do, for `one` to choose from.
 const once = (move) => [move, () => {
   const film = take(move);
@@ -1011,7 +1024,7 @@ const SCRIPTS = {
       for (;;) yield* works(cat, WORKS.tabby);
     },
     *wait(cat) {
-      if (cat.was && !cat.on) yield* through('tabby-stretch', rand(1, 3), [play('tabby-stretch', [[2, 3], [3, 3], [4, 6], [7, 4], [8, 1]], { flip: false })], { flip: false });
+      if (cat.was && !cat.on && cat.did !== 'tabby-done') yield* through('tabby-stretch', rand(1, 3), [play('tabby-stretch', [[2, 3], [3, 3], [4, 6], [7, 4], [8, 1]], { flip: false })], { flip: false });
       for (;;) {
         yield* sulks(cat);
         yield sits('tabby-stretch', 8, rand(6, 12));
@@ -1072,10 +1085,11 @@ const SCRIPTS = {
       while (!due(cat)) yield* works(cat, WORKS[coat]);
     },
     *wait(cat) {
+      const shut = cat.did === `${coat}-done`; // its laptop is put away, and stays so while it waits
       for (;;) {
         yield* sulks(cat);
-        yield sits(`${coat}-watch`, 2, rand(5, 9));
-        yield* one(cat, WAITS[coat]);
+        yield shut ? sits(`${coat}-call`, 1, rand(5, 9)) : sits(`${coat}-watch`, 2, rand(5, 9));
+        yield* one(cat, shut ? WAITS[coat].slice(1) : WAITS[coat]);
       }
     },
     *rest(cat) {
@@ -1103,6 +1117,18 @@ const SWUNG = 0.5; // rad: swung out this far, its legs trail as far as they go
 const STRUGGLE = 2; // beats of the films a frame of it takes, as it draws its legs up and kicks
 
 const BESIDE = { tuxedo: { move: finest('tuxedo-watch'), at: ['tuxedo-watch', 'tuxedo-watch-fine', 'tuxedo-watch-flow', 'tuxedo-watch-2', 'tuxedo-watch-2-flow'], frame: 0, edge: [[93, 46], [93, 84], [70, 84]], sits: -20, film: { move: 'tuxedo-watch-flow', edge: [[94, 49], [94, 87], [70, 87]] } } };
+
+/* What it sits at when its work is over is still there in the last picture of that. When it goes on to something else, that
+   sinks into the ground: `edge` parts it from the cat, in points from the left and the top of the picture, and `foot` is
+   how far down it stands. */
+const STOWED = {
+  tabby: { edge: [[53, 134], [53, 102], [88, 102], [88, 85], [100, 80], [125, 71], [168, 76], [168, 134]], foot: 134 },
+  calico: { edge: [[105, 97], [105, 80], [190, 80], [190, 97]], foot: 97 },
+  cheese: { edge: [[108, 96], [108, 90], [114, 90], [118, 83], [178, 83], [178, 96]], foot: 95 },
+  ...alike(() => ({ edge: [[105, 112], [105, 98], [212, 98], [212, 112]], foot: 112 })),
+};
+const SINKS = 9; // ms for each point it goes down
+const OPENS = /-(code|think|watch)/; // it sits at that again
 
 const turned = (a, [x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; // the way CSS turns: y is down
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -2518,6 +2544,33 @@ class Cat {
     stage.append(this.prop);
   }
 
+  /* What it sat at when its work was over goes down into the ground, where the cat was. */
+  sink() {
+    const { edge, foot } = STOWED[this.coat];
+    const move = MOVES[this.move].then || this.move;
+    const { w, h, stay, dye } = MOVES[move];
+    this.sunk?.remove();
+    const [el, hole, pic] = [0, 1, 2].map(() => document.createElement('div'));
+    [el.className, pic.className] = ['cat stowed', 'pic'];
+    dress(pic, move, 0);
+    turnTo(pic, move, stay);
+    pic.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(', ')})`;
+    hole.className = 'hole';
+    hole.style.clipPath = `inset(${-h}px ${-w}px ${h - foot}px ${-w}px)`;
+    hole.append(pic);
+    el.append(hole);
+    el.style.transform = this.el.style.transform;
+    if (dye) el.shows = move;
+    this.sunk = el;
+    stage.append(el);
+    const deep = foot - Math.min(...edge.map(([, y]) => y));
+    pic.animate([{ transform: 'none' }, { transform: `translateY(${deep}px)` }], { duration: deep * SINKS + 250, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => {
+      el.remove();
+      if (this.sunk === el) this.sunk = null;
+    }, deep * SINKS + 250);
+  }
+
   /* The hand moves and the scruff goes after it. */
   carry(px, up, now) {
     const h = this.hung;
@@ -2796,6 +2849,7 @@ class Cat {
     this.x = this.where(now);
     this.put(this.x);
     this.step = null;
+    this.ended = this.state === 'work' && state === 'wait';
     this.was = this.state;
     this.state = state;
     void this.body.offsetWidth; // so that a new cat fades in from clear
@@ -2909,6 +2963,7 @@ class Cat {
     const m = MOVES[move];
     const across = m.cols || (this.step && this.step.layer ? m.n : 0); // so many frames are in a row of a strip that is a layer
     if (move !== this.move || across !== this.across) {
+      if (/-done-flow/.test(this.move) && !/-done-flow/.test(move) && !(this.state === 'work' && OPENS.test(move)) && !calm) this.sink();
       if (warmed.has(this.move)) since.set(this.move, performance.now());
       this.move = move;
       this.across = across;
@@ -2952,6 +3007,7 @@ class Cat {
   gone() {
     vacate(this);
     this.prop?.remove(); // what it sat at, if it was in hand or in a game when the strip was hidden
+    this.sunk?.remove();
     if (lairs[this.id]) keep(); // it was here until today
     cats.delete(this.id);
     seats.delete(this.slot);
@@ -3040,7 +3096,7 @@ const needs = (step) => step.move || (step.arc && step.leap) || null; // the pic
 function kept() {
   const names = new Set();
   for (const cat of cats.values()) {
-    for (const name of [cat.move, cat.queued && needs(cat.queued), cat.step?.ahead, ...(cat.step?.along || []), ...(cat === near || cat.hung ? grips(cat.coat) : []), cat.hung?.flips, cat.prop?.shows]) if (name) names.add(name);
+    for (const name of [cat.move, cat.queued && needs(cat.queued), cat.step?.ahead, ...(cat.step?.along || []), ...(cat === near || cat.hung ? grips(cat.coat) : []), cat.hung?.flips, cat.prop?.shows, cat.sunk?.shows]) if (name) names.add(name);
   }
   return names;
 }

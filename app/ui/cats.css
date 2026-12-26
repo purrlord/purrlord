@@ -96,6 +96,17 @@ body {
   transform: scaleX(-1);
 }
 
+/* Where what a cat sat at goes down into the ground, behind the cats: what is under that is not seen. */
+.stowed {
+  z-index: -1;
+}
+
+.hole {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
 /* A film: the whole strip is a layer behind the window, and script moves it. */
 .pic.reel {
   overflow: hidden;
