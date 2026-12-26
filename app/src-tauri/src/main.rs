@@ -259,6 +259,7 @@ async fn visit(window: WebviewWindow, shared: Arc<Shared>, id: &str) -> &'static
         keyboard(&window, Keyboard::GiveBack);
         return "lost";
     };
+    shared.waits.lock().unwrap().asks(id);
     keyboard(&window, Keyboard::SetAside);
     let done = tauri::async_runtime::spawn_blocking(move || go::go(pid, &host)).await.unwrap_or_else(|error| Err(error.to_string()));
     if logging() {

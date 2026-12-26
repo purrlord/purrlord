@@ -30,7 +30,7 @@ impl Waits {
         line.sort_by_key(|cat| (cat.doing == "report", Reverse(cat.mins), before(cat), cat.born));
         self.lost.take_if(|(id, _)| !line.iter().any(|cat| cat.id == *id));
         // Somebody was there, and it waits again.
-        let same = |id: &String| self.find(id).zip(line.iter().find(|cat| cat.id == *id)).is_some_and(|(was, is)| was.doing == is.doing && was.mins <= is.mins);
+        let same = |id: &String| self.find(id).zip(line.iter().find(|cat| cat.id == *id)).is_some_and(|(was, is)| was.doing == is.doing && was.detail == is.detail && was.mins <= is.mins);
         let shown = self.shown.iter().filter(|id| same(id)).cloned().collect();
         self.shown = shown;
         let changed = self.line != line;
@@ -44,9 +44,13 @@ impl Waits {
         self.line.iter().chain(self.past.iter().rev()).find(|cat| cat.id == id)
     }
 
-    /// The window of this one was asked for. `word` says why it did not come, or nothing if it did.
-    pub fn asked(&mut self, id: &str, word: &'static str) {
+    /// The window of this one is asked for now.
+    pub fn asks(&mut self, id: &str) {
         self.shown.insert(id.to_string());
+    }
+
+    /// It was asked for, and that may have taken a while. `word` says why it did not come, or nothing if it did.
+    pub fn asked(&mut self, id: &str, word: &'static str) {
         self.lost = (!word.is_empty()).then(|| (id.to_string(), word));
     }
 
@@ -133,8 +137,29 @@ mod tests {
         waits.follow(&[cat("a", "ask", 0, 1), cat("c", "report", 31, 3)]);
         assert_eq!(goes(&mut waits), "a", "it was answered and asks again");
         waits.follow(&[cat("a", "ask", 0, 1), cat("c", "report", 31, 3), cat("d", "ask", 0, 4)]);
-        waits.asked("d", "");
+        waits.asks("d");
         assert_eq!(goes(&mut waits), "c", "somebody clicked the cat of the other one");
+    }
+
+    #[test]
+    fn a_window_that_comes_late_is_not_shown_twice() {
+        let mut waits = Waits::default();
+        waits.follow(&[cat("a", "ask", 2, 1), cat("b", "ask", 1, 2)]);
+        assert_eq!([waits.next().unwrap(), waits.next().unwrap(), waits.next().unwrap()], ["a", "b", "a"]);
+        waits.asked("b", ""); // the second time they were pressed it took a while to find that window
+        assert_eq!(waits.next().unwrap(), "b", "it is its turn now");
+    }
+
+    #[test]
+    fn another_question_is_not_the_one_that_was_seen() {
+        let mut waits = Waits::default();
+        let asks = |detail: &str| [Cat { detail: detail.into(), ..cat("a", "permit", 0, 1) }, cat("b", "report", 5, 2)];
+        waits.follow(&asks("one command"));
+        assert_eq!(waits.next().unwrap(), "a");
+        waits.follow(&asks("another command"));
+        assert_eq!(waits.next().unwrap(), "a", "it was answered between two looks, and asks again");
+        waits.follow(&asks("another command"));
+        assert_eq!(waits.next().unwrap(), "b");
     }
 
     #[test]
