@@ -1,11 +1,12 @@
 /* Kittens. A session that another one started is shown as a kitten: of the same coat as the cat of the one that started
-   it, and close beside that. It does what the grown ones do, in pictures of its own, <coat>kit-<move>, all of which are
-   films. It toddles wherever it goes, to its seat and back. Only a toy makes it run, and then it bounces. */
+   it, and close beside that. About half of the other sessions have one too, see `tiny`. It does what the grown ones do,
+   in pictures of its own, <coat>kit-<move>, all of which are films. It toddles wherever it goes, to its seat and back.
+   Only a toy makes it run, and then it bounces. */
 
 const young = (coat) => coat.endsWith('kit');
 const grown = (coat) => (young(coat) ? coat.slice(0, -3) : coat);
-/* A session of yours can be made a kitten in its menu. It only looks like one: its seat and its tag stay as they are. A
-   `little` one is both, a kitten and somebody's: it sits at their side, and its tag is small. */
+/* A session of yours may have a kitten, or be given one in its menu. It only looks like one: its seat and its tag are
+   those of a grown one. A `little` one is both, a kitten and somebody's: it sits at their side, and its tag is small. */
 const little = (cat) => Boolean(cat.child) && young(cat.coat);
 const TODDLED = 110; // points: so far from its seat it shows up, and so far it goes before it is gone
 
@@ -23,7 +24,7 @@ const HAD = 300; // the cats of so many sessions are remembered: see family.js
 
 /* The coat for a cat that comes, if it is to be a new one: the one there is least of on the strip, then in the house, and
    of those the one that has not come for the longest time. For a litter see `comes`. */
-function fur(cat, first) {
+function fur(cat, first, kit = Boolean(cat.child)) {
   const list = first === 'work' ? AT_WORK : AT_REST;
   const mates = kin(cat);
   const litter = mates.filter((each) => each.child);
@@ -33,9 +34,9 @@ function fur(cat, first) {
     return list.reduce((a, b) => (less(b, a) ? b : a));
   };
   const all = (coat) => wearing(coat) + wearing(`${coat}kit`);
-  const house = (coat) => family.cats.filter((each) => each.coat === coat && each.kit === Boolean(cat.child)).length;
+  const house = (coat) => family.cats.filter((each) => each.coat === coat && each.kit === kit).length;
   const last = (coat) => came.lastIndexOf(coat);
-  if (!cat.child) return litter.length ? grown(litter[0].coat) : rarest(wearing, all, house, last);
+  if (!cat.child) return litter.length ? grown(litter[0].coat) : rarest(kit ? all : wearing, all, house, last);
   const like = mates.find((each) => !each.child);
   const inLitter = (coat) => litter.filter((each) => grown(each.coat) === coat).length;
   return like && !inLitter(grown(like.coat)) ? grown(like.coat) : rarest(inLitter, all, house, last);

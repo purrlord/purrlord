@@ -92,8 +92,8 @@ function returns(cat, { coat, kit = Boolean(cat.child), nature }) {
    nobody like that one moves in, and if there is no room for it anybody will do. `had`: whom it had before, and who is out for
    somebody else now: then it is one of that age, and of that coat if there is one. */
 function comes(cat, first, had) {
-  const kit = had && !cat.aide ? had.kit : Boolean(cat.child);
-  const coat = fur(cat, first);
+  const kit = had && !cat.aide ? had.kit : tiny(cat);
+  const coat = fur(cat, first, kit);
   const mates = kin(cat);
   const litter = mates.filter((each) => each.child).map((each) => grown(each.coat));
   const like = mates.find((each) => !each.child);
@@ -104,6 +104,17 @@ function comes(cat, first, had) {
     return longest(list.filter((each) => wearing(each.coat) + wearing(`${each.coat}kit`) === least));
   };
   return (had && pick(free.filter((each) => each.coat === had.coat))) || pick(free.filter(suits)) || (roomy(kit) ? moves(coat, kit) : pick(free) || guest(coat, kit));
+}
+
+/* Whether a kitten comes. For what another session started, always. For a session of its own there are to be as many
+   kittens as grown ones: whoever there are less of on the strip, and either if there are as many. One whose kittens are
+   there already is grown. */
+function tiny(cat) {
+  if (cat.child) return true;
+  if (kin(cat).some((each) => each.child)) return false;
+  const there = [...cats.values()].filter((each) => each !== cat && !leaves(each));
+  const kits = there.filter((each) => each.self.kit).length;
+  return kits * 2 === there.length ? Math.random() < 0.5 : kits * 2 < there.length;
 }
 
 const guest = (coat, kit, nature = natured(coat)) => ({ name: '', coat, kit, nature, fond: 0, since: Date.now() });

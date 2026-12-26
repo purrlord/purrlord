@@ -88,7 +88,7 @@ ul {
 /* As in the menu on the strip: the faces of the kittens are in a picture of their own, and those of the dyed coats, both
    ages, in a third. */
 .face.kitten::before {
-  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(7 * var(--size)) var(--size);
 }
 
 .face.black::before,

@@ -236,9 +236,9 @@ h1:lang(ko),
 [data-toy="spray"] { --nth: 4; }
 [data-toy="nip"] { --nth: 5; }
 
-/* The camera is the last in the other picture of the app: see .as-photo in cats.css. */
+/* The camera is the last but one in the other picture of the app: see .as-photo in cats.css. */
 [data-toy="photo"] i {
-  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(7 * var(--size)) var(--size);
 }
 
 @media (hover: hover) {

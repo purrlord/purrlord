@@ -180,7 +180,7 @@
     "rest": "Resting",
     "number": "The number in the menu bar counts the sessions waiting for your answer. Click it and they are at the top.",
     "number-windows": "The number on the cat in the taskbar counts the sessions waiting for your answer. Click it and they are at the top.",
-    "kitten": "A kitten is a session that another session started in the Claude app, or an agent that a Claude Code session sent off to help.",
+    "kitten": "A session has a grown cat or a kitten. A kitten with a small bubble, close beside another cat, is a session which that one started in the Claude app, or an agent that a Claude Code session sent off to help.",
     "cup": "Leave a question for five minutes and the cat starts pushing a mug. After ten, over it goes.",
     "house": "When there are no sessions, house cats live here. They have no speech bubbles, and a click pets them.",
     "touch": "Handling a cat",

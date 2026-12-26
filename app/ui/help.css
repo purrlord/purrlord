@@ -114,7 +114,7 @@ dd.shot {
 .icon.calico { --nth: 8; }
 
 .icon.photo {
-  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
+  background: url(menu-kit.webp) calc(-5 * var(--size)) 0 / calc(7 * var(--size)) var(--size);
 }
 
 ul {
