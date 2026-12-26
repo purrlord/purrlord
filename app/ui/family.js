@@ -108,22 +108,23 @@ function comes(cat, first, had) {
 
 const guest = (coat, kit, nature = natured(coat)) => ({ name: '', coat, kit, nature, fond: 0, since: Date.now() });
 function moves(coat, kit, nature) {
-  const one = { id: `c${family.next++}`, ...guest(coat, kit, nature), name: christened() };
+  const one = { id: `c${family.next++}`, ...guest(coat, kit, nature), name: christened(coat) };
   family.cats.push(one);
   return one;
 }
 
-/* A name nobody has yet, in the language of now. Before the words are there it has none: null, and gets one with them. */
-function christened() {
+/* A name nobody has yet, in the language of now. Before the words are there it has none: null, and gets one with them.
+   One that says a colour (`name:coat`) is only for cats of that coat. */
+function christened(coat) {
   if (!WORDS.names) return null;
-  const names = WORDS.names.split(',').map((each) => each.trim());
+  const names = WORDS.names.split(',').map((each) => each.trim().split(':')).filter(([, only]) => !only || only === coat).map(([name]) => name);
   const had = new Set(family.cats.map(({ name }) => name));
   const free = names.filter((each) => !had.has(each));
   if (free.length) return any(free);
   for (let n = 2; ; n++) for (const name of names) if (!had.has(`${name} ${n}`)) return `${name} ${n}`;
 }
 function christens() {
-  for (const each of family.cats) each.name ??= christened();
+  for (const each of family.cats) each.name ??= christened(each.coat);
   shares();
 }
 

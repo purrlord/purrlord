@@ -4077,7 +4077,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   send();
   advance(15_000, look);
 
-  // At rest: up, to a free spot beside the seat, a while there, and back.
+  // At rest: up, to a free spot beside the seat, a while there, and back. All of them like that as much as each other here.
   const rounds = (minutes, each = () => {}) => {
     const trips = [];
     const open = new Map();
@@ -4109,6 +4109,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     return trips;
   };
   send('rest', 'rest', 'rest', 'rest');
+  for (const cat of cats.values()) cat.self.nature = 'tease';
   advance(12_000, look);
   const trips = rounds(60);
   assert.equal(new Set(trips.map(({ c }) => c.coat)).size, 4, 'all four do it');
@@ -5158,6 +5159,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     come(...six.slice(0, i));
     advance(6_000, look);
   }
+  advance(30_000, look);
+  gathered(330);
   reseat();
   gathered(330);
   gaps.sort((a, b) => a - b);
@@ -5385,7 +5388,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
     assert.deepEqual({ ...glee }, { ...GLEE, ...NATURES[nature].plays.glee }, nature);
     assert.ok(player.sport.vim >= glee.burst[0] && player.sport.bursts >= glee.bursts[0], `${nature}: and it has all its bursts before it`);
     bounced[nature] = 0;
-    for (let t = 0; t < 60; t += 0.05) {
+    for (let t = 0; t < 120; t += 0.05) {
       heard.point({ payload: { x: here - 400 + 400 * Math.sin(t), y: floor - 10 } });
       const { x } = player.sport;
       advance(50, played);
@@ -8525,7 +8528,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   send('a', 'b');
   assert.deepEqual([lives().length, new Set(lives().map(({ name }) => name)).size], [2, 2]);
   const had = names();
-  assert.ok(said('ko').words.strip.names.split(', ').includes(all.get('a').self.name));
+  const called = (language) => said(language).words.strip.names.split(', ').map((each) => each.split(':')[0]);
+  assert.ok(called('ko').includes(all.get('a').self.name));
   assert.deepEqual(news().cats.map(({ id, at, days, hearts, fond }) => [id, at, days, hearts, fond]), [[had.a, 'work', 1, 0, false], [had.b, 'work', 1, 0, false]]);
   assert.ok(!JSON.stringify(told).includes('title of'), 'what it works on is said to nobody');
   send('b');
@@ -8541,8 +8545,30 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['허�
   await opens_('en');
   send('new', 'c', 'b');
   assert.deepEqual([names().c, names().b, lives().length], [had.a, had.b, 3]);
-  assert.ok(said('en').words.strip.names.split(', ').includes(all.get('new').self.name), 'whoever moves in now has a name of this language');
-  assert.ok(said('ko').words.strip.names.split(', ').includes(all.get('b').self.name), 'and the others keep theirs');
+  assert.ok(called('en').includes(all.get('new').self.name), 'whoever moves in now has a name of this language');
+  assert.ok(called('ko').includes(all.get('b').self.name), 'and the others keep theirs');
+  // Nobody is called what a coat is called, and a name that says a colour is only for cats of that coat. What somebody
+  // else has written there stays, whatever it says.
+  const [lived, words_] = [run('family').cats, run('WORDS').names];
+  const coats_ = ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'];
+  for (const language of ['en', 'ko', 'ja', 'zh-Hans']) {
+    const { menu: labels, strip } = said(language).words;
+    run('WORDS').names = strip.names;
+    const only = new Map(strip.names.split(', ').map((each) => each.split(':')));
+    assert.ok([...only.values()].every((coat) => !coat || coats_.includes(coat)) && ['black', 'white'].every((coat) => [...only.values()].includes(coat)), language);
+    for (const coat of coats_) {
+      const cats = (run('family').cats = []);
+      while (!/ 2$/.test(cats.at(-1)?.name)) cats.push({ coat, name: run('christened')(coat) });
+      const given = cats.slice(0, -1).map(({ name }) => name);
+      assert.ok(given.length >= 20 && new Set(given).size === given.length && given.every((name) => !name.includes(':')), `${language} ${coat}`);
+      assert.deepEqual(given.filter((name) => coats_.some((each) => labels[each] === name)), [], `${language}: the name of a coat`);
+      assert.deepEqual([...given].sort(), [...only].filter(([, its]) => !its || its === coat).map(([name]) => name).sort(), `${language} ${coat}`);
+    }
+  }
+  run('family').cats = [{ coat: 'tuxedo', name: '치즈' }, { coat: 'tabby', name: '' }];
+  run('christens()');
+  assert.deepEqual([...run('family').cats].map(({ name }) => name), ['치즈', '']);
+  [run('family').cats, run('WORDS').names] = [lived, words_];
   // Its session's cat is out for another one: then it has somebody else, and keeps that one.
   send('b');
   advance(LONG);
