@@ -13,23 +13,24 @@
 
 /* For each coat: the one it is dyed from, and its scales. A scale is a list of [how light it was, the colour it gets], in
    between which the colour goes over from the one into the next; how light goes from 0 to 255. `line`: a white cat is drawn
-   with a line round it, or it is lost on a light window. Round black fur there is none that could be seen. */
+   with a line round it, or it is lost on a light window. `sheen`: on the edge of a black one there is light, or it is lost on a dark one. */
 const DYES = {
   black: {
     from: 'tuxedo',
-    dark: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [44, 38, 34]], [90, [71, 63, 57]], [130, [95, 86, 79]], [255, [154, 146, 138]]],
+    dark: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [44, 38, 34]], [90, [80, 71, 65]], [130, [114, 104, 96]], [255, [176, 168, 160]]],
     rim: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [44, 38, 34]], [100, [44, 38, 34]], [190, [42, 36, 32]], [230, [48, 42, 38]], [255, [61, 54, 49]]],
     pale: [[0, [12, 10, 9]], [60, [19, 16, 14]], [130, [27, 23, 21]], [190, [37, 32, 29]], [230, [48, 42, 38]], [255, [63, 56, 51]]],
     eyes: [[0, [8, 8, 7]], [50, [26, 24, 16]], [90, [92, 88, 48]], [140, [158, 151, 82]], [190, [196, 189, 120]], [220, [225, 221, 180]], [255, [255, 255, 250]]],
+    sheen: [104, 95, 88],
     pink: [[0, [16, 12, 11]], [70, [50, 38, 35]], [120, [94, 71, 65]], [150, [84, 63, 58]], [255, [94, 74, 68]]],
   },
   gray: {
     from: 'tuxedo',
-    dark: [[0, [20, 20, 23]], [14, [40, 41, 45]], [28, [65, 66, 72]], [50, [94, 96, 104]], [90, [122, 124, 133]], [130, [143, 145, 154]], [255, [208, 210, 216]]],
-    rim: [[0, [20, 20, 23]], [14, [40, 41, 45]], [28, [65, 66, 72]], [50, [94, 96, 104]], [70, [103, 105, 114]], [190, [103, 105, 114]], [230, [107, 109, 118]], [255, [121, 123, 132]]],
-    pale: [[0, [20, 20, 23]], [60, [50, 51, 56]], [130, [74, 76, 83]], [190, [95, 97, 106]], [230, [107, 109, 118]], [255, [123, 125, 134]]],
+    dark: [[0, [20, 20, 22]], [14, [40, 40, 44]], [28, [66, 66, 71]], [50, [95, 97, 103]], [90, [123, 125, 131]], [130, [144, 146, 152]], [255, [209, 211, 216]]],
+    rim: [[0, [20, 20, 22]], [14, [40, 40, 44]], [28, [66, 66, 71]], [50, [95, 97, 103]], [70, [105, 107, 113]], [190, [105, 107, 113]], [230, [109, 111, 117]], [255, [123, 125, 131]]],
+    pale: [[0, [20, 20, 22]], [60, [50, 50, 55]], [130, [75, 76, 82]], [190, [97, 99, 105]], [230, [109, 111, 117]], [255, [125, 127, 133]]],
     eyes: [[0, [8, 8, 8]], [50, [22, 25, 18]], [90, [80, 90, 56]], [140, [138, 151, 98]], [190, [184, 195, 138]], [220, [221, 228, 194]], [255, [255, 255, 252]]],
-    pink: [[0, [24, 22, 24]], [70, [78, 66, 69]], [120, [138, 115, 116]], [150, [114, 100, 104]], [255, [126, 114, 118]]],
+    pink: [[0, [24, 22, 23]], [70, [78, 66, 68]], [120, [139, 116, 116]], [150, [115, 101, 103]], [255, [127, 115, 117]]],
   },
   white: {
     from: 'tuxedo',
@@ -44,12 +45,12 @@ const DYES = {
 /* A kitten has the scales of its coat, but for these. Its fur is lighter to begin with, and the sheen on it stronger. */
 const KITS = {
   black: {
-    dark: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [40, 35, 31]], [80, [53, 47, 42]], [120, [72, 64, 58]], [255, [130, 122, 114]]],
+    dark: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [40, 35, 31]], [80, [57, 50, 45]], [120, [84, 75, 69]], [255, [146, 137, 129]]],
     rim: [[0, [12, 10, 9]], [30, [25, 21, 19]], [55, [39, 34, 30]], [80, [46, 40, 36]], [190, [44, 38, 34]], [230, [49, 43, 39]], [255, [61, 54, 49]]],
     pale: [[0, [12, 10, 9]], [60, [22, 19, 17]], [130, [31, 27, 24]], [190, [41, 36, 32]], [230, [49, 43, 39]], [255, [61, 54, 49]]],
   },
   gray: {
-    dark: [[0, [20, 20, 23]], [14, [44, 45, 49]], [28, [70, 71, 78]], [50, [91, 93, 101]], [80, [108, 110, 119]], [120, [125, 127, 136]], [255, [204, 206, 212]]],
+    dark: [[0, [20, 20, 22]], [14, [44, 44, 48]], [28, [71, 71, 76]], [50, [92, 94, 100]], [80, [109, 111, 117]], [120, [126, 128, 134]], [255, [205, 207, 212]]],
   },
   white: {
     dark: [[0, [92, 80, 70]], [12, [134, 121, 110]], [28, [204, 193, 183]], [45, [229, 221, 212]], [70, [239, 232, 224]], [100, [244, 238, 231]], [130, [247, 243, 236]], [255, [252, 249, 245]]],
@@ -62,6 +63,7 @@ const PINK = [21, 33]; // more red than green by so much is the beginning of pin
 const ROSE = [48, 88]; // and so light it is for that: what is darker is brown fur
 const [EYE, THING] = [40, 128]; // what the numbers of a keep mean: from the first on it is an eye, from the second on a thing, or glass
 const LINED = [0.8, 0.3]; // so much of its colour the line has in the outermost pixel, and in the one beside it
+const SHEEN = [0.6, 0.35]; // and the light on black fur
 const BLOCK = 4; // what is round about is counted in blocks of so many pixels each way
 
 const ramp = (v, [none, full]) => Math.min(1, Math.max(0, (v - none) / (full - none)));
@@ -105,7 +107,8 @@ function dyes(data, w, h, scales, keep) {
   const [dark, rim, pale, pink, eyes] = [scales.dark, scales.rim, scales.pale, scales.pink, scales.eyes].map(scale);
   const round = patches(data, w, h);
   const { across } = round;
-  const { line } = scales;
+  const { line, sheen } = scales;
+  const [edging, strong] = sheen ? [sheen, SHEEN] : [line, LINED];
   const bare = (i, step) => 255 - Math.min(data[i - step + 3] ?? 255, data[i + step + 3] ?? 255, data[i - step * w + 3] ?? 255, data[i + step * w + 3] ?? 255); // how much nothing there is beside a pixel
   const eye = new Uint8Array(w * h); // how many of a pixel and the eight round it are in an eye: its edge is soft
   for (let n = 0; n < keep.length; n++) {
@@ -139,12 +142,12 @@ function dyes(data, w, h, scales, keep) {
       const patch = much > PATCH[0] ? Math.min(1, (much - PATCH[0]) / (PATCH[1] - PATCH[0])) : 0;
       const deep = patch ? Math.min(1, Math.max(0, (much / (anything[k] * (1 - right) + anything[k + 1] * right) - DEEP[0]) / (DEEP[1] - DEEP[0]))) : 0;
       const rosy = r - g > PINK[0] ? ramp(r - g, PINK) * ramp(light / 3, ROSE) : 0;
-      const edge = line && !left ? Math.max((LINED[0] * bare(i, 4)) / 255, (LINED[1] * bare(i, 8)) / 255) : 0;
+      const edge = edging && !left ? Math.max((strong[0] * bare(i, 4)) / 255, (strong[1] * bare(i, 8)) / 255) : 0;
       for (let c = 0; c < 3; c++) {
         let is = dark[light + c];
         if (patch) is = is * (1 - patch) + (rim[light + c] * (1 - deep) + pale[light + c] * deep) * patch;
         if (rosy) is = is * (1 - rosy) + pink[light + c] * rosy;
-        if (edge && is > line[c]) is += (line[c] - is) * edge;
+        if (edge && (sheen ? is < sheen[c] : is > line[c])) is += (edging[c] - is) * edge;
         if (eye[n]) is += ((eyes[light + c] - is) * eye[n]) / 9;
         data[i + c] = left ? is * (1 - left) + data[i + c] * left : is;
       }
