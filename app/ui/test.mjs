@@ -4908,7 +4908,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   };
   const calm = () => vm.runInContext('calm', context);
   const SLIPS = /^(code-doze|watch-doze|type-catch|spill)$/;
-  const PLAYS = /^(flub|topple|tail|blank|peek|poke|nod)$/;
+  const PLAYS = new RegExp(`^(flub|topple|tail|blank|peek|poke|${vm.runInContext('Object.keys(ROMPS)', context).join('|')})$`);
   const antic = (cat) => !cat.busy && !cat.sport && (PLAYS.test(part(cat)) || SLIPS.test(part(cat)));
   const clear = () => {
     come();
@@ -5150,7 +5150,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const crew = (last) => [of('a', 'a', 'work'), of('k', 'a', 'work'), of('l', 'a', 'rest'), of('m', 'a', 'wait'), of('b', 'b', 'rest'), of('n', 'b', 'work'), of('o', 'b', last)];
   come(...crew('work'));
   advance(10_000, look);
-  vm.runInContext('romped = performance.now() + 1e9', context); // these are for the pranks alone; what else kittens do has a test of its own
+  vm.runInContext('ROMPING.taste = () => 0', context); // these are for the pranks alone; what else kittens do has a test of its own
   const pranks = []; // who, what and when
   const doing = new Map();
   for (let t = 0; t < 3_600_000; t += 250) {
@@ -5175,14 +5175,14 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(pranks.some(({ what }) => SLIPS.test(what)) && pranks.every(({ what, state }) => state === 'work' || (state === 'rest' && PLAYS.test(what))), 'and at work it goes wrong');
   assert.ok(['k', 'l', 'n', 'o'].every((id) => pranks.some((each) => each.id === id)) && !pranks.some(({ id }) => id === 'm'));
 
-  vm.runInContext('romped = 0', context);
+  vm.runInContext('ROMPING.taste = () => 1', context);
 
   clear(); // one that has room does everything
   come(of('a', 'a', 'work'), of('k', 'a', 'rest'));
   const done = new Set();
   for (let t = 0; t < 14_400_000 && done.size < 6; t += 500) {
     advance(500, look);
-    for (const cat of kits()) if (antic(cat) && part(cat) !== 'nod') done.add(part(cat));
+    for (const cat of kits()) if (antic(cat) && !vm.runInContext('ROMPS', context)[part(cat)]) done.add(part(cat));
   }
   assert.equal(done.size, 6, [...done].join());
   clear();
@@ -5442,6 +5442,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const [ROMPS, romping] = ['ROMPS', 'romping'].map((name) => vm.runInContext(name, context));
     const due = () => vm.runInContext('romped = performance.now() + 1', context);
     const quiet = () => vm.runInContext('frolics = performance.now() + 600_000', context);
+    const only = (...romps) => { // whoever wants a say in it has it: nothing but these
+      context.wanted = romps;
+      vm.runInContext('ROMPING.taste = (cat, romp) => (wanted.length === 0 || wanted.includes(romp) ? 1 : 0)', context);
+    };
     const made = (coat) => Object.keys(ROMPS).filter((romp) => MOVES[`${coat}-${romp}-flow`]);
     const littered = ['a', 'b', 'c', 'd'].map((id) => of(id, id, 'work'));
     const first = (state) => { // a kitten of the first coat, tabby, and its parent
@@ -5465,6 +5469,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.equal(MOVES[`${coat.slice(0, -3)}-${romp}-flow`], undefined, 'and no grown cat has one');
     }
 
+    only('nod');
     let kit = first('rest');
     starts(kit);
     let ends = 0;
@@ -5479,6 +5484,65 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.equal(shown_, MOVES['tabbykit-nod-flow'].order.at(-1), 'the last that is seen is the end of it');
     assert.match(part(kit), /^loaf$/, 'and it lies as before');
 
+    // Each of the others too: it is over after a while, near its seat, and then the kitten lies there as before. Those of any coat.
+    for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const romp of made(`${coat}kit`)) {
+      only(romp);
+      clear();
+      vm.runInContext(`ages.r = true; coats.r = '${coat}'`, context);
+      const family = romp === 'snug' ? [of('r', 'r', 'rest', false)] : [];
+      if (family.length) { // towards its parent, and not without one
+        come(...family);
+        advance(12_000, look);
+        for (let t = 0; t < 400_000; t += 500) { quiet(); due(); advance(500, look); assert.ok(!romping(cats.get('r')), 'there is nobody to knead'); }
+        clear();
+        vm.runInContext(`ages.a = false; coats.a = '${coat}'`, context);
+        come(of('a', 'a', 'work'), of('r', 'a', 'rest'));
+      } else come(of('r', 'r', 'rest', false));
+      advance(12_000, look);
+      const one = cats.get('r');
+      assert.equal(one.coat, `${coat}kit`);
+      starts(one);
+      assert.equal(part(one), romp, 'what it is inclined to');
+      const m = MOVES[`${coat}kit-${romp}-flow`];
+      if (romp === 'snug') assert.equal(one.flip, cats.get('a').home < one.home, 'it faces its parent');
+      let last = one.frame;
+      let far = 0;
+      let took = 0;
+      for (; romping(one) && took < 90_000; took += 20) {
+        quiet();
+        advance(20, look);
+        far = Math.max(far, Math.abs(one.where(now) - one.home));
+        if (romping(one)) last = one.frame;
+      }
+      assert.ok(took > 3_000 && took < 75_000, `${coat} ${romp}: ${took} ms`);
+      assert.equal(last, m.order.at(-1), `${coat} ${romp} to its end`);
+      assert.equal(m.order.at(-1), m.order[0], 'which is how it began');
+      assert.ok(m.paces ? far > 5 && far < 60 : far === 0, `${coat} ${romp}: ${far} from its seat`);
+      for (let t = 0; t < 8_000 && part(one) !== 'loaf'; t += 20) { quiet(); advance(20, look); }
+      assert.ok(part(one) === 'loaf' && one.where(now) === one.home && !one.flip, `and it lies as before: ${one.move}`);
+    }
+    vm.runInContext('delete ages.a; delete coats.a', context);
+
+    // When its parent washes itself a kitten soon does too, but no sooner after the last of these than ever.
+    if (made('tabbykit').includes('wash')) {
+      only('wash');
+      clear();
+      vm.runInContext("ages.a = false; coats.a = 'tabby'", context);
+      come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
+      let after = null;
+      for (let t = 0, since = null; t < 7_200_000 && after == null; t += 100) {
+        quiet();
+        advance(100, look);
+        const [by, one] = [cats.get('a'), cats.get('r')];
+        if (romping(one)) { if (since != null) after = now - since; since = null; continue; }
+        if (!vm.runInContext("groomed(cats.get('r')) && rompable(cats.get('r')).length > 0 && now_ - began > 130_000", Object.assign(context, { now_: now }))) { since = null; continue; }
+        if (by && since == null) [since] = [now, vm.runInContext('romped = performance.now() + 200_000', context)];
+      }
+      assert.ok(after != null && after < 6_000, `a little later: ${after}`);
+      vm.runInContext('delete ages.a; delete coats.a', context);
+    }
+
+    only(); // as they like
     const seenAt = [];
     let was = false;
     come(...littered, of('r', 'r', 'rest', false), of('k', 'a', 'rest'), of('l', 'b', 'wait'), of('p', 'c', 'work'));
@@ -5494,6 +5558,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(seenAt.length > 4 && seenAt.length < 31, `${seenAt.length} times in an hour`);
     for (let i = 1; i < seenAt.length; i++) assert.ok(seenAt[i] - seenAt[i - 1] > 119_000, 'never twice in two minutes');
 
+    only('nod');
     // Three that could: hidden for a while in the middle of it, there is still only one at it.
     clear();
     vm.runInContext("for (const id of ['r', 'nod-1', 'nod-2']) [ages[id], coats[id]] = [true, 'tabby']", context);
@@ -5559,6 +5624,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(!romping(kit));
     }
     heard.calm({ payload: false });
+    only();
+    vm.runInContext('ROMPING.taste = () => 1', context);
     vm.runInContext("for (const id of ['r', 'nod-1', 'nod-2', 'nod-3']) { delete ages[id]; delete coats[id]; }", context);
     clear();
     come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
