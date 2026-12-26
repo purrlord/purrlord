@@ -1129,8 +1129,8 @@ function* wells(cat) {
     }
     if (end) yield back(end, { ahead: pour, along: [pour] });
     const out = back(pour);
-    const { sit = [] } = MOVES[pour].phases; // a kitten came up to the bowl and sat down first: out of it, it sits
-    out.seq = out.seq.filter((frame) => !sit.includes(frame));
+    const { sit = [], dry = [] } = MOVES[pour].phases; // a kitten came up to the bowl and sat down first: out of it, it sits, and turns its head
+    out.seq = [...out.seq.filter((frame) => !sit.includes(frame)), ...dry];
     yield { ...out, starts: () => slides(cat, 0, -foot, out.seq.length * REEL) };
   }
   const { seq: [sits], ...wash } = young(cat.coat) ? reel(TAKES[`${cat.coat}-blank`][0]) : cycle(`${cat.coat}-groom`);

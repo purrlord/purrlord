@@ -5503,7 +5503,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       const { n, order, phases } = MOVES[`${cat.coat}-pour-flow`];
       const film = [...order].filter((frame, i) => frame !== order[i - 1]);
       assert.deepEqual(shown.slice(0, film.length), film, `${cat.coat}: every picture, one after the other`);
-      assert.equal(new Set(film).size, n, 'and none is left out');
+      const { sit = [], dry = [] } = phases; // it comes up and sits down only on the way in, and turns its head only once it is out
+      assert.equal(new Set([...film, ...dry]).size, n, 'and none is left out');
       advance(1_000, see);
       assert.equal(cat.move, `${cat.coat}-bowl-flow`);
       now_({ [id]: 'wait' });
@@ -5518,8 +5519,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       shown.length = 0;
       now_({ [id]: 'work' });
       assert.ok(until(`${cat.coat} is out`, 8_000, () => !cat.on) < 3_500, 'it pops out');
-      const seat = phases.sit ? phases.sit.length : 0; // before that it only comes up to the bowl and sits down
-      assert.ok(shown.at(-1) >= seat && shown.at(-1) <= seat + 1 && shown.slice(1).every((frame, i) => frame < shown[i] || frame > 60), `the same way back: ${shown}`);
+      const out = shown.splice(shown.lastIndexOf(sit.length) + 1);
+      assert.ok(shown.length && shown.slice(1).every((frame, i) => frame < shown[i] || frame > 60), `the same way back: ${shown}`);
+      assert.deepEqual(out, [...dry], 'and looks round');
       assert.ok(!basin().places[0].cat && Math.abs(cat.x - (basin().x - 53)) < 1, 'beside it');
       advance(60_000, see);
       assert.ok(cat.where(now) === cat.home || cat.step?.to != null, 'and goes back to its seat');
