@@ -112,13 +112,13 @@ function nestles(cat) {
     for (cat.slot = NURSERY; seats.has(cat.slot); cat.slot++);
     delete moved[cat.slot]; // that was somebody else
   }
-  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && (cat.aide || !each.aide));
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && !leaves(each) && (cat.aide || !each.aide));
   cat.home = cat.byHand && moved[cat.slot] != null ? lodged(cat, there) : burrow(cat);
 }
 
 /* The place for its seat, wherever it is now. */
 function burrow(cat) {
-  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && (cat.aide || !each.aide));
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && !leaves(each) && (cat.aide || !each.aide));
   const mates = new Set(kin(cat));
   const out = taken();
   const [low, high] = [NEAR, width() - FIRST];
@@ -138,6 +138,20 @@ function burrow(cat) {
     if (best != null && Math.abs(best - to) <= LEASH) break;
   }
   return best ?? roomy();
+}
+
+/* Everybody was seated anew, and those that chose first may have taken all the room there was beside the cat of another one,
+   where furniture leaves little: then that kitten chooses first, if none is as far from its own that way. */
+function huddles(list) {
+  const kits = list.filter((cat) => little(cat) && !cat.aide && !cat.byHand);
+  const off = (cat) => Math.abs(cat.home - anchor(cat));
+  const farthest = () => Math.max(...kits.map(off));
+  const lost = kits.filter((cat) => off(cat) > LEASH);
+  if (!lost.length) return;
+  const [was, homes] = [farthest(), kits.map(({ home }) => home)];
+  for (const cat of kits) cat.home = null;
+  for (const cat of new Set([...lost, ...kits])) nestles(cat);
+  if (farthest() >= was) kits.forEach((cat, i) => (cat.home = homes[i]));
 }
 
 /* An agent that a session has sent off (`aide`) has a kitten too, but only while there is room for it right beside the cat

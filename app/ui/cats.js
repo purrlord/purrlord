@@ -296,8 +296,11 @@ const placedAt = (by) => aside(within(width() - by)); // where on this screen a 
 const asPlaced = (by) => Math.abs(placedAt(by) - (width() - by)) <= 1; // there as ever, and not beyond the edge or behind furniture
 const seatX = (n) => (moved[n] == null ? seatX.first(n) : placedAt(moved[n]));
 seatX.first = (n) => within(planned().at[n] ?? planned().at.at(-1) - (n - SEATS + 1) * gap()); // before it was moved
+/* Whether it is on its way out, and its seat is free. One that is called back has a seat again before it is told what to do. */
+const leaves = (cat) => cat.state === 'gone' && !returning.has(cat);
+const returning = new Set();
 /* Cats are kin when one session started the others, or the same one started them all. */
-const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat && each.kin === cat.kin && each.state !== 'gone') : []);
+const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat && each.kin === cat.kin && !leaves(each)) : []);
 
 /* Gives a cat that comes a seat: the first free one, or, if there is kin of it, one close beside them, as near as can
    be to the cat of the session that started them. Nobody who sits already moves for it. A seat that was moved by hand
@@ -305,7 +308,7 @@ const kin = (cat) => (cat.kin ? [...cats.values()].filter((each) => each !== cat
    lodged(). Where there is no such place, it is the nearest to its kin, or else wherever there is most room. */
 function seat(cat) {
   if (little(cat)) return nestles(cat);
-  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && !each.aide);
+  const there = [...cats.values(), ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))].filter((each) => each !== cat && each.home != null && !leaves(each) && !each.aide);
   const mates = kin(cat).filter((each) => each.home != null && !each.aide);
   const others = there.filter((each) => !mates.includes(each));
   if (cat.byHand && moved[cat.slot] != null) return void (cat.home = lodged(cat, there));
@@ -349,7 +352,7 @@ const clearance = (cat, x, list) => Math.min(Infinity, ...list.map((each) => Mat
    where it was put by hand itself. */
 function lodged(cat, there) {
   const x = placedAt(moved[cat.slot]);
-  there = [...there, ...[...cats.values()].filter((each) => each !== cat && each.aide && each.byHand && each.home != null && each.state !== 'gone' && !there.includes(each))];
+  there = [...there, ...[...cats.values()].filter((each) => each !== cat && each.aide && each.byHand && each.home != null && !leaves(each) && !there.includes(each))];
   if (asPlaced(moved[cat.slot]) || clearance(cat, x, there) >= BODY) return x;
   const [out, spots] = [taken(), []];
   for (let each = NEAR; each <= width() - NEAR; each += 4) spots.push(each);
@@ -369,7 +372,7 @@ function recalls(cat) {
   if (!lair) return;
   lair[1] = Date.now();
   keep();
-  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && each.state !== 'gone' && !each.aide);
+  const there = [...cats.values()].filter((each) => each !== cat && each.home != null && !leaves(each) && !each.aide);
   if (asPlaced(lair[0]) && clearance(cat, placedAt(lair[0]), there) < BODY) return;
   [moved[cat.slot], cat.byHand, cat.ashore] = [lair[0], true, true];
   cat.home = lodged(cat, [...there, ...coming.filter(({ id }) => id !== cat.id && !cats.has(id))]);
@@ -394,6 +397,7 @@ function seatAll() {
     seat(cat);
     seats.add(cat.slot);
   }
+  huddles(list);
   for (const cat of list) if (cat.aide && !lodges(cat)) cat.set('gone');
 }
 
@@ -3172,9 +3176,11 @@ function apply(list) {
   errands = list.filter((s) => s.aide);
   list = list.filter((s) => !s.aide);
   coming = list.filter((s) => lairs[s.id] && !cats.has(s.id) && asPlaced(lairs[s.id][0])).map(({ id }) => ({ id, coat: '', home: placedAt(lairs[id][0]) }));
+  for (const { id } of list) if (cats.get(id)?.state === 'gone') returning.add(cats.get(id));
   together(list).forEach(greets);
   coming = [];
   for (const s of [...list].sort((a, b) => RANKS.indexOf(b.state) - RANKS.indexOf(a.state))) cats.get(s.id).set(s.state); // those who go first onto the tower first
+  returning.clear();
   if (things.size) {
     vacant = true;
   }

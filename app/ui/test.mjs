@@ -5147,6 +5147,19 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     come(...all.filter(({ id }) => id !== 'a')); // its parent goes: they stay together
     advance(20_000, look);
   }
+  // Between the tower and the edge there is little room. Those that choose first do not take all of what is beside the cat of
+  // the last one when everybody is seated anew.
+  clear();
+  for (const id of Object.keys(lairs_)) delete lairs_[id];
+  Object.assign(lairs_, { a: [2519, Date.now()], b: [2715, Date.now()] });
+  if (!things.has('tower')) heard.thing({ payload: 'tower' });
+  const six = [of('l', 'a', 'rest'), of('a', 'a', 'work'), of('m', 'a', 'wait'), of('b', 'b', 'work'), of('k', 'a', 'work'), of('n', 'b', 'work')];
+  for (let i = 1; i <= six.length; i++) {
+    come(...six.slice(0, i));
+    advance(6_000, look);
+  }
+  reseat();
+  gathered(330);
   gaps.sort((a, b) => a - b);
   assert.ok(gaps[Math.floor(gaps.length * 0.9)] <= 330, `most of them closely: ${gaps[Math.floor(gaps.length * 0.9)]}`);
   if (things.has('tower')) heard.thing({ payload: 'tower' });
@@ -8185,6 +8198,22 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   work();
   later(2 * MINUTE);
   assert.equal(all.size, 0, 'everybody has left');
+
+  // Two that are on their way out are called back, and a third one comes with them: it does not sit down where they do.
+  delete kept.seats;
+  ({ own, draws, run, all } = await opened());
+  at_home(2);
+  later(MINUTE);
+  const pair = [...all.values()];
+  work('work', 'rest');
+  later(1_000);
+  assert.ok(pair.every((cat) => cat.state === 'gone'));
+  const s1 = all.get('s1'); // was put down there by hand
+  run('moved')[s1.slot] = 1200;
+  [s1.home, s1.byHand] = [run('seatX')(s1.slot), true];
+  at_home(3);
+  steady();
+  assert.ok(pair.every((cat) => all.get(cat.id) === cat && cat.state === 'rest'));
   timers.clear();
 }
 
