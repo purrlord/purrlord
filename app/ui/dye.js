@@ -101,15 +101,30 @@ function patches(data, w, h) {
   return { pale, any, across };
 }
 
+/* The line round a white cat, or the light on the edge of a black one. It is no part of dyes, which gets slow when there is
+   more in it: a web view makes only what is short enough fast. */
+function edges(data, w, keep, eye, colour, much, lighter) {
+  const there = (n) => (n < 0 || n >= keep.length ? 255 : data[4 * n + 3]);
+  const round = (n, step) => Math.min(there(n - step), there(n + step), there(n - step * w), there(n + step * w));
+  for (let n = 0; n < keep.length; n++) {
+    if (!data[4 * n + 3] || eye[n] || keep[n] > THING) continue;
+    const far = round(n, 2);
+    const near = round(n, 1);
+    if (far + near === 510) continue; // there is fur on all sides
+    const edge = Math.max(much[0] * (255 - near), much[1] * (255 - far)) / 255;
+    for (let c = 0; c < 3; c++) {
+      const is = data[4 * n + c];
+      if (lighter ? is < colour[c] : is > colour[c]) data[4 * n + c] = is + (colour[c] - is) * edge;
+    }
+  }
+}
+
 /* Dyes the pixels of a strip, four numbers each, `w` in a row. `keep` has a number for each pixel, see tools/keeps.py: an
    EYE, or from THING on how much is left as it is, and 0 is fur. */
 function dyes(data, w, h, scales, keep) {
   const [dark, rim, pale, pink, eyes] = [scales.dark, scales.rim, scales.pale, scales.pink, scales.eyes].map(scale);
   const round = patches(data, w, h);
   const { across } = round;
-  const { line, sheen } = scales;
-  const [edging, strong] = sheen ? [sheen, SHEEN] : [line, LINED];
-  const bare = (i, step) => 255 - Math.min(data[i - step + 3] ?? 255, data[i + step + 3] ?? 255, data[i - step * w + 3] ?? 255, data[i + step * w + 3] ?? 255); // how much nothing there is beside a pixel
   const eye = new Uint8Array(w * h); // how many of a pixel and the eight round it are in an eye: its edge is soft
   for (let n = 0; n < keep.length; n++) {
     if (keep[n] < EYE || keep[n] >= THING) continue;
@@ -142,17 +157,18 @@ function dyes(data, w, h, scales, keep) {
       const patch = much > PATCH[0] ? Math.min(1, (much - PATCH[0]) / (PATCH[1] - PATCH[0])) : 0;
       const deep = patch ? Math.min(1, Math.max(0, (much / (anything[k] * (1 - right) + anything[k + 1] * right) - DEEP[0]) / (DEEP[1] - DEEP[0]))) : 0;
       const rosy = r - g > PINK[0] ? ramp(r - g, PINK) * ramp(light / 3, ROSE) : 0;
-      const edge = edging && !left ? Math.max((strong[0] * bare(i, 4)) / 255, (strong[1] * bare(i, 8)) / 255) : 0;
       for (let c = 0; c < 3; c++) {
         let is = dark[light + c];
         if (patch) is = is * (1 - patch) + (rim[light + c] * (1 - deep) + pale[light + c] * deep) * patch;
         if (rosy) is = is * (1 - rosy) + pink[light + c] * rosy;
-        if (edge && (sheen ? is < sheen[c] : is > line[c])) is += (edging[c] - is) * edge;
         if (eye[n]) is += ((eyes[light + c] - is) * eye[n]) / 9;
         data[i + c] = left ? is * (1 - left) + data[i + c] * left : is;
       }
     }
   }
+  const { line, sheen } = scales;
+  if (line) edges(data, w, keep, eye, line, LINED, false);
+  if (sheen) edges(data, w, keep, eye, sheen, SHEEN, true);
   return data;
 }
 
