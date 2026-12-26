@@ -8189,13 +8189,37 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     advance(10_000, steady);
   }
 
+  // A toy is taken out before anything it takes is dyed. Whoever goes after it stays in the picture it has until the next is here.
+  settled(all.get('a'));
+  advance(20_000, steady);
+  for (const [id, cat] of all) for (const name of run('kit')(cat.coat)) if (name !== cat.move && run('seen').has(name) && !run('kept')().has(name)) run('discard')(name);
+  dyer.takes = 700;
+  run('bait')(all.get('a'), now, 'laser');
+  const dressed = new Set();
+  let waits = 0;
+  for (let i = 0; i < 160; i++) {
+    heard.point({ payload: { x: 1500 + 1200 * Math.sin(i / 20), y: floor - 40 } });
+    advance(50, steady);
+    for (const cat of all.values()) {
+      if (!cat.sport) continue;
+      if (cat.pic.film?.src) dressed.add(cat);
+      assert.ok(cat.pic.film?.src || !dressed.has(cat), `${cat.coat} is gone from its game, ${cat.move} is not there`);
+      if (run('warmed').size > run('seen').size) waits++;
+    }
+  }
+  assert.ok(dressed.size > 1 && waits > 10, `${dressed.size} played, ${waits} looks at one that waited`);
+  run("quit('escape', now_)", { now_: now });
+  heard.point({ payload: null });
+  dyer.takes = 60;
+  for (const cat of all.values()) settled(cat);
+
   // Nobody needs it any more by the time it is dyed: it is let go of, and dyed again when somebody does.
   const spare = 'white-daze-flow';
   if (run('warmed').has(spare)) run('discard')(spare);
   run('warm')(spare);
   run('discard')(spare);
   run('warm')(spare);
-  advance(1_000, steady);
+  for (let t = 0; t < 200 && !run('seen').has(spare); t += 10) advance(10, steady); // no longer: there may be no room for it
   assert.ok(run('seen').has(spare) && [...live].filter((at) => at.includes('white/tuxedo-daze-flow/')).length === 1);
 
   // All of it at any moment, for a while.
@@ -8252,6 +8276,26 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(60_000);
   forgets();
   timers.clear();
+
+  // One is dyed at a time, in the order they were asked for. One that somebody is to be shown in at once is the next, and one that fails stops nobody.
+  const [asked, ways] = [[], []];
+  const small = vm.createContext({ window: { MOVES: {} }, OffscreenCanvas: function () {}, begins: (name) => new Promise((...each) => (asked.push(name), ways.push(each))) });
+  vm.runInContext(`${read('dye.js')}\ntints = (coat, name) => begins(name);`, small);
+  const turns = () => new Promise((done) => setImmediate(done));
+  const made = ['a', 'b', 'c', 'd'].map((each) => vm.runInContext(`dyed('black', 'tuxedo-${each}')`, small));
+  assert.deepEqual(asked, ['tuxedo-a']);
+  vm.runInContext("hurries('black-d'); hurries('black-a'); hurries('white-c')", small);
+  ways[0][0]('blob:a');
+  await turns();
+  assert.deepEqual(asked, ['tuxedo-a', 'tuxedo-d']);
+  ways[1][1](new Error('cannot'));
+  await assert.rejects(made[3]);
+  await turns();
+  ways[2][0]('blob:b');
+  await turns();
+  ways[3][0]('blob:c');
+  assert.deepEqual(await Promise.all(made.slice(0, 3)), ['blob:a', 'blob:b', 'blob:c']);
+  assert.deepEqual(asked, ['tuxedo-a', 'tuxedo-d', 'tuxedo-b', 'tuxedo-c']);
 }
 
 { // A photo: the page draws the cats and the furniture once more, and nothing else. The other side keeps it.

@@ -208,11 +208,26 @@ const DYER_REST = 1000; // ms
 let dyer = null;
 let dyerRests = 0;
 let dyeing = null; // what to do when the strip the worker has is done, and when it cannot be
-let dyeings = Promise.resolve(); // the last one that was asked for
+const dyeings = []; // those that were asked for, the one that is being dyed at the head
 
 function dyed(coat, name) {
-  const next = () => tints(coat, name);
-  return (dyeings = dyeings.then(next, next));
+  const made = new Promise((...ways) => dyeings.push({ coat, name, ways }));
+  if (dyeings.length === 1) dyesOn();
+  return made;
+}
+
+async function dyesOn() {
+  while (dyeings.length) {
+    const [{ coat, name, ways }] = dyeings;
+    await tints(coat, name).then(...ways);
+    dyeings.shift();
+  }
+}
+
+/* Somebody is to be shown in this one already, and the others were only asked for in time: it is the next. */
+function hurries(move) {
+  const i = dyeings.findIndex(({ coat, name }) => its(coat, name) === move);
+  if (i > 1) dyeings.splice(1, 0, ...dyeings.splice(i, 1));
 }
 
 async function tints(coat, name) {

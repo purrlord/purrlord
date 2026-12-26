@@ -1495,7 +1495,7 @@ function running(cat, b) {
 }
 
 /* Every picture a coat may be shown in after a toy. */
-const kit = (coat) => (young(coat) ? toys(coat) : [...ROLES.map((role) => acts(coat, role).move), ...['skid', 'leap'].map((part) => best(`${coat}-${part}`)), amble(coat)?.move].filter(Boolean));
+const kit = (coat) => (young(coat) ? [...toys(coat), acts(coat, 'look').move] : [...ROLES.map((role) => acts(coat, role).move), ...['skid', 'leap'].map((part) => best(`${coat}-${part}`)), amble(coat)?.move].filter(Boolean));
 
 /* A cat that goes after the toy: where it is and how fast it goes, which way it faces, what it is at and for how
    long, what it has in mind, and what it is shown in. */
@@ -2849,6 +2849,10 @@ class Cat {
   }
 
   show(move, frame, puff = 0, off = 0) {
+    if (this.sport && this.move && !address(move)) { // still being dyed: in a game it stays as it is until then
+      warm(move);
+      return hurries(move);
+    }
     const m = MOVES[move];
     const across = m.cols || (this.step && this.step.layer ? m.n : 0); // so many frames are in a row of a strip that is a layer
     if (move !== this.move || across !== this.across) {
