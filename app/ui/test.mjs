@@ -5468,6 +5468,44 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     delete TAKES[`${wet.coat}-shake`];
     heard.point({ payload: { x: 5, y: 5 } });
   }
+  { // One that is fond of water pats at the puddle, where it sits: it splashes when a paw comes down, and not between.
+    const TAKES = vm.runInContext('TAKES', context);
+    clear();
+    const id = [...'klmnopqrst'].find((each) => fond({ id: each }));
+    come(of('a', 'a', 'work'), of(id, 'a', 'rest'));
+    advance(20_000, look);
+    const wet = cats.get(id);
+    const film = `${wet.coat}-splash-flow`;
+    [MOVES[film], TAKES[`${wet.coat}-splash`]] = [films['tabbykit-splash-flow'], [film]];
+    vm.runInContext('frolics = performance.now() + 60_000', context);
+    for (let t = 0; t < 60_000 && (wet.busy || antic(wet) || wet.step.to != null); t += 100) advance(100, look);
+    context.asked = cats.get('a');
+    vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
+    vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(wet);
+    const [stood, shown, flew, known] = [wet.where(now), new Set(), new Set(), new Set()];
+    let ms = 0;
+    for (; ms < 15_000 && (wet.move === film || !shown.size); ms += 16) {
+      advance(16, look);
+      if (wet.move !== film) continue;
+      shown.add(wet.frame);
+      const { drops } = vm.runInContext('rod', context);
+      if (drops.some((each) => !known.has(each))) flew.add(wet.frame);
+      drops.forEach((each) => known.add(each));
+      assert.equal(wet.where(now), stood, 'it stays where it is');
+    }
+    const { order, phases } = MOVES[film];
+    assert.deepEqual([...shown].sort((a, b) => a - b), [...new Set(order)].sort((a, b) => a - b), 'all of it, once or twice');
+    assert.ok(ms > order.length * 40 && ms < order.length * 90, `${ms} ms`);
+    const next = new Set(phases.slap.flatMap((frame) => [frame, order[order.lastIndexOf(frame) + 1]])); // looked at a moment later
+    assert.ok(flew.size >= 2 && [...flew].every((frame) => next.has(frame)), `the water flies where a paw hits it: ${[...flew]}, ${phases.slap}`);
+    vm.runInContext("quit('escape', performance.now())", context);
+    advance(20_000, look);
+    assert.ok(!wet.busy);
+    unread_(film);
+    delete MOVES[film];
+    delete TAKES[`${wet.coat}-splash`];
+    heard.point({ payload: { x: 5, y: 5 } });
+  }
   clear();
   come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
   advance(20_000, look);
