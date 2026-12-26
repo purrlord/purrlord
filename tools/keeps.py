@@ -79,6 +79,10 @@ SEEN = {  # the frames in which its eyes are open, but drawn without the green o
     },
     "tuxedokit-bat-flow": {8: [(52, 21.9, 4.5, 4.2)], 9: [(48.3, 19.2, 4.5, 3.5)], 31: [(50.7, 20.3, 4.5, 3.6)], 35: [(44.5, 23, 4.5, 4)]},
     "tuxedokit-blank-flow": {f: [] for f in range(35, 41)},
+    "tuxedokit-bound-flow": {
+        4: [(114, 70, 5, 5), (129.5, 68, 2.8, 4.2)], 5: [(104, 67.5, 5, 5), (120, 66, 3, 4.3)], 6: [(93, 61, 4.8, 5), (109, 58.5, 3, 4.3)],
+        7: [(82.5, 54, 4.8, 5), (98.5, 51, 3, 4.3)], 10: [(90, 41, 4.8, 5), (105.5, 37.5, 3, 4.3)],
+    },
     "tuxedokit-scratch-flow": {4: [(81.6, 39, 5, 5), (94.2, 28.2, 2.6, 3.4)]},
     "tuxedokit-pour-flow": {
         23: [(113.3, 85.2, 4, 5)], 24: [(114.5, 85, 4, 5)], 25: [(115, 88.6, 4, 5.5)],
@@ -96,7 +100,7 @@ FOLLOW = {  # from a frame whose eyes are found right to the last of those besid
     "tuxedo-bell-flow": [(30, 11)], "tuxedo-bread-flow": [(6, 0)], "tuxedo-bell-flow-2": [(8, 0), (27, 29), (39, 42)], "tuxedo-cup-flow": [(9, 0), (9, 36), (40, 37), (45, 41), (45, 49), (53, 50), (53, 54)],
     "tuxedo-daze-flow": [(10, 0), (10, 20), (30, 21), (30, 43), (44, 47)], "tuxedo-peer-flow": [(3, 0), (36, 39)], "tuxedo-sniff-flow": [(6, 0)], "tuxedo-stalk-flow": [(33, 35), (39, 41)],
     "tuxedo-watch-2-flow": [(8, 9), (14, 15), (42, 45)], "tuxedo-watch-flow": [(45, 31)],
-    "tuxedokit-bat-flow": [(31, 30), (31, 34)], "tuxedokit-call-flow": [(1, 0)], "tuxedokit-pour-flow": [(14, 10), (15, 22), (38, 46), (49, 47), (52, 55)],
+    "tuxedokit-bat-flow": [(31, 30), (31, 34)], "tuxedokit-call-flow": [(1, 0)], "tuxedokit-dab-flow": [(2, 0)], "tuxedokit-pour-flow": [(14, 10), (15, 22), (38, 46), (49, 47), (52, 55)],
     "tuxedokit-roll-flow": [(5, 3), (5, 7), (9, 10), (24, 25)], "tuxedokit-scratch-flow": [(18, 8), (21, 23), (27, 31), (56, 60), (81, 87)],
     "tuxedokit-watch-2-flow-2": [(1, 0)],
 }
