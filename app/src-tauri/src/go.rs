@@ -160,13 +160,13 @@ fn other(_agent: &str, _at: &str, _folder: &str, _pid: u32) -> Outcome {
 
 /// Shows a session of another coding agent: see `place`.
 #[cfg(windows)]
-fn other(agent: &str, at: &str, _folder: &str, pid: u32) -> Outcome {
+fn other(agent: &str, at: &str, folder: &str, pid: u32) -> Outcome {
     let with = purrlord_watch::openers(at.as_ref());
     if agent == "codex" {
         let pid = *with.first().ok_or("nobody has that session open")?;
         return match thread(at) {
             Some(link) if in_app(pid) => app(&link, pid),
-            _ => terminal(pid, ""),
+            _ => terminal(pid, folder),
         };
     }
     // Nobody was started in a folder that is gone. A desktop app shows sessions of any folder; it is in no console.
@@ -573,12 +573,15 @@ mod here {
     /// The windows of all programs, from the one in front to the one at the back.
     fn windows() -> Vec<Window> {
         unsafe extern "system" fn each(handle: HWND, list: LPARAM) -> BOOL {
-            let mut title = [0; 512];
             // What belongs to another window, or has no button in the taskbar, is not what a session is in.
-            if IsWindowVisible(handle) != 0 && GetWindow(handle, GW_OWNER).is_null() && GetWindowLongPtrW(handle, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 && GetWindowTextW(handle, title.as_mut_ptr(), title.len() as i32) > 0 {
-                let mut pid = 0;
-                GetWindowThreadProcessId(handle, &mut pid);
-                (*(list as *mut Vec<Window>)).push(Window { handle, pid, title: read(&title) });
+            if IsWindowVisible(handle) != 0 && GetWindow(handle, GW_OWNER).is_null() && GetWindowLongPtrW(handle, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0 {
+                // All of it, however long: an editor may be told to put the path of a file before the folder.
+                let mut title = vec![0; GetWindowTextLengthW(handle) as usize + 1];
+                if GetWindowTextW(handle, title.as_mut_ptr(), title.len() as i32) > 0 {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(handle, &mut pid);
+                    (*(list as *mut Vec<Window>)).push(Window { handle, pid, title: read(&title) });
+                }
             }
             1
         }
@@ -1059,6 +1062,10 @@ mod tests {
             let found = |folder: &str| here::find(program.0.id(), folder).unwrap();
             assert_eq!(found(r"C:\work\one"), (one.window, None));
             assert_eq!(found(r"C:\work\two\src"), (two.window, None));
+            // Folders far behind in the title. The one in front is what it comes to when no title has the folder.
+            let far = "deep/".repeat(200);
+            let [three, four] = ["three", "four"].map(|name| Shown::new(&format!("{far}a.rs - {name} - Editor"), None));
+            assert_eq!([found(r"C:\work\three"), found(r"C:\work\four")], [(three.window, None), (four.window, None)]);
             assert_eq!(here::above(program.0.id())[1].0, std::process::id());
         }
 
