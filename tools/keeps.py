@@ -22,6 +22,7 @@ import app_sprites
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / "app/ui"
+DYED = ["tuxedo", "tuxedokit"]  # the coats that others are dyed from
 EYE = 64
 GLASS = 128  # and up to 255
 # Where a thing stands in the frames of a strip, in pixels: lines drawn round its parts with a little room, and what tells it
@@ -429,11 +430,15 @@ def main(args):
         at = args.index("--art")
         staging = pathlib.Path(args[at + 1]) / "staging"
         args = args[:at] + args[at + 2:]
-    asked = args or ["tuxedo", "tuxedokit"]
+    if not staging.is_dir():  # the eyes would not be found, and good keeps be lost
+        sys.exit(f"nothing was written: the frames the strips were cut from are not in {staging}. Say with --art where they are.")
+    asked = args or DYED
     (UI / "keeps").mkdir(exist_ok=True)
     with ProcessPoolExecutor(4) as pool:
         moves = app_sprites.known()[-1]
-        sizes = {name: pool.submit(packed, name, moves, staging) for name in moves if name in asked or name.split("-")[0] in asked}
+        sizes = {name: pool.submit(packed, name, moves, staging) for name in moves if name.split("-")[0] in DYED and (name in asked or name.split("-")[0] in asked)}
+        if not sizes:
+            sys.exit(f"nothing was written: other coats are dyed only from {' and '.join(DYED)}")
         for name, size in sizes.items():
             print(f"{name}: {size.result()} bytes")
         print(f"{sum(size.result() for size in sizes.values()) / 1024:.0f} KB")
