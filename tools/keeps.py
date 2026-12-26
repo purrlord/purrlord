@@ -28,7 +28,7 @@ GLASS = 128  # and up to 255
 # Where a thing stands in the frames of a strip, in pixels: lines drawn round its parts with a little room, and what tells it
 # there from a paw in front of it. "alone": nothing ever is. "still": it never moves, so what does not look as it mostly does
 # there is a paw. ("paper", number): it is as white as the paw, but the line round the paw is darker than that. A number: a
-# paw is lighter than that, and it is no gold.
+# paw is lighter than that, and it is no gold. "apart": the cat does not touch it, and it is whatever hangs together with what is there.
 KIT = [(150, [(47, 96), (47, 90), (56, 86), (80, 84), (87, 52), (108, 50), (97, 96)])]
 KITS = [
     ("alone", [(78, 28), (68, 28), (68, 24), (82, 18), (93, 18), (105, 28), (105, 117), (60, 117), (57, 86), (62, 84), (73, 84)]),
@@ -51,6 +51,28 @@ THINGS = {
     "tuxedokit-plan-flow-2": KITS,
     "tuxedokit-bell-flow": [(150, [(77, 71), (83, 71), (99, 90), (99, 102), (62, 102), (62, 90)])],
 }
+def closing():
+    """The laptop that is shut, in each of the frames: its lid comes down with the paw on it, and the outline goes by that."""
+    beside = [("alone", [(141, 153), (141, 112), (170, 100), (170, 60), (214, 60), (214, 153)])]
+    typed = [("alone", [(168, 153), (168, 118), (172, 60), (214, 60), (214, 153)]), (222, [(141, 153), (141, 126), (156, 126), (168, 120), (168, 153)])]
+    held = lambda top: [("alone", [(138, 153), (138, 118), (178, 100), (178, top), (214, top), (214, 153)])]
+    down = lambda left, right: [(222, [(137, 153), (137, 122), left, right, (214, right[1]), (214, 153)])]
+    flat = lambda x, top: [(222, [(x, 153), (x, top), (214, top), (214, 153)])]
+    under = lambda *over: [(222, [(over[0][0], 153), *over, (214, 126), (214, 153)])]
+    return [
+        *[beside] * 3, *[typed] * 4, held(72), held(71), held(76),
+        down((170, 86), (185, 87)), down((168, 87), (183, 90)), down((167, 91), (179, 93)), down((161, 92), (174, 94)), down((151, 98), (167, 96)),
+        down((152, 102), (167, 100)), down((153, 109), (168, 107)), down((154, 111), (168, 109)), down((154, 114), (168, 112)), down((152, 114), (168, 112)),
+        flat(132, 124), *[flat(132, 125)] * 4, *[flat(132, 126)] * 3,
+        under((125, 134), (131, 130), (143, 131), (165, 126)), under((134, 133), (139, 130), (152, 132), (170, 126)), under((132, 133), (137, 130), (150, 131), (170, 126)),
+    ]
+
+
+SHUT = [(129, 145), (129, 125), (205, 125), (205, 145)]
+OPEN = [("apart", [(180, 80), (190, 80), (190, 130), (170, 130)])]
+TOUCHED = [(222, [(108, 146), (108, 138), (115, 131), (142, 131), (142, 146)]), ("alone", [(108, 160), (108, 146), (142, 146), (142, 160)]), ("alone", [(142, 160), (142, 131), (154, 128), (164, 70), (212, 70), (212, 160)])]
+MOVING = {"tuxedo-think-flow": [OPEN] * 23 + [TOUCHED, OPEN], "tuxedo-done-flow": closing(), "tuxedo-done-flow-end": [[(222, SHUT)]] * 27 + [[("alone", SHUT)]] * 8}  # the same, for a thing that moves: what there is in each of the frames
+BOXES = {"tuxedokit-box-flow"}  # with a box of cardboard, which is told by its colour
 BOWLS = {"pour", "bowl"}  # the moves with the bowl
 EMPTY = {"tuxedo": (116, 66), "tuxedokit": (83, 98)}  # it begins so many pixels from the left and from the top of a frame of the pour, and is empty in the first
 # Where only one eye is to be seen, or the other is so small that something else was taken for it: in all the frames, or these.
@@ -77,6 +99,10 @@ SEEN = {  # the frames in which its eyes are open, but drawn without the green o
         8: [(147.7, 69.3, 5.3, 5), (167.8, 69.1, 2.8, 4.5)], 10: [(154.9, 85.1, 5.3, 5), (176, 80, 3, 4.5)],
         13: [(148, 89.3, 5.3, 5), (168.8, 86.7, 2.8, 4.5)],
     },
+    "tuxedo-rump-flow": {
+        3: [(101, 46.5, 4.5, 3.5)], 4: [(101, 46.5, 4.5, 3.5)], 7: [(112.5, 46, 2.5, 3)], 8: [(118, 46, 1.8, 2.5)], 9: [(118, 48, 1.8, 2.5)],
+        47: [(69, 32.7, 4.5, 3.5)], 48: [(70.5, 33, 4.2, 3.5)], 49: [(70, 33, 4, 3.8)], 50: [(69.4, 32.7, 4.2, 3.5)],
+    },
     "tuxedokit-bat-flow": {8: [(52, 21.9, 4.5, 4.2)], 9: [(48.3, 19.2, 4.5, 3.5)], 31: [(50.7, 20.3, 4.5, 3.6)], 35: [(44.5, 23, 4.5, 4)]},
     "tuxedokit-blank-flow": {f: [] for f in range(35, 41)},
     "tuxedokit-bound-flow": {
@@ -86,6 +112,7 @@ SEEN = {  # the frames in which its eyes are open, but drawn without the green o
         15: [(91.7, 37.5, 4.8, 5), (107, 34.5, 3, 4.3)], 16: [(93.8, 38.7, 4.8, 5), (109.7, 35, 3, 4.3)],
         17: [(96.8, 39.7, 4.8, 5), (112.5, 35.7, 3, 4.3)], 18: [(99, 42, 4.8, 5), (115.2, 39, 3, 4.3)],
     },
+    "tuxedokit-box-flow": {46: [(209.5, 79.8, 4.8, 4.8), (229, 79.5, 4, 4.5)], 49: [(211, 69, 4.5, 2.2), (231, 66.3, 3.6, 2.4)]},
     "tuxedokit-dab-flow": {
         20: [], 21: [], 24: [(107.3, 63.3, 4.8, 5), (125, 62.5, 3, 4.3)],
         25: [(104, 61, 4.8, 5), (122, 60, 3, 4.3)],
@@ -599,6 +626,16 @@ def reached(mask, start):
         out = more
 
 
+def cardboard(shown):
+    """Where the box is to be seen in each of the frames: brown, which nothing on this cat is, with the lines in it."""
+    out = np.zeros(shown.shape[:3], bool)
+    for f, a in enumerate(shown.astype(np.int16)):
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        brown = large((a[..., 3] > 0) & (g - b > 18) & (r - g > 12) & (light(a) > 60), 60)
+        out[f] = closed(brown, 2) & (a[..., 3] > 0) & ((light(a) < 120) | brown)
+    return out
+
+
 def standing(shown, parts):
     """Where the thing is to be seen in each of the frames."""
     n, h, w = shown.shape[:3]
@@ -612,6 +649,13 @@ def standing(shown, parts):
         bare = np.percentile(light(shown), 10, axis=0)  # how light the thing is where the paw is not all the time
         for f, a in enumerate(shown.astype(np.int16)):
             how, there = light(a), a[..., 3] > 0
+            if told == "apart":  # the cat does not touch it
+                for lump in lumps(a[..., 3] > 60):
+                    if area[tuple(lump.T)].any():
+                        one = np.zeros((h, w), bool)
+                        one[tuple(lump.T)] = True
+                        out[f] |= grown(one, 1) & there
+                continue
             pen = opened(area & there & (how < 95), 1)
             paw = np.zeros((h, w), bool)
             if told == "still":
@@ -626,7 +670,7 @@ def standing(shown, parts):
                 edge = area & ~np.roll(area, -1, 1)  # on its right there is never a paw
                 paw = area & ~grown(reached(area & (how > told[1]), edge), 1) & ~pen
             elif told != "alone":
-                pale = (how > told) & (a[..., 0] - a[..., 2] < 40) & ((how > bare + 15) | (bare > 232) | (told < 200))
+                pale = (how > told) & (a[..., 0] - a[..., 2] < 40) & ((how > bare + 15) | (bare > 232) | (told < 200) | (n == 1))
                 paw = grown(closed(large(pale & grown(area, 6), 8) & area, 2), 1)
                 if told > 200:  # its arm is no line, and is where the paw is
                     top = np.argwhere(area)[:, 0]
@@ -679,7 +723,9 @@ def keep(name, move, moves):
     shown = strips(name)
     source = drawn(name, move)
     looks = shown if source is None else source
-    things = standing(shown, THINGS[name]) if name in THINGS else None
+    things = standing(shown, THINGS[name]) if name in THINGS else cardboard(shown) if name in BOXES else None
+    if name in MOVING:
+        things = np.concatenate([standing(shown[f:f + 1], parts) for f, parts in enumerate(MOVING[name])])
     bowl = glass(coat, strips, moves, h, w).astype(np.int16) if kind in BOWLS else None
     out = np.zeros((h * -(-n // cols), w * cols), np.uint8)
     px = move.get("px", 2)
