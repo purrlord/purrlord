@@ -39,16 +39,18 @@ body:
     id: shown
     attributes:
       label: What did the cat and its bubble show, and for how long?
+      description: Everybody can read this. Leave out names, questions and commands from your work.
+      placeholder: It kept typing for ten minutes, and the bubble never turned yellow.
     validations:
       required: true
   - type: textarea
     id: scan
     attributes:
       label: What the scan sees
-      description: If you have the source, run "cargo run -p purrlord-watch --example now" in the app folder while it is wrong. It prints the names of your sessions, so replace those you want to keep to yourself.
+      description: If you have the source, bring it up to date and run "cargo run -q -p purrlord-watch --example now" in the app folder while the state is wrong. It prints which tools it found, and the state and the age of each session. It leaves out names, questions and commands; the source of 1.1.0 and older still printed those. If there are several lines, say above which one you mean.
       render: text
   - type: input
     id: version
     attributes:
-      label: Version of Purrlord
-      placeholder: 1.1.0
+      label: Version of Purrlord, and Mac or Windows
+      placeholder: 1.1.0, Windows 11
