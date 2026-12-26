@@ -6501,6 +6501,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(20_000, check);
   let late = 0;
   for (const [i, cat] of [...cats.values()].entries()) {
+    for (let n = 0; n < 400 && (cat.step?.to != null || run('under')(cat.where(now), floor - 8 - cat.up - 20, now) !== cat); n++) advance(250, check); // while it walks past somebody, that one is in front of it
     slow(cat);
     for (let n = 0; n < 40 && !cat.queued; n++) { // until it is to do something it was not shown in yet
       send(...['work', 'work', 'work', 'work'].map((state, nth) => (nth === i ? ['wait', 'rest'][(n >> 2) % 2] : state)));
