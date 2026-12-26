@@ -5430,6 +5430,43 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(kits().every((c) => !c.busy && !c.sport), 'and back');
     heard.point({ payload: { x: 5, y: 5 } });
   }
+  { // As it was filmed: it ducks, shakes itself once, is thrown on its bottom by it and sits up, all where it is. Water flies
+    // off its coat only while it shakes.
+    const TAKES = vm.runInContext('TAKES', context);
+    clear();
+    come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
+    advance(20_000, look);
+    const wet = kits().find((c) => !fond(c));
+    const film = `${wet.coat}-shake-flow`;
+    [MOVES[film], TAKES[`${wet.coat}-shake`]] = [films['tabbykit-shake-flow'], [film]];
+    vm.runInContext('frolics = performance.now() + 60_000', context);
+    for (let t = 0; t < 60_000 && (wet.busy || antic(wet) || wet.step.to != null); t += 100) advance(100, look);
+    context.asked = cats.get('a');
+    vm.runInContext("last = { x: 1500, y: 300 }; bait(asked, performance.now(), 'spray')", context);
+    assert.ok(vm.runInContext('(cat) => drips(cat, rod, performance.now())', context)(wet) !== false && wet.busy === 'water');
+    const [stood, frames, flew] = [wet.where(now), [], new Set()];
+    for (let t = 0; t < 12_000; t += 16) {
+      advance(16, look);
+      if (wet.move !== film) { if (frames.length) break; continue; }
+      if (frames.at(-1) !== wet.frame) frames.push(wet.frame);
+      if (vm.runInContext('rod', context).shakes.some((each) => now >= each.from && now <= each.until)) flew.add(wet.frame);
+      assert.equal(wet.where(now), stood, 'it stays where it is');
+    }
+    const { order, phases } = MOVES[film];
+    if (frames[0] !== order[0]) frames.unshift(order[0]);
+    assert.deepEqual(frames, [...order].filter((frame, i) => frame !== order[i - 1]), 'once, from the first frame to the last');
+    assert.ok(phases.shake.every((frame) => flew.has(frame)), 'water flies off it while it shakes');
+    assert.ok([...flew].every((frame) => phases.shake.includes(frame) || frame === phases.over[0] || frame === phases.flinch.at(-1)), `and not before or after: ${[...flew]}`);
+    advance(500, look);
+    assert.equal(part(wet), 'groom', 'and then it washes');
+    vm.runInContext("quit('escape', performance.now())", context);
+    advance(20_000, look);
+    assert.ok(!wet.busy);
+    unread_(film);
+    delete MOVES[film];
+    delete TAKES[`${wet.coat}-shake`];
+    heard.point({ payload: { x: 5, y: 5 } });
+  }
   clear();
   come(of('a', 'a', 'work'), of('k', 'a', 'rest'), of('l', 'a', 'wait'));
   advance(20_000, look);

@@ -297,10 +297,11 @@ function squirt(r) {
     }
   }
   for (const each of r.shakes) { // off a wet coat, to all sides
-    if (now > each.until || Math.random() > each.many * STEP) continue;
-    const { x, up } = each.cat;
+    if (now < each.from || now > each.until || Math.random() > each.many * STEP) continue;
+    const { x, up, coat } = each.cat;
     const side = Math.random() < 0.5 ? -1 : 1;
-    spit(r, x + side * rand(8, 30), up + rand(24, 60), side * rand(90, 320), rand(60, 300));
+    const size = young(coat) ? 0.65 : 1;
+    spit(r, x + side * size * rand(8, 30), up + size * rand(24, 60), side * size * rand(90, 320), size * rand(60, 300));
   }
   r.shakes = r.shakes.filter((each) => now <= each.until);
   let kept_ = 0;
@@ -527,14 +528,17 @@ function* flees(cat, r) {
   yield* rested(cat);
 }
 
-/* It shakes the water out of its coat. */
+/* It shakes the water out of its coat. A kitten ducks before that and is thrown on its bottom by it: water only flies off it
+   in the frames named `shake` in the phases of its film. */
 function* shaken(cat, r, eyes) {
   const now = performance.now();
   const film = wetly(cat.coat, 'shake');
   const shows = film ? reel(film) : null;
   const long_ = shows ? shows.seq.length * shows.per : 700;
+  const wet = film && MOVES[film].phases?.shake;
+  const [from, until] = wet ? [shows.seq.indexOf(wet[0]), shows.seq.findLastIndex((frame) => wet.includes(frame)) + 1].map((i) => i * shows.per) : [0, long_];
   if (rod === r) {
-    r.shakes.push({ cat, until: now + long_, many: 60 });
+    r.shakes.push({ cat, from: now + from, until: now + until, many: 60 });
     stirs(now);
   }
   if (shows) return void (yield { ...shows, ...eyes() });
@@ -555,11 +559,13 @@ function* endures(cat, r) {
   yield* rested(cat);
 }
 
-/* The bottle is put away. Those that kept away from it look a moment longer, each its own while, and go back. */
+/* The bottle is put away. Those that kept away from it look a moment longer, each its own while, and go back.
+   A kitten that shakes itself first gets up again. */
 function dries(why, now) {
   pack.forEach(treads);
   for (const cat of [...cats.values()]) {
     if (cat.busy !== 'water') continue;
+    if (why !== 'hidden' && !calm && young(cat.coat) && cat.move === wetly(cat.coat, 'shake')) continue; // it is on its way to its bottom: that is seen to its end
     cat.script = dried(cat, why === 'hidden' || calm ? 0 : rand(0.1, 0.9));
     if (cat.arc) continue; // when it has landed
     cat.x = cat.where(now);
