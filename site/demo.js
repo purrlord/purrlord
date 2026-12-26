@@ -33,19 +33,21 @@
   const kept = {
     coats: JSON.stringify({ login: 'tuxedo', payment: 'cheese', docs: 'tabby', search: 'calico', tests: 'cheese' }),
     get things() { // asked for when the pictures of the furniture are known, and the words are there
-      return JSON.stringify(furniture());
+      return (laid = JSON.stringify(furniture()));
     },
   };
+  let laid = ''; // where all of it was put the last time. Since then somebody may have moved a piece, or put it away
   const own = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => void Object.defineProperty(kept, key, { value, configurable: true }) };
   Object.defineProperty(window, 'localStorage', { value: own, configurable: true });
 
   /* What is up and where, in points from the right edge: all of it, as in the app, one piece beside the other from the right,
-     but for what would stand behind the words. For each its picture, how much room there is to be above it for whoever is on it,
-     and how much between it and the last one: before the bowl one sits and works. */
-  const PIECES = { tower: ['prop-tower', 150, 16], wheel: ['prop-wheel-ring', 8, 12], bowl: ['prop-bowl', 64, 12], basin: ['prop-bowl-small', 40, 240] };
+     but for what would stand behind the words. For each its picture, how much room there is to be above it for whoever is on it
+     and the tag of who runs in it, and how much between it and the last one: before the bowl one sits and works. */
+  const PIECES = { tower: ['prop-tower', 150, 16], wheel: ['prop-wheel-ring', 72, 12], bowl: ['prop-bowl', 64, 12], basin: ['prop-bowl-small', 40, 240] };
   function furniture() {
     const range = document.createRange();
-    const words = all('h1 span, .lead, .get, .how, .toys button').flatMap((el) => (range.selectNodeContents(el), [...range.getClientRects()]));
+    const words = all('h1 span, .lead, .get, .how').flatMap((el) => (range.selectNodeContents(el), [...range.getClientRects()]));
+    words.push(...all('.toys button > *').map((el) => el.getBoundingClientRect())); // of the names a phone does not show no more than a point
     let from = 0;
     return Object.fromEntries(Object.entries(PIECES).map(([kind, [prop, over, by]]) => {
       const { w, h } = window.PROPS[prop];
@@ -59,11 +61,15 @@
   /* The window has another size now, or a phone was turned: what there is no longer room for goes, and what there is comes. */
   function arranges() {
     if (!up) return;
-    for (const [kind, { up, at }] of Object.entries(furniture())) {
-      if (up !== things.has(kind)) tells('thing', kind);
-      if (up) put[kind].at = at;
+    const now = furniture();
+    if (JSON.stringify(now) !== laid) {
+      laid = JSON.stringify(now);
+      for (const [kind, { up, at }] of Object.entries(now)) {
+        if (up !== things.has(kind)) tells('thing', kind);
+        if (up) put[kind].at = at;
+      }
+      replaceThings();
     }
-    replaceThings();
     acts();
   }
   let settling = 0;
@@ -71,6 +77,7 @@
     clearTimeout(settling);
     settling = setTimeout(arranges, 200);
   });
+  document.fonts.addEventListener('loadingdone', arranges); // until then the words may be higher
 
   /* --- The words ---------------------------------------------------------------------------------------------- */
 

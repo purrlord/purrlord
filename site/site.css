@@ -71,6 +71,15 @@ h1 {
   word-break: normal;
 }
 
+/* No line with one letter of a word: Safari goes by the first of the two, Chrome by the second. */
+.page p {
+  text-wrap: pretty;
+}
+
+:lang(ja) .page p {
+  word-break: auto-phrase;
+}
+
 .top {
   display: flex;
   align-items: center;
