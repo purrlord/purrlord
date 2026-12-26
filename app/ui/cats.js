@@ -498,8 +498,19 @@ function halves(film, back) {
   });
 }
 
+/* The part of a film that ends as it begins, and so can be gone round for as long as one likes: where it is in the film,
+   and what comes before it and after it. */
+const LASTING = ['loop', 'muse', 'listen'];
+function lasts(name, seq) {
+  const { phases = {} } = MOVES[name];
+  const round = phases[LASTING.find((each) => phases[each])];
+  if (!round) return null;
+  const at = seq.indexOf(round[0]);
+  return { into: seq.slice(0, at), round, out: seq.slice(at + round.length) };
+}
+
 /* Something that was filmed once through: up to the frame in which it can be left, so many seconds in that, and on to
-   the end. Until there is a film of it, what was drawn. */
+   the end. Where a part of it goes round it goes round for so long instead. Until there is a film of it, what was drawn. */
 function* through(move, secs, steps, more) {
   const film = take(move);
   if (!film) return yield* steps;
@@ -507,6 +518,15 @@ function* through(move, secs, steps, more) {
   const left = parts.find(({ move: name }) => MOVES[name].stay != null) || parts.at(-1);
   for (const part of parts) {
     const { seq } = part;
+    const turns = part === left && lasts(part.move, seq);
+    if (turns) {
+      const { into, round, out } = turns;
+      if (into.length) yield { ...part, seq: into, ...more };
+      const once = round.length * part.per;
+      yield { ...part, seq: round, ms: Math.max(1, Math.round((secs * 1000) / once)) * once, loop: true, ...more };
+      if (out.length) yield { ...part, seq: out, ...more };
+      continue;
+    }
     const { stay } = MOVES[part.move]; // a frame, not a place in the order
     const at = part !== left || stay == null ? seq.length - 1 : seq.lastIndexOf(stay);
     yield { ...part, seq: seq.slice(0, at + 1), ...more };
@@ -842,6 +862,19 @@ function nook(cat) {
   return found.length ? any(found) : null;
 }
 
+/* What it does at its work: one of these, and while its session thinks it often sits before its screen and thinks too, whatever it
+   is like. Up on the tower only where there is room for that. */
+const PONDERS = 0.6;
+function* works(cat, ways) {
+  const move = `${cat.coat}-think`;
+  const could = !calm && cat.doing === 'think' && cat.did !== move && TAKES[move] && (here(move) || !tight()) && (!cat.on || aloft(cat.on, move));
+  if (!could || Math.random() >= PONDERS) return yield* one(cat, ways);
+  if (cat.coat === 'cheese') yield* home(cat, run);
+  else if (!cat.on) yield* goes(cat, cat.home);
+  cat.did = move;
+  yield* through(move, rand(5, 14), [], { flip: false });
+}
+
 // The things there are to do, for `one` to choose from.
 const once = (move) => [move, () => {
   const film = take(move);
@@ -975,7 +1008,7 @@ const SCRIPTS = {
       const film = cat.was === 'rest' && take('tabby-stretch');
       if (film && !cat.on) yield shots(film, reel(film).seq.filter((_, i) => i % 2 === 0), { flip: false }); // it is in a hurry
       else if (!film && cat.was === 'rest') yield play('tabby-stretch', [[1, 2], [2, 3], [3, 3], [4, 5], [7, 2]], { flip: false });
-      for (;;) yield* one(cat, WORKS.tabby);
+      for (;;) yield* works(cat, WORKS.tabby);
     },
     *wait(cat) {
       if (cat.was && !cat.on) yield* through('tabby-stretch', rand(1, 3), [play('tabby-stretch', [[2, 3], [3, 3], [4, 6], [7, 4], [8, 1]], { flip: false })], { flip: false });
@@ -993,7 +1026,7 @@ const SCRIPTS = {
   // The calico lays her mouse at your feet.
   calico: {
     *work(cat) {
-      while (!due(cat)) yield* one(cat, WORKS.calico);
+      while (!due(cat)) yield* works(cat, WORKS.calico);
     },
     *wait(cat) {
       yield* home(cat, trot);
@@ -1015,7 +1048,7 @@ const SCRIPTS = {
   // The orange one sits and gets restless.
   cheese: {
     *work(cat) {
-      while (!due(cat)) yield* one(cat, WORKS.cheese);
+      while (!due(cat)) yield* works(cat, WORKS.cheese);
     },
     *wait(cat) {
       yield* home(cat, run);
@@ -1036,7 +1069,7 @@ const SCRIPTS = {
   // The tuxedo looks up at you from its laptop.
   ...alike((coat) => ({
     *work(cat) {
-      while (!due(cat)) yield* one(cat, WORKS[coat]);
+      while (!due(cat)) yield* works(cat, WORKS[coat]);
     },
     *wait(cat) {
       for (;;) {

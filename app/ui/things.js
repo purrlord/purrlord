@@ -692,6 +692,8 @@ function headroom(place) {
   return Math.min(Infinity, ...over.map((each) => each.up)) - place.up;
 }
 const tallest = (moves) => Math.max(...moves.flatMap((move) => [finest(move), ...(TAKES[move] || [])]).filter((name) => MOVES[name]).flatMap((name) => MOVES[name].tall));
+const OVERLAP = 30; // points: so much wider than its place up there a picture may be
+const aloft = (place, move) => !place.lies && !place.thing.glass && !place.thing.ring && MOVES[TAKES[move][0]].w <= place.w + OVERLAP && headroom(place) >= tallest([move]) + HEADS; // there is room for that up there
 const seated = (coat) => WORKS[coat].filter(([move]) => SEATED.has(move));
 
 /* The place on the tower that a cat is to have by itself: the one it was put on, or else, if it waits for you, the
@@ -747,7 +749,7 @@ function due(cat) {
 /* At work up there, until it has been up for long enough. One that was put there stays. */
 function* toils(cat) {
   const ways = seated(cat.coat);
-  while (cat.perched || calm || performance.now() < cat.until) yield* one(cat, ways);
+  while (cat.perched || calm || performance.now() < cat.until) yield* works(cat, ways);
   [cat.lofty, cat.until] = [false, performance.now() + rand(...SPELL.down) * 1000];
 }
 

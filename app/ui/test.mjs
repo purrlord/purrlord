@@ -4664,7 +4664,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     until('it is in', 900, () => one.on === bowl().places[0] && one.move.endsWith('-pour-flow-end'));
     until('and settles', 1_500, () => !one.pours);
     assert.equal(frames(`${one.coat}-pour-flow`).length, 0, 'it does not climb in');
-    assert.ok(frames(`${one.coat}-pour-flow-end`)[0] === 13);
+    assert.ok([13, 14].includes(frames(`${one.coat}-pour-flow-end`)[0]), 'from where it is over the rim'); // that one is up for hardly longer than it takes to look again
     advance(1_000, look);
     if (high < 220) {
       bring(one, bowl().x - 500, 40);
@@ -8404,11 +8404,18 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const own_ = { tease: ['rump', 'huff'], lovebug: ['greet', 'beg'], lookout: ['meer', 'hide'], rascal: ['crab'], lounger: ['splat'], neatnik: ['leg', 'sock'] };
   const smalls = { tease: 'rump', lovebug: 'snug', lookout: 'meer', rascal: 'crab', lounger: 'nod', neatnik: 'wash' };
   const KINDS = Object.keys(own_);
-  const AIR = new RegExp(`-(${[...new Set([...Object.values(own_).flat(), ...Object.values(smalls)])].join('|')})-flow$`);
+  const AIR = new RegExp(`-(${[...new Set([...Object.values(own_).flat(), ...Object.values(smalls)])].join('|')})-flow(-end)?$`);
   const all36 = Array.from({ length: 36 }, (_, i) => i);
   const goes = new Set(['greet', 'crab']); // two steps
   const made = (move) => ({ w: 130, h: 80, n: 36, cols: 12, px: 1.5, per: 0.041667, loop: false, tall: all36.map(() => 60), order: all36, holds: all36.map(() => 1), ...(goes.has(move) ? { phases: { walk: all36.slice(10, 30) }, paces: { walk: 40 } } : { stay: 24 }) });
   const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
+  const filmed = (own, name) => { // a hop is in two strips, and so is lying flat, which goes round and round in the second
+    own.MOVES[name] = made(name.split('-')[1]);
+    const more = { crab: [{ marks: all36.map((i) => i / 3) }, { marks: all36.map((i) => i / 3) }], splat: [{}, { phases: { loop: all36.slice(0, 24) }, stay: 0 }] }[name.split('-')[1]];
+    if (!more) return;
+    const { phases, paces, stay, ...plain } = own.MOVES[name];
+    [own.MOVES[name], own.MOVES[`${name}-end`]] = [{ ...plain, ...more[0], then: `${name}-end` }, { ...plain, ...more[1], after: name }];
+  };
   const opened = async ({ films = true, up = false } = {}) => {
     timers.clear();
     for (const each of Object.keys(heard)) delete heard[each];
@@ -8421,10 +8428,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) {
       vm.runInContext(read(name), world);
       if (name !== 'sprites/moves.js') continue;
+      if (films === 'real') continue;
       for (const move of Object.keys(own.MOVES)) if (AIR.test(move)) delete own.MOVES[move]; // the real ones look like these, only that they are not all there
       if (films) for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
-        for (const move of Object.values(own_).flat()) own.MOVES[`${coat}-${move}-flow`] = made(move);
-        for (const move of Object.values(smalls)) own.MOVES[`${coat}kit-${move}-flow`] = made(move);
+        for (const move of Object.values(own_).flat()) filmed(own, `${coat}-${move}-flow`);
+        for (const move of Object.values(smalls)) filmed(own, `${coat}kit-${move}-flow`);
       }
     }
     for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
@@ -8477,7 +8485,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.ok(run('Object.values(KINDRED)').every((kind) => KINDS.includes(kind)));
   assert.deepEqual([...run('Object.keys(KINDRED)')].sort(), ['black', 'calico', 'cheese', 'gray', 'tabby', 'tuxedo', 'white']);
   // What is written about each is all there, and of things that exist.
-  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom', ...run('ALIKE')]);
+  const known = new Set([...run('Object.keys(WHIMS)'), ...run('ANTICS'), 'groom', 'sleep', 'loaf', 'walk', 'flop', 'scratch', 'pompom', ...run('ALIKE'), ...run('SMALL')]);
   for (const kind of KINDS) {
     const { plays, highs, claws, wheel, wet, shy, likes, minds, airs, kit } = run('NATURES')[kind];
     for (const each of [...likes, ...minds]) assert.ok(known.has(each), `${kind}: ${each}`);
@@ -8534,7 +8542,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   let shows = new Map();
   const blinks = { last: null, n: 0 }; // what every cat does, and that is one of the things of which there is one at a time
   advance(6 * HOUR, () => {
-    const at = [...all.values()].filter((cat) => air(cat) || cat.move.endsWith('-blink-flow'));
+    const at = [...all.values()].filter((cat) => air(cat) || /-(blink|phone)-flow$/.test(cat.move));
     const { blink } = run('aired');
     if (blink !== undefined && blink !== blinks.last) {
       assert.ok(blinks.last === null || blink - blinks.last >= 90_000);
@@ -8564,7 +8572,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   run('asked_ = 0; inclined_ = inclined; inclined = (...all) => (asked_++, inclined_(...all))');
   send(...KINDS.map((kind, i) => [kind, i % 2 ? 'work' : 'wait']));
   advance(30_000);
-  const airs_ = () => [...all.values()].some((cat) => air(cat) || cat.move.endsWith('-blink-flow'));
+  const airs_ = () => [...all.values()].some((cat) => air(cat) || /-(blink|phone)-flow$/.test(cat.move));
   advance(HOUR, () => assert.ok(!airs_()));
   send(...KINDS.map((kind, i) => [kind, i % 2 ? 'wait' : 'work']));
   advance(HOUR, () => assert.ok(!airs_()));
@@ -8662,6 +8670,87 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   run('tempers')(cat, 'rascal', now);
   assert.equal(cat.sport.ways, run('NATURES').rascal.plays);
   run("quit('done', performance.now())");
+
+  // The real films. One that hops along sideways is in every frame as far as is written there, in both strips, and goes back.
+  const enacts = (one, move) => { // calls look after every ten ms of it
+    run('it_.script = (function* () { yield* enacts(it_, does_); yield* does(it_); })(); it_.step = it_.queued = null; it_.next(performance.now())', { it_: one, does_: move });
+    return (look) => { for (let t = 0; t < 90_000 && run('airing()') === one; t += 10) { look(one); advance(10); } };
+  };
+  for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
+    for (const near of [0, 110]) {
+      const one = await alone('rascal', { coat, films: 'real' });
+      advance(20_000);
+      const { home } = one;
+      if (near) run('leeway = () => 110'); // twenty points are free of what it needs
+      const [names, far] = [new Map(), []];
+      enacts(one, 'crab')(() => {
+        const { marks, order } = run('MOVES')[one.move];
+        if (!/-crab-/.test(one.move)) return;
+        if (!names.has(one.move)) names.set(one.move, new Set());
+        names.get(one.move).add(one.frame);
+        const share = near ? 20 / 32 : 1;
+        const side = one.flip ? -1 : 1;
+        const base = /-end$/.test(one.move) ? 16 : 0;
+        const gone = ((one.where(now) - home) * side) / share;
+        const at = order.flatMap((frame, i) => (frame === one.frame ? [base + (marks[i - 2] || 0), base + (marks[i + 1] ?? marks.at(-1))] : []));
+        assert.ok(gone >= Math.min(...at) - 1.5 && gone <= Math.max(...at) + 1.5, `${one.move} ${one.frame}: ${gone} of ${at}`);
+        far.push(gone * share);
+      });
+      assert.deepEqual([...names.keys()], [`${coat}-crab-flow`, `${coat}-crab-flow-end`]);
+      for (const [name, frames] of names) assert.ok(new Set(run('MOVES')[name].order).size - frames.size <= 3, `${name}: ${frames.size}`);
+      assert.ok(Math.abs(Math.max(...far) - (near ? 20 : 32)) < 1, `${coat}: ${Math.max(...far)}`);
+      assert.ok(Math.abs(one.x - home) <= 3 && !one.flip);
+    }
+  }
+  // One that lies flat does so for a while, breathing, and gets up into a loaf. It wants room on both sides for that.
+  for (const [move, name, part, least, most] of [['splat', 'splat-flow-end', 'loop', 13, 42], ['phone', 'phone-flow', 'listen', 2, 13]]) {
+    for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
+      const one = await alone('lounger', { coat, films: 'real' });
+      advance(20_000);
+      const { phases, order } = run('MOVES')[`${coat}-${name}`];
+      let [lay, last] = [0, null];
+      enacts(one, move)(() => {
+        if (one.move !== `${coat}-${name}`) return;
+        if (phases[part].includes(one.frame)) lay += 0.01;
+        last = one.frame;
+      });
+      assert.ok(lay >= least && lay <= most, `${coat} ${move}: ${lay} s`);
+      assert.equal(last, order.at(-1));
+      assert.equal(run('airs')(one, move), true);
+      run('leeway = (cat, side) => (side < 0 ? 140 : 400)');
+      assert.equal(run('airs')(one, move), move !== 'splat');
+    }
+  }
+  // Every part that goes round is written there as a whole, once.
+  for (const [name, { order, phases = {} }] of Object.entries(run('MOVES'))) {
+    const round = phases.loop || phases.muse || phases.listen;
+    if (!round) continue;
+    const { into, out } = run('lasts')(name, order);
+    assert.deepEqual([...into, ...round, ...out], [...order], name);
+  }
+
+  // Whatever it is like, a grown cat at its work thinks where it works while its session does, and only then.
+  for (const [i, coat] of ['tabby', 'calico', 'cheese', 'tuxedo'].entries()) {
+    const one = await alone(KINDS[i], { coat, state: 'work', films: 'real' });
+    const thinks = (long) => { let n = 0; let was = false; advance(long, () => { const is = one.move === `${coat}-think-flow`; if (is && !was) n++; if (is) assert.ok(Math.abs(one.x - one.home) <= 3 && !one.flip); was = is; }); return n; };
+    send(['x', 'work', { doing: 'code' }]);
+    assert.equal(thinks(HOUR / 4), 0);
+    send(['x', 'work', { doing: 'think' }]);
+    const n = thinks(HOUR);
+    assert.ok(n >= 12 && n <= 60, `${coat} thinks ${n} times an hour`);
+    heard.calm({ payload: true });
+    advance(20_000);
+    assert.equal(thinks(HOUR / 4), 0, 'with less movement it does not');
+    heard.calm({ payload: false });
+  }
+
+  // Every kitten looks at you with its head on one side, now and then while it rests, and none of the grown ones.
+  for (const [i, kind] of KINDS.entries()) {
+    const kit = await alone(kind, { baby: i !== 5, coat: ['tabby', 'calico', 'cheese', 'tuxedo'][i % 4], films: 'real' });
+    let [n, was] = [0, ''];
+    advance(2 * HOUR, () => { if (kit.move !== was && kit.move.endsWith('-tilt-flow')) n++; was = kit.move; });
+    assert.ok(i === 5 ? n === 0 : n >= 4 && n <= 60, `${kind} ${kit.coat}: ${n}`);
+  }
   timers.clear();
   forgets();
 }

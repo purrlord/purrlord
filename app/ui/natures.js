@@ -40,7 +40,7 @@ const NATURES = {
     claws: { leans: 0.5, bouts: [3, 3], calm: 1.2 },
     wheel: { walk: [6, 12], trot: [5, 10], dash: [2, 4], wild: 0.3, halts: 0.45 },
     wet: 0.5, shy: -400,
-    likes: ['flop', 'loaf', 'floor', 'topple', 'blink'], minds: ['tower', 'wheel', 'walk', 'poke'],
+    likes: ['flop', 'loaf', 'floor', 'topple', 'blink', 'tilt'], minds: ['tower', 'wheel', 'walk', 'poke'],
     airs: ['greet', 'beg'], kit: ['snug'],
   },
   lookout: { // has to see what that is, from here
@@ -50,7 +50,7 @@ const NATURES = {
     claws: { leans: 0.6, bouts: [4, 4, 4], calm: 0.8 }, // like clockwork
     wheel: { walk: [4, 8], trot: [7, 14], dash: [3, 6], wild: 0.5, halts: 0.35 },
     wet: 0.3, shy: 0,
-    likes: ['walk', 'tower', 'bowl', 'peek', 'poke'], minds: ['sleep', 'wheel', 'flub'],
+    likes: ['walk', 'tower', 'bowl', 'peek', 'poke', 'tilt'], minds: ['sleep', 'wheel', 'flub'],
     airs: ['meer', 'hide'], kit: ['meer'],
   },
   rascal: { // anything that moves is a game, and so is what does not
@@ -60,7 +60,7 @@ const NATURES = {
     claws: { leans: 0.2, bouts: [2, 2, 3], calm: 0.3, quick: 1.3 }, // can't get enough of it
     wheel: { walk: [2, 4], trot: [4, 8], dash: [6, 12], wild: 0.85, halts: 0.25 },
     wet: 1, shy: 0,
-    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
+    likes: ['walk', 'wheel', 'scratch', 'pompom', 'flub', 'tail', 'poke', 'phone'], minds: ['sleep', 'loaf', 'groom', 'tower', 'blank'],
     airs: ['crab'], kit: ['crab'],
   },
   lounger: { // it is too far from here
@@ -80,7 +80,7 @@ const NATURES = {
     claws: { leans: 0.6, bouts: [3, 3, 3], calm: 1.4 },
     wheel: { walk: [6, 12], trot: [6, 11], dash: [2, 4], wild: 0.25, halts: 0.4 },
     wet: 0, shy: 0,
-    likes: ['groom', 'peek'], minds: ['flop', 'bowl', 'topple', 'poke'],
+    likes: ['groom', 'peek', 'phone'], minds: ['flop', 'bowl', 'topple', 'poke'],
     airs: ['leg', 'sock'], kit: ['wash'],
   },
 };
@@ -141,12 +141,15 @@ const AIRS = {
   nod: {},
   wash: { after: { pet: ODDS, play: ODDS } },
   blink: { after: { pet: ODDS } }, // looks at you and slowly shuts its eyes
+  phone: { stays: [4, 11] }, // a telephone comes up, and it listens for a while
+  tilt: {}, // looks at you, its head on one side and then on the other
 };
-const ALIKE = ['blink']; // every grown cat does these, some more often, and rather one of its own if there is one for that moment
+const ALIKE = ['blink', 'phone']; // every grown cat does these, some more often, and rather one of its own if there is one for that moment
+const SMALL = ['tilt']; // and every kitten this
 const SELDOM = [90, 180]; // s from one to the next: it does the next when it is done with what it is at, which makes it two to four minutes
 const STALE = 90000; // ms: and the same one never sooner than this, whoever it is that does it
 const aired = {}; // which -> when it was last done
-const OVERLAP = 30; // points: so much wider than its place up there a picture may be
+const WIDE = 170; // points: a picture that is wider than this wants room on both sides
 let airer = null; // the cat that is at it, one at a time, and the script it does it in
 
 /* It is at it still, and was not called away. */
@@ -157,19 +160,26 @@ function airing() {
 
 /* How far a film takes it, in points to the side it faces. */
 function goesBy(film) {
-  const { order, phases = {}, paces = {} } = MOVES[film];
+  const { order, phases = {}, paces = {}, marks, then } = MOVES[film];
+  if (marks) return marks.at(-1) + (then ? goesBy(then) : 0);
   return order.reduce((sum, frame) => sum + ((paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0) * REEL) / 1000, 0);
 }
 
+/* So far it can go on that side, and no farther than it wants: up to the next one, and not beyond the edge of the screen. */
+const space = (cat, side, by) => clamp(Math.min(leeway(cat, side) - CLOSE, side < 0 ? cat.x - NEAR : width() - NEAR - cat.x), 0, by);
+
 /* Whether it could do that where it is. Up on the tower that takes a board that is wide enough, room over its head, and
-   something it does on the spot. On the ground nobody is to be in the way. */
+   something it does on the spot. On the ground nobody is to be in the way. Where it hops along it does so on the spot if
+   there is no room, see `enacts`. */
 function airs(cat, move) {
   const name = `${cat.coat}-${move}`;
   if (!TAKES[name] || (tight() && !here(name))) return false;
   const [film] = TAKES[name];
   const by = Math.abs(goesBy(film));
-  if (cat.on) return !by && !cat.on.lies && !cat.on.thing.glass && !cat.on.thing.ring && MOVES[film].w <= cat.on.w + OVERLAP && headroom(cat.on) >= tallest([name]) + HEADS;
-  return !cat.up && (!by || Math.max(leeway(cat, -1), leeway(cat, 1)) >= CLOSE + by);
+  if (cat.on) return !by && aloft(cat.on, name);
+  const [left, right] = [leeway(cat, -1), leeway(cat, 1)];
+  const { w, marks } = MOVES[film];
+  return !cat.up && (w <= WIDE || Math.min(left, right) >= (w + BODY) / 2) && (!by || marks || Math.max(space(cat, -1, by), space(cat, 1, by)) >= by);
 }
 
 /* One of the things only it does, if this is the time for that: `after` something, or by itself. For what kittens do there
@@ -181,9 +191,9 @@ function* flaunts(cat, after, mine = false) {
   const { airs: own, kit } = NATURES[cat.nature];
   const fit = (list) => list.filter((move) => (after ? Math.random() < (AIRS[move].after?.[after] || 0) * taste(cat, move) : !AIRS[move].only) && now - (aired[move] ?? -Infinity) >= STALE && airs(cat, move));
   let could = fit(young(cat.coat) ? kit : own);
-  if (!mine && !young(cat.coat) && (!could.length || (!after && Math.random() < ODDS))) could = [fit(ALIKE), could].find((list) => list.length) || [];
+  if (!mine && (!could.length || (!after && Math.random() < ODDS))) could = [fit(young(cat.coat) ? SMALL : ALIKE), could].find((list) => list.length) || [];
   if (!could.length) return false;
-  yield* enacts(cat, could.length > 1 ? other(could, cat.air) : could[0]);
+  yield* enacts(cat, inclined(cat, could.length > 1 ? could.filter((move) => move !== cat.air) : could));
   return true;
 }
 function* enacts(cat, move) {
@@ -197,7 +207,10 @@ function* enacts(cat, move) {
   const how = young(cat.coat) && typeof ROMPS === 'object' ? ROMPS[move] : null;
   if (how) yield* how.does(cat);
   else if (goesBy(film)) {
-    yield* acting(cat, name, roomier(cat) !== (goesBy(film) < 0));
+    const by = goesBy(film);
+    const [left, right] = [-1, 1].map((side) => space(cat, side, Math.abs(by)));
+    const lefts = left === right ? Math.random() < 0.5 : left > right;
+    yield* acting(cat, name, lefts !== by < 0, false, Math.max(left, right) / Math.abs(by));
     yield* goes(cat, cat.home);
     cat.flip = false;
   } else yield* through(name, rand(...(AIRS[move].stays || [0.3, 0.6])), [], { flip: cat.flip });

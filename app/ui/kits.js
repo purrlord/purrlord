@@ -383,10 +383,14 @@ function leeway(cat, side) {
 /* The side on which there is more of it: true is the left. */
 const roomier = (cat) => (leeway(cat, -1) === leeway(cat, 1) ? Math.random() < 0.5 : leeway(cat, -1) > leeway(cat, 1));
 
-/* A film once through, in which it goes on or back in some of the phases, as fast as is written with them, or stays. */
-function* acting(cat, move, flip, stays) {
+/* A film once through, in which it goes on or back in some of the phases, as fast as is written with them, or stays. Or in the
+   film it is written how far it has gone by the end of each frame, `marks`: of that it goes `share`, as there is room. Where
+   it goes about as fast in one frame as in the one before, that is one step. */
+const EVENLY = 0.8; // points
+function* acting(cat, move, flip, stays, share = 1) {
   const film = take(move);
   if (!film) return;
+  if (MOVES[film].marks) return yield* skips(cat, film, flip, stays ? 0 : share);
   const { phases = {}, paces = {} } = MOVES[film];
   const { seq, per } = reel(film);
   const pace = (frame) => paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0;
@@ -398,6 +402,21 @@ function* acting(cat, move, flip, stays) {
     const by = ((pace(seq[i]) * ms) / 1000) * (flip ? -1 : 1);
     yield { move: film, seq: seq.slice(i, n), per, ms, flip, ...(by && !stays && { to: within(cat.x + by) }) };
     i = n;
+  }
+}
+
+function* skips(cat, film, flip, share) {
+  for (const { seq, ...part } of halves(film)) {
+    const { marks } = MOVES[part.move];
+    const by = (i) => marks[i] - (marks[i - 1] || 0);
+    for (let i = 0; i < seq.length; ) {
+      if (calm) return;
+      let n = i + 1;
+      while (n < seq.length && !by(n) === !by(i) && Math.abs(by(n) - by(i)) < EVENLY) n++;
+      const far = (marks[n - 1] - (marks[i - 1] || 0)) * share * (flip ? -1 : 1);
+      yield { ...part, seq: seq.slice(i, n), ms: (n - i) * part.per, flip, ...(far && { to: within(cat.x + far) }) };
+      i = n;
+    }
   }
 }
 
