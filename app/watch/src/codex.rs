@@ -190,16 +190,22 @@ impl Codex {
         if last.is_none_or(|last| last.size != info.len() || last.time != time) {
             let meta = last.and_then(|last| last.meta.clone()).or_else(|| Meta::read(path));
             let alone = meta.as_ref().is_some_and(|meta| meta.alone);
-            let text = read_tail(path, TAIL)?;
+            let mut far = TAIL;
+            let mut text = read_tail(path, far)?;
+            // One answer may be longer than that. What was called with it, and may still wait, is before it.
+            while far < info.len() && far < u64::from(FAR) * PIECE && !text.lines().any(|line| WORTH.iter().any(|mark| *mark != ANSWER && line.contains(mark))) {
+                far *= 4;
+                text = read_tail(path, far)?;
+            }
             // A long turn began before what is read now: that was read before, or is somewhere in between.
             let (floor, known) = last.filter(|last| last.size <= info.len()).map(|last| (last.size, last.start.clone())).unwrap_or_default();
             let mut start = Start::default();
             let mut learn = |line: &str| start.learn(line, alone);
-            if text.lines().rev().find_map(&mut learn).is_none() && floor + TAIL <= info.len() {
+            if text.lines().rev().find_map(&mut learn).is_none() && floor + far <= info.len() {
                 look_back(path, floor, learn);
             }
             let start = start.or(known);
-            let (turn, tail) = analyze(&text, info.len() <= TAIL, alone, &start);
+            let (turn, tail) = analyze(&text, info.len() <= far, alone, &start);
             self.records.insert(path.to_path_buf(), Record { size: info.len(), time, meta, start, turn, tail });
         }
         self.records.get(path).map(|record| (record, written(&info)))
@@ -264,8 +270,11 @@ fn owner(name: &str) -> Option<String> {
     Some(ids.split('_').next().unwrap_or(ids).to_string())
 }
 
+/// What the line with an answer to a call has in it.
+const ANSWER: &str = "_call_output\"";
+
 /// A line is read only when it has one of these in it.
-const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_complete\"", "\"turn_complete\"", "\"turn_aborted\"", "\"turn_context\"", "_call\"", "_call_output\""];
+const WORTH: [&str; 8] = ["\"task_started\"", "\"turn_started\"", "\"task_complete\"", "\"turn_complete\"", "\"turn_aborted\"", "\"turn_context\"", "_call\"", ANSWER];
 
 /// Reads the lines of a session's file: how far the session is, and what it is on. `whole` says that they are all
 /// there are: when none of them begins a turn, there has not been one. Otherwise the turn began before them and goes on,
@@ -692,6 +701,19 @@ mod tests {
         assert_eq!(asked(&folder, 18_000, &[calls(at, "a", "wait_agent", json!({})), quick("b")]), ["codex:s Work run [my.proj] [cargo publish] 0"], "and this one as long as it likes");
         // The second had its turn only once you had said yes to the first.
         assert_eq!(asked(&folder, 18_000, &[quick("a"), quick("b"), answers(folder.now - 1_000, "a")]), ["codex:s Work run [my.proj] [cargo publish] 0"]);
+        fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[test]
+    fn a_long_answer_does_not_hide_what_waits_behind_it() {
+        let mut folder = Folder::new("picture");
+        folder.lock("s", true);
+        let at = folder.now - 17_000;
+        let picture = |bytes: usize| line(at + 500, "response_item", json!({"type": "function_call_output", "call_id": "a", "output": "x".repeat(bytes)}));
+        let both = [calls(at, "a", "view_image", json!({"path": "a.png"})), calls(at, "b", "exec_command", json!({"cmd": "cargo publish"}))];
+        for bytes in [TAIL as usize - 200, TAIL as usize + 1, 3 * PIECE as usize] {
+            assert_eq!(asked(&folder, 18_000, &[&both[..], &[picture(bytes)]].concat()), ["codex:s Wait permit [my.proj] [cargo publish] 0"], "{bytes}");
+        }
         fs::remove_dir_all(&folder.root).unwrap();
     }
 
