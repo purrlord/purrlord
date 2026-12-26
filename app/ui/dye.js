@@ -179,6 +179,10 @@ async function dyed(coat, name) {
     if (!dyer) {
       dyer = new Worker('dye.js');
       dyer.onmessage = ({ data }) => dyeing.get(data.id)?.[data.blob ? 0 : 1](data);
+      dyer.onerror = () => { // it could not even be read: nobody waits for it any longer, and the next one who asks gets a new one
+        dyer = null;
+        for (const [, refuse] of dyeing.values()) refuse(new Error('nothing can be dyed'));
+      };
     }
     const { from, ...scales } = DYES[coat];
     dyer.postMessage({ id, scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
