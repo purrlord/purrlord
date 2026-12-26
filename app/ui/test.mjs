@@ -5274,6 +5274,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       const last = before.get(cat);
       before.set(cat, b && [b, part(cat), Math.abs(b.vx) > 60 && within(b.x + 30 * b.face) === b.x + 30 * b.face ? b.strode : 0]); // held up at the end of the strip it cannot make the hop to the end
       if (!b) continue;
+      if (last?.[0] === b && last[1] === 'bound' && /^(bat|crouch)$/.test(b.mode)) assert.ok(last[2] < midair, `it comes down before it bats or crouches: ${last[2]}`);
       if (last?.[0] === b && last[1] === 'bound' && /plop|dab/.test(part(cat))) assert.ok(last[2] < midair, `it comes down first, and then lands on its belly or slaps: ${last[2]}`);
       for (const other of kits()) {
         const o = other.sport;
@@ -5367,7 +5368,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     bait(player, now, 'laser');
     advance(1_000, played);
     vm.runInContext('tempers', context)(player, nature, now);
-    assert.deepEqual({ ...player.sport.glee }, { ...GLEE, ...NATURES[nature].plays.glee }, nature);
+    const { glee } = player.sport;
+    assert.deepEqual({ ...glee }, { ...GLEE, ...NATURES[nature].plays.glee }, nature);
+    assert.ok(player.sport.vim >= glee.burst[0] && player.sport.bursts >= glee.bursts[0], `${nature}: and it has all its bursts before it`);
     bounced[nature] = 0;
     for (let t = 0; t < 60; t += 0.05) {
       heard.point({ payload: { x: here - 400 + 400 * Math.sin(t), y: floor - 10 } });
@@ -5380,6 +5383,23 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   }
   assert.ok(Math.min(...Object.values(bounced)) > 500 && bounced.rascal > bounced.lounger * 1.5, JSON.stringify(bounced));
   player.self.nature = 'lovebug';
+  // A kitten in a game is drawn in front of a grown one, and that is the one that is pressed, whoever came first. What it was
+  // about to do in one game it does not do in the next.
+  come(of('a', 'a', 'work'), of('k', 'a', 'work'), of('l', 'a', 'rest'), of('z', 'z', 'work'));
+  advance(20_000, look);
+  heard.point({ payload: { x: player.x, y: floor - 250 } });
+  bait(player, now, 'ball');
+  const big = cats.get('z');
+  if (!big.sport) big.join(now, 0.1);
+  Object.assign(big.sport, { x: player.sport.x, air: null });
+  big.x = player.x = player.sport.x;
+  assert.equal(vm.runInContext('under', context)(player.x, floor - 20, now), player);
+  player.sport.owes = () => assert.fail('it slaps at a dot that is long gone');
+  vm.runInContext("quit('done', performance.now())", context);
+  assert.equal(player.sport.owes, null);
+  advance(60_000, played);
+  come(of('a', 'a', 'work'), of('k', 'a', 'work'), of('l', 'a', 'rest'));
+  advance(20_000, look);
   const afoot = vm.runInContext('afoot', context);
   for (const move of ['chase', 'zoom', 'trot']) assert.match(afoot(player, { move: `${player.coat}-${move}-flow`, seq: [0], speed: 200, to: 5 }).move, /kit-walk/);
   assert.match(afoot(player, { move: `${player.coat}-stalk-flow`, seq: [0], speed: 85, to: 5 }).move, /kit-walk/);

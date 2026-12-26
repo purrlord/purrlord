@@ -107,7 +107,7 @@ const heady = (cat) => (young(cat.coat) ? GIDDY : NATURES[cat.nature].highs);
 function replays(cat) {
   if (!cat.sport) return;
   cat.sport.ways = playful(cat);
-  if (young(cat.coat)) cat.sport.glee = gleeful(cat);
+  if (young(cat.coat)) Object.assign(cat.sport, fresh(gleeful(cat)));
 }
 
 /* How much more often than another cat it does this: it still does everything now and then. */

@@ -489,13 +489,16 @@ function gleeful({ coat, nature }) {
   return filmed(coat, 'bound') ? glee : { ...glee, fleet: toddle(coat).speed / FLEET, reach: strides(coat) };
 }
 
+/* It has all its bursts before it. */
+const fresh = (glee) => ({ glee, vim: rand(...glee.burst), bursts: Math.round(rand(...glee.bursts)) });
+
 /* What only a kitten after a toy has, see body(). */
 function thrilled(cat) {
   const { coat } = cat;
   const [hop, walk] = [filmed(coat, 'bound'), toddle(coat)];
   const glee = gleeful(cat);
   const once = (move) => filmed(coat, move) && reel(filmed(coat, move));
-  const own = { glee, vim: rand(...glee.burst), best: rand(0.82, 1), bursts: Math.round(rand(...glee.bursts)), spent: false, plop: once('plop'), dab: once('dab') };
+  const own = { ...fresh(glee), best: rand(0.82, 1), spent: false, plop: once('plop'), dab: once('dab') };
   if (!hop) return { ...own, hurry: [Infinity, Infinity] };
   const { marks } = MOVES[hop]; // how far it has gone by the end of each frame: little while a paw is down, and the rest in the air
   const gait = { ...walk, move: hop, seq: reel(hop).seq, marks, stride: marks.at(-1) };
@@ -610,7 +613,7 @@ function after(cat, r, far, side, up) {
     b.vim = rand(...glee.burst);
     return void plops(b);
   }
-  if (b.rest <= 0 && !r.held && r.free <= 0 && (up || far > 34)) { // what lies at its paws it takes, see reaches()
+  if (b.rest <= 0 && !hopping(b) && !r.held && r.free <= 0 && (up || far > 34)) { // what lies at its paws it takes, see reaches()
     b.rest = rand(0.4, 1); // it makes up its mind so often
     const slow = r.speed < QUICK;
     if (pace < 200 && up && far < 46 && r.bh < OVERHEAD && slow) {

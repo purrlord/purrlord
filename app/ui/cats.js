@@ -3273,6 +3273,7 @@ function shifts(to, now) {
    behind it. */
 function under(x, y, now, stays) {
   const paws = window.innerHeight - GROUND;
+  const front = ({ sport, coat }) => (sport ? 1 + young(coat) : 0); // as in cats.css
   let [found, held] = [null, null];
   for (const cat of cats.values()) {
     if (cat.state === 'gone' || !cat.move || cat.hung || cat.arc || cat.busy === 'home' || (cat.sport && cat.sport.air)) continue; // nobody is caught in the air, or running back from a game
@@ -3291,7 +3292,7 @@ function under(x, y, now, stays) {
       const across = cat.side && on({ ...box, left: Math.min(box.left, cat.x), right: Math.max(box.right, cat.x) });
       if (up || across || on(cat.footprint())) held = cat;
     }
-    if (onCat || on(box)) found = cat; // the one drawn last is on top
+    if ((onCat || on(box)) && !(found && front(found) > front(cat))) found = cat; // of two that are as far in front the one drawn last is on top
   }
   return found || held;
 }
@@ -3669,7 +3670,7 @@ function quit(why, now) {
     const b = each.sport;
     each.busy = 'home';
     if (b.mode !== 'home') [b.wait, b.t] = [rand(0.05, 0.9), 0];
-    [b.home, b.again] = [true, false];
+    [b.home, b.again, b.owes] = [true, false, null];
     if (!b.air && b.mode !== 'home') b.mode = 'sit';
   }
   stow(why);
