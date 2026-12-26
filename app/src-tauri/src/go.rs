@@ -9,7 +9,9 @@
 //! The other coding agents do not write down which process a session runs in. For Codex it is the one that holds the
 //! session's lock, and when that is the Codex app, the app is given the session's link. The terminals of Codex may share
 //! one server in the background, which then holds the locks of all their sessions and has no window. For such a session,
-//! and for OpenCode and Gemini CLI, it is the one that was started in the session's folder.
+//! and for OpenCode and Gemini CLI, it is the one that was started in the session's folder. One that was started in another
+//! folder shows another session and is left alone, and of several in the same folder nobody knows which it is: then only
+//! what they all run in comes to the front.
 //!
 //! Windows has no terminal devices. There the console a session is in says which window shows it and what its tab is
 //! called; a session that is in no such window, as in an editor, has the window of the nearest program above it that
@@ -167,39 +169,79 @@ fn other(agent: &str, at: &str, _folder: &str, pid: u32) -> Outcome {
             _ => terminal(pid, ""),
         };
     }
-    let started = here::clients(agent);
-    let inside: Vec<u32> = started.iter().copied().filter(|pid| with.contains(pid)).collect();
-    let mut may = if inside.is_empty() && started.len() == 1 { started } else { inside };
-    may.extend((pid != 0).then_some(pid));
-    first(may, |pid| terminal(pid, at))
-}
-
-/// Shows the first of these processes that can be shown, and none after it. One may be a server, which has no window.
-#[cfg(any(windows, test))]
-fn first(pids: Vec<u32>, show: impl Fn(u32) -> Outcome) -> Outcome {
-    let mut done = Err("no process".into());
-    for pid in pids {
-        done = show(pid);
-        if done.is_ok() {
-            break;
-        }
+    // Nobody was started in a folder that is gone. A desktop app shows sessions of any folder; it is in no console.
+    let told = std::path::Path::new(at).is_absolute();
+    let is = |its: &[(u32, u32)]| if last(its).any(|pid| with.contains(&pid)) { Some(true) } else { (told && here::consoled(its[0].0)).then_some(false) };
+    let clients = here::clients(agent);
+    let seen = |pids: Vec<u32>| pids.into_iter().filter_map(|pid| here::find(pid, at).ok()).collect::<Vec<_>>();
+    // One may be a server, which has no window.
+    let mut places = seen(fits(&clients.iter().map(|its| (its[0].0, is(its))).collect::<Vec<_>>()));
+    if places.is_empty() {
+        places = seen(spare(&clients, pid).into_iter().collect());
     }
-    done
+    let window = common(places.iter().map(|(window, _)| *window)).ok_or(if places.is_empty() { NOT_SHOWN } else { SEVERAL })?;
+    here::raise(window)?;
+    // Two of them are in two tabs, and the title of one may be on the other by now.
+    let title = places[0].1.as_deref().filter(|_| places.len() == 1);
+    Ok(if title.is_some_and(|title| here::tab(window, title)) { "tab" } else { "window" })
 }
 
-/// The process in a terminal that shows a session of this coding agent: the one that was started in the session's
-/// folder, or else the only one there is. For Codex that one may well show another session, and there is its app to turn
-/// to.
+/// Why nothing is shown when there would only be a guess.
+#[cfg(any(target_os = "macos", windows, test))]
+const NOT_SHOWN: &str = "no terminal shows that session";
+#[cfg(any(target_os = "macos", windows, test))]
+const SEVERAL: &str = "several terminals may show that session";
+
+/// Which processes of a coding agent may show a session. Each comes with whether it was started in the session's folder,
+/// if that is known. One that was started elsewhere shows something else, and one of which nobody knows is taken for it
+/// if it is the only one.
+#[cfg(any(target_os = "macos", windows, test))]
+fn fits(started: &[(u32, Option<bool>)]) -> Vec<u32> {
+    let those = |inside: Option<bool>| started.iter().filter(|(_, is)| *is == inside).map(|(pid, _)| *pid).collect::<Vec<_>>();
+    let inside = those(Some(true));
+    if inside.is_empty() { Some(those(None)).filter(|unknown| unknown.len() == 1).unwrap_or_default() } else { inside }
+}
+
+/// The processes that belong together, each with its parent, without those that only started another one of them. Gemini
+/// CLI starts itself once more, and only the second goes to the folder of a new worktree.
+#[cfg(any(target_os = "macos", windows, test))]
+fn last(its: &[(u32, u32)]) -> impl Iterator<Item = u32> + '_ {
+    its.iter().map(|(pid, _)| *pid).filter(|pid| !its.iter().any(|(_, parent)| parent == pid))
+}
+
+/// The process that has the session's records open, if that is not one of those: a desktop app may go by another name.
+#[cfg(any(target_os = "macos", windows, test))]
+fn spare(clients: &[Vec<(u32, u32)>], pid: u32) -> Option<u32> {
+    (pid != 0 && !clients.iter().flatten().any(|(one, _)| *one == pid)).then_some(pid)
+}
+
+/// The window or the app that all of them are in, if it is the same one.
+#[cfg(any(target_os = "macos", windows, test))]
+fn common<W: PartialEq>(mut places: impl Iterator<Item = W>) -> Option<W> {
+    let first = places.next()?;
+    places.all(|other| other == first).then_some(first)
+}
+
+/// The processes in a terminal that may show a session of this coding agent: see `fits`. `pid` is one that has the
+/// session's records open, or 0. For Codex, one of which the folder is not known may well show another session, and there
+/// is its app to turn to.
 #[cfg(target_os = "macos")]
-fn client(agent: &str, folder: &str) -> Result<Option<u32>, String> {
-    let started = clients(&run("/bin/ps", &["-axo", "pid=,tty=,args="])?, agent);
-    if started.is_empty() && agent == "codex" {
+fn client(agent: &str, folder: &str, pid: u32) -> Result<Vec<u32>, String> {
+    let clients = clients(&run("/bin/ps", &["-axo", "pid=,ppid=,tty=,args="])?, agent);
+    if clients.is_empty() && agent == "codex" {
         return Err(format!("{UNSEEN}: no terminal runs Codex"));
     }
-    let list = started.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-    let folders = if started.is_empty() { String::new() } else { run("/usr/sbin/lsof", &["-a", "-d", "cwd", "-p", &list, "-Fpn"]).unwrap_or_default() };
-    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.into());
-    Ok(inside(&folders, &folder.to_string_lossy()).or(if started.len() == 1 && agent != "codex" { Some(started[0]) } else { None }))
+    let list = clients.iter().flatten().map(|(pid, _)| pid.to_string()).collect::<Vec<_>>().join(",");
+    let folders = if clients.is_empty() { String::new() } else { run("/usr/sbin/lsof", &["-a", "-d", "cwd", "-p", &list, "-Fpn"]).unwrap_or_default() };
+    let real = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.into());
+    let started: Vec<(u32, Option<bool>)> = clients.iter().map(|its| (its[0].0, last(its).map(|pid| inside(&folders, pid, &real.to_string_lossy())).max().flatten())).collect();
+    let mut may = fits(&started);
+    if agent == "codex" {
+        may.retain(|pid| started.contains(&(*pid, Some(true))));
+    } else if may.is_empty() {
+        may.extend(spare(&clients, pid));
+    }
+    Ok(may)
 }
 
 /// Shows a session of another coding agent: see `place`.
@@ -207,21 +249,27 @@ fn client(agent: &str, folder: &str) -> Result<Option<u32>, String> {
 fn other(agent: &str, at: &str, folder: &str, pid: u32) -> Outcome {
     let processes = || run("/bin/ps", &["-axo", "pid=,ppid=,tty=,comm="]);
     let mut ps = String::new();
-    let pid = if agent == "codex" {
+    let may = if agent == "codex" {
         let holders = run("/usr/sbin/lsof", &["-t", at])?;
         // This app may be asking about the lock at the same moment.
         let holder = holders.lines().filter_map(|line| line.trim().parse().ok()).find(|pid| *pid != std::process::id()).ok_or("nobody has that session open")?;
         ps = processes()?;
-        if shared(&ps, holder) { client(agent, folder)?.ok_or("no terminal shows that session")? } else { holder }
+        if shared(&ps, holder) { client(agent, folder, 0)? } else { vec![holder] }
     } else {
-        client(agent, folder)?.unwrap_or(pid)
+        client(agent, folder, pid)?
     };
-    if pid == 0 {
-        return Err("no process".into());
-    }
     if ps.is_empty() {
         ps = processes()?;
     }
+    let pid = match may[..] {
+        [] => return Err(NOT_SHOWN.into()),
+        [pid] => pid,
+        _ => {
+            // Not the first of them: their app as it is, if it is the same one.
+            let app = common(may.iter().map(|pid| trace(&ps, *pid).app)).flatten().ok_or(SEVERAL)?;
+            return run("/usr/bin/open", &["-a", &app]).map(|_| "window");
+        }
+    };
     let app = trace(&ps, pid).app.or_else(|| itself(&ps, pid));
     match (app, thread(at)) {
         // The app was called Codex before it became a part of ChatGPT.
@@ -241,7 +289,7 @@ fn in_app(pid: u32) -> bool {
 /// Gives the link of a session to the desktop app of Codex, if that is open.
 #[cfg(windows)]
 fn desktop(link: &str) -> Outcome {
-    let inside = here::clients("codex").into_iter().find(|pid| in_app(*pid)).ok_or("the Codex app is not open")?;
+    let inside = here::clients("codex").into_iter().flatten().map(|(pid, _)| pid).find(|pid| in_app(*pid)).ok_or("the Codex app is not open")?;
     app(link, inside)
 }
 
@@ -266,34 +314,33 @@ fn thread(lock: &str) -> Option<String> {
     (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then(|| format!("codex://threads/{id}"))
 }
 
-/// The processes that are this program and have a terminal, in what `ps` printed with their arguments. A program that
-/// is a script is the first argument of what runs it. OpenCode calls its program `opencode.exe` on a Mac too.
+/// The processes that are this program and have a terminal, each with its parent, in what `ps` printed with their
+/// arguments. A program that is a script is the first argument of what runs it. OpenCode calls its program
+/// `opencode.exe` on a Mac too. Those on one terminal device come together.
 #[cfg(any(target_os = "macos", test))]
-fn clients(ps: &str, program: &str) -> Vec<u32> {
-    ps.lines()
+fn clients(ps: &str, program: &str) -> Vec<Vec<(u32, u32)>> {
+    let mut devices: std::collections::BTreeMap<&str, Vec<(u32, u32)>> = Default::default();
+    let its = ps
+        .lines()
         .filter_map(|line| {
             let mut words = line.split_whitespace();
-            let (pid, tty) = (words.next()?.parse().ok()?, words.next()?);
+            let (pid, parent, tty) = (words.next()?.parse().ok()?, words.next()?.parse().ok()?, words.next()?);
             let is = |word: &str| word.rsplit('/').next().unwrap_or(word).trim_start_matches('.').trim_end_matches(".js").trim_end_matches(".exe") == program;
             let first = words.next()?;
             let runs = is(first) || ["node", "bun"].contains(&first.rsplit('/').next()?) && words.find(|word| !word.starts_with('-')).is_some_and(is);
-            (runs && tty.starts_with("ttys")).then_some(pid)
-        })
-        .collect()
+            (runs && tty.starts_with("ttys")).then_some((tty, (pid, parent)))
+        });
+    its.for_each(|(tty, its)| devices.entry(tty).or_default().push(its));
+    devices.into_values().collect()
 }
 
-/// The process that was started in this folder, in what `lsof` printed: `p` and its number, then `n` and its folder.
+/// Whether a process was started in this folder, in what `lsof` printed: `p` and its number, then `n` and its folder.
+/// `None` if that does not say, or if the folder is not one: Gemini CLI may have written down only what it calls a project.
 #[cfg(any(target_os = "macos", test))]
-fn inside(lsof: &str, folder: &str) -> Option<u32> {
-    let mut pid = None;
-    for line in lsof.lines() {
-        if let Some(number) = line.strip_prefix('p') {
-            pid = number.parse().ok();
-        } else if line.strip_prefix('n') == Some(folder) {
-            return pid;
-        }
-    }
-    None
+fn inside(lsof: &str, pid: u32, folder: &str) -> Option<bool> {
+    let mut lines = lsof.lines().skip_while(|line| line.strip_prefix('p') != Some(&pid.to_string())).skip(1).take_while(|line| !line.starts_with('p'));
+    let its = lines.find_map(|line| line.strip_prefix('n')).filter(|its| its.starts_with('/'))?;
+    folder.starts_with('/').then_some(its == folder)
 }
 
 /// Whether a process is the server that the terminals of Codex share: it runs in none of them and under no app. It may
@@ -565,15 +612,21 @@ mod here {
         line(&processes(), began, pid)
     }
 
-    /// The processes that are this coding agent. One that it started itself to go on in does not count twice.
-    pub fn clients(program: &str) -> Vec<u32> {
+    /// The processes that are this coding agent, each with its parent. Those that run under one of them come after it.
+    pub fn clients(program: &str) -> Vec<Vec<(u32, u32)>> {
         let all = processes();
         let is = |(pid, (_, name)): (&u32, &(u32, String))| {
             let name = name.to_lowercase();
             name == format!("{program}.exe") || ["node.exe", "bun.exe"].contains(&name.as_str()) && command(*pid).is_some_and(|command| runs(&command, program))
         };
         let found: Vec<u32> = all.iter().filter(|entry| is(*entry)).map(|(pid, _)| *pid).collect();
-        found.iter().copied().filter(|pid| !found.contains(&all[pid].0)).collect()
+        let mut tops: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+        for pid in &found {
+            let above = line(&all, began, *pid).into_iter().map(|(above, _)| above);
+            tops.entry(above.filter(|above| found.contains(above)).last().unwrap_or(*pid)).or_default().push((*pid, all[pid].0));
+        }
+        tops.iter_mut().for_each(|(top, its)| its.sort_by_key(|(pid, _)| pid != top));
+        tops.into_values().collect()
     }
 
     /// The command line a process was started with.
@@ -630,6 +683,11 @@ mod here {
             }
             found
         }
+    }
+
+    /// Whether a process runs in a console, seen or not.
+    pub fn consoled(pid: u32) -> bool {
+        console(pid).is_some()
     }
 
     /// The window a process is in, and the title of its console if that is what led there.
@@ -788,20 +846,20 @@ mod tests {
 
     #[test]
     fn a_session_of_another_agent_is_traced_to_its_process() {
-        let ps = "  412 ttys003  claude
-  900 ttys005  opencode
-  901 ??       /Users/me/.opencode/bin/opencode serve
-  902 ttys006  /opt/homebrew/lib/node_modules/opencode-ai/bin/.opencode --continue
-  903 ttys007  node --no-warnings=DEP0040 /opt/homebrew/bin/gemini
-  904 ttys008  vim opencode
-  905 ttys008  node server.js gemini
-  906 ttys009  /Users/me/Library/pnpm/global/5/node_modules/opencode-ai/bin/opencode.exe
+        let ps = "  412   411 ttys003  claude
+  900   411 ttys005  opencode
+  901     1 ??       /Users/me/.opencode/bin/opencode serve
+  902   411 ttys006  /opt/homebrew/lib/node_modules/opencode-ai/bin/.opencode --continue
+  903   411 ttys007  node --no-warnings=DEP0040 /opt/homebrew/bin/gemini
+  904   411 ttys008  vim opencode
+  905   411 ttys008  node server.js gemini
+  906   411 ttys009  /Users/me/Library/pnpm/global/5/node_modules/opencode-ai/bin/opencode.exe
 ";
-        assert_eq!(clients(ps, "opencode"), [900, 902, 906]);
-        assert_eq!(clients(ps, "gemini"), [903]);
+        assert_eq!(clients(ps, "opencode"), [[(900, 411)], [(902, 411)], [(906, 411)]]);
+        assert_eq!(clients(ps, "gemini"), [[(903, 411)]]);
         let folders = "p900\nfcwd\nn/Users/me/one\np902\nfcwd\nn/Users/me/one two\n";
-        assert_eq!(inside(folders, "/Users/me/one two"), Some(902));
-        assert_eq!(inside(folders, "/Users/me"), None);
+        assert_eq!([900, 902, 903].map(|pid| inside(folders, pid, "/Users/me/one two")), [Some(false), Some(true), None]);
+        assert_eq!([900, 902, 903].map(|pid| inside(folders, pid, "one-two")), [None; 3], "that is the name of a project, and no folder");
         let ps = format!("{PS}  800     1 ??       /Applications/Open Code.app/Contents/MacOS/Open Code\n");
         assert_eq!(itself(&ps, 800).as_deref(), Some("/Applications/Open Code.app"));
         assert_eq!(itself(&ps, 412), None);
@@ -831,7 +889,7 @@ mod tests {
 "
         );
         assert_eq!([810, 811, 820, 612, 831, 840].map(|pid| shared(&ps, pid)), [true, true, false, false, false, false]);
-        assert_eq!(clients("  810 ??       codex app-server --listen unix://\n  820 ttys003  codex resume\n", "codex"), [820]);
+        assert_eq!(clients("  810     1 ??       codex app-server --listen unix://\n  820   411 ttys003  codex resume\n", "codex"), [[(820, 411)]]);
         assert_eq!(place("/a/x.lock\n/Users/me/one two"), ("/a/x.lock", "/Users/me/one two"));
         assert_eq!(place("/Users/me/one"), ("/Users/me/one", "/Users/me/one"));
     }
@@ -852,16 +910,35 @@ mod tests {
     }
 
     #[test]
-    fn only_one_window_comes_to_the_front() {
-        let asked = std::cell::RefCell::new(Vec::new());
-        let show = |pid| {
-            asked.borrow_mut().push(pid);
-            if pid > 1 { Ok("window") } else { Err(format!("{pid} has none")) }
-        };
-        assert_eq!(first(vec![1, 2, 3], show), Ok("window"));
-        assert_eq!(*asked.borrow(), [1, 2]);
-        assert_eq!(first(vec![0, 1], show), Err("1 has none".to_string()));
-        assert_eq!(first(Vec::new(), show), Err("no process".to_string()));
+    fn a_program_that_was_started_in_another_folder_shows_another_session() {
+        assert_eq!(fits(&[(1, Some(false)), (2, Some(true))]), [2]);
+        assert_eq!(fits(&[(1, Some(false))]), [0u32; 0], "though it is the only one");
+        assert_eq!(fits(&[(1, None)]), [1], "nobody knows where it was started");
+        assert_eq!(fits(&[(1, Some(false)), (2, None)]), [2]);
+        assert_eq!(fits(&[(1, None), (2, None)]), [0u32; 0]);
+        assert_eq!(fits(&[(1, Some(true)), (2, None), (3, Some(true))]), [1, 3]);
+        // The process that has the database of OpenCode open may be any of them, or one that they started.
+        let one = [vec![(1, 9), (2, 1)]];
+        assert_eq!([spare(&one, 1), spare(&one, 2), spare(&one, 3), spare(&[], 0)], [None, None, Some(3), None]);
+    }
+
+    #[test]
+    fn a_program_that_starts_itself_once_more_is_where_the_second_one_is() {
+        let ps = "  903   411 ttys007  node /opt/homebrew/bin/gemini
+  904   903 ttys007  /opt/homebrew/bin/node --max-old-space-size=8192 /opt/homebrew/bin/gemini
+  905   412 ttys008  node /opt/homebrew/bin/gemini
+  906   413 ttys008  node /opt/homebrew/bin/gemini -p hello
+";
+        let clients = clients(ps, "gemini");
+        assert_eq!(clients, [[(903, 411), (904, 903)], [(905, 412), (906, 413)]]);
+        assert_eq!(clients.iter().map(|its| last(its).collect::<Vec<_>>()).collect::<Vec<_>>(), [vec![904], vec![905, 906]], "what a shell started in between is another one");
+    }
+
+    #[test]
+    fn of_several_in_one_folder_none_is_chosen() {
+        assert_eq!(common(["Terminal", "Terminal"].iter()), Some(&"Terminal"), "what they are both in");
+        assert_eq!(common(["Terminal", "iTerm"].iter()), None);
+        assert_eq!(common([0u32; 0].iter()), None);
     }
 
     #[test]
@@ -1000,6 +1077,61 @@ mod tests {
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
+        }
+
+        /// Two terminals with a program that goes by the name of a coding agent, in folders of their own.
+        #[test]
+        fn a_terminal_of_another_folder_is_left_alone() {
+            use std::os::windows::process::CommandExt;
+            if no_screen() {
+                return;
+            }
+            let root = std::env::temp_dir().join(format!("purrlord agents {}", std::process::id()));
+            let [one, two, three] = ["one", "two", "three"].map(|name| root.join(name));
+            for folder in [&one, &two, &three] {
+                std::fs::create_dir_all(folder).unwrap();
+            }
+            std::fs::copy(std::env::var_os("ComSpec").unwrap(), root.join("gemini.exe")).unwrap();
+            // This one starts itself once more, in the third folder.
+            std::fs::write(root.join("again.cmd"), "@start \"\" /b /wait /d \"%~dp0three\" \"%~dp0gemini.exe\" /d /c \"title purrlord agent& set /p x=\"").unwrap();
+            let waits = "title purrlord agent& set /p x=";
+            let start = |folder: &std::path::Path, what: &str| {
+                let mut command = std::process::Command::new(root.join("gemini.exe"));
+                let program = Waits(command.args(["/d", "/c", what]).current_dir(folder).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).creation_flags(CREATE_NEW_CONSOLE).spawn().unwrap());
+                let until = Instant::now() + Duration::from_secs(10);
+                while !here::find(program.0.id(), "").is_ok_and(|(_, title)| title.is_some_and(|title| title.contains("purrlord agent"))) {
+                    assert!(Instant::now() < until);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                program
+            };
+            let holds = |folder: &std::path::Path, pid: u32| {
+                let folder = folder.to_str().unwrap();
+                super::super::other("gemini", folder, folder, pid)
+            };
+            let show = |folder: &std::path::Path| holds(folder, 0);
+            let (none, several) = (Err(super::super::NOT_SHOWN.to_string()), Err(super::super::SEVERAL.to_string()));
+            let first = start(&one, waits);
+            assert_eq!([show(&two), show(&root.join("gone"))], [none.clone(), none.clone()]);
+            assert_ne!(show(&one), none);
+            let more = [start(&two, waits), start(&two, waits)];
+            assert_eq!(show(&three), none);
+            let both = show(&two);
+            println!("two in one folder: {both:?}");
+            let [a, b] = [&more[0], &more[1]].map(|program| here::find(program.0.id(), "").unwrap().0);
+            if a == b {
+                assert!(both != Ok("tab") && both != several, "Windows Terminal has them in one window");
+            } else {
+                assert_eq!(both, several);
+            }
+            drop((first, more));
+            let again = start(&one, "..\\again.cmd");
+            assert_ne!(show(&three), none);
+            assert_eq!(show(&one), none, "that is only where it was started first");
+            let second = here::clients("gemini").into_iter().flatten().find(|(_, parent)| *parent == again.0.id()).unwrap().0;
+            assert_eq!(holds(&two, second), none, "it has the records open, and shows another folder all the same");
+            drop(again);
+            std::fs::remove_dir_all(&root).unwrap();
         }
 
         #[test]
