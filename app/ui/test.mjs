@@ -10051,6 +10051,59 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.equal(live.size, 0);
   spoilt = null;
 
+  // The line is gone for a while, as it may be in the demo. What could not be read then is asked for again, less and less often, and
+  // once the line is back everybody is in a picture that is there, and those who are asked to play run as ever.
+  forgets();
+  delete kept.family;
+  kept.coats = JSON.stringify({ a: 'tabby', b: 'cheese', c: 'black' });
+  ({ own, run, all } = await opened());
+  send(['a', 'work'], ['b', 'rest'], ['c', 'wait']);
+  advance(20_000, steady);
+  {
+    const [asks, given] = [new Map(), new Set()]; // how often each was asked for in vain, and those that somebody waited for in one that was not there
+    run('clothes = (name) => { if ([...bare.values()].includes(name)) given_.add(name); clothes_(name); }', { given_: given, clothes_: run('clothes') });
+    for (const name of [...run('seen')]) if (!run('kept')().has(name)) run('discard')(name);
+    spoilt = { test: (src) => Boolean(src) && asks.set(src, (asks.get(src) || 0) + 1) };
+    const runner = all.get('a');
+    const plays = (ms) => {
+      const shown = new Set();
+      for (let t = 0; t < ms; t += 50) {
+        heard.point({ payload: { x: runner.where(now) + 260 * Math.sin(t / 900), y: floor - 30 - 40 * Math.abs(Math.sin(t / 700)) } });
+        advance(50);
+        if (runner.sport) shown.add(runner.move.split('-')[1]);
+      }
+      return shown;
+    };
+    run('bait')(runner, now, 'rod');
+    plays(12_000);
+    run("quit('escape', now_)", { now_: now });
+    heard.point({ payload: null });
+    send(['a', 'rest'], ['b', 'work'], ['c', 'work']);
+    advance(18_000);
+    const without = new Map([...all.values()].filter(({ move }) => !run('seen').has(move)).map((cat) => [cat, cat.move]));
+    assert.ok(without.size, 'somebody is in one that is not there');
+    const most = Math.max(...asks.values());
+    assert.ok(asks.size > 8 && most > 3 && most < 8, `${asks.size} were asked for in vain, one of them ${most} times in half a minute`);
+    spoilt = null;
+    for (let t = 0; t < 9_000; t += 100) {
+      advance(100);
+      for (const [cat, move] of without) {
+        if (cat.move === move && !run('seen').has(move)) continue;
+        assert.ok(cat.move !== move || given.has(move), `${cat.coat} is still in ${move}, and is given it now that it is here`);
+        without.delete(cat);
+      }
+    }
+    for (const cat of all.values()) assert.ok(run('seen').has(cat.move), `${cat.coat}: ${cat.move} is here`);
+    advance(9_000, steady);
+    run('bait')(runner, now, 'rod');
+    const shown = plays(15_000);
+    assert.ok(shown.has('chase') || shown.has('trot'), `${runner.coat} runs: ${[...shown]}`);
+    run("quit('escape', now_)", { now_: now });
+    heard.point({ payload: null });
+    advance(30_000, steady);
+    assert.deepEqual([...run('missed').keys()].filter((name) => run('seen').has(name)), [], 'and it is forgotten how often it was in vain');
+  }
+
   // Nothing here can dye: there are the four, and who was a black one is one of them.
   forgets();
   delete kept.family;

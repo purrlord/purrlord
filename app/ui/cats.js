@@ -3207,11 +3207,35 @@ function warm(name) {
   }, plain);
 }
 
-function loads(name, img, at, fails = () => say({ pictures: [[name, 'missing']] })) {
+/* One could not be read: in the demo the line may be gone for a moment. A little later it is as if nobody had asked for it, so
+   whoever needs it asks again, and for a cat that is in it that is done at once. One that is never there is asked for less often. */
+const missed = new Map(); // name -> how often in a row it could not be read
+function misses(name, img) {
+  const wanted = () => warmed.get(name) === img; // or it was let go of meanwhile
+  if (!wanted()) return;
+  const times = missed.get(name) || 0;
+  missed.set(name, times + 1);
+  say({ pictures: [[name, 'missing']] });
+  setTimeout(() => {
+    if (!wanted()) return;
+    discard(name);
+    for (const cat of cats.values()) {
+      if (cat.move !== name) continue;
+      for (const { pic } of [cat, ...(cat.hung?.bands || [])]) {
+        if (!pic.film) pic.style.backgroundImage = 'none'; // or the same address again would be nothing new
+        bare.set(pic, name);
+      }
+      warm(name);
+    }
+  }, OOPS * 2 ** Math.min(times, 3));
+}
+
+function loads(name, img, at, fails = () => misses(name, img)) {
   img.src = at;
   img.decode().then(
     () => {
       seen.add(name);
+      missed.delete(name);
       clothes(name);
       for (const cat of cats.values()) if (cat.queued && needs(cat.queued) === name) cat.wake = performance.now();
       poke();
