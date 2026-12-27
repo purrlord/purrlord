@@ -9493,6 +9493,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   run('lodges = (s) => s.id !== "z:2"');
   advance(4_000);
   assert.deepEqual([all.get('z:2')?.state ?? 'gone', at_()], ['gone', '']);
+  run('lodges = () => true');
+  advance(10_000);
+  assert.equal(at_(), 'work');
+  run('lodges = (s) => s.id !== "z:2"');
+  run('seatAll')();
+  assert.equal(at_(), '', 'at once when everybody is seated anew');
   run('lodges = lodges_');
   // Sent away on its way out, and its session is back before it had left: somebody else has that now, and is written down for it.
   send('z');

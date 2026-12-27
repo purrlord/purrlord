@@ -400,7 +400,13 @@ function seatAll() {
     seats.add(cat.slot);
   }
   huddles(list);
-  for (const cat of list) if (cat.aide && !lodges(cat)) cat.set('gone');
+  let off = false;
+  for (const cat of list) {
+    if (!cat.aide || lodges(cat)) continue;
+    cat.set('gone');
+    off = true;
+  }
+  if (off) shares(); // the window hears of it now: while the strip is hidden nobody looks again
 }
 
 /* The same list with kin next to each other, the one that started them first. */
