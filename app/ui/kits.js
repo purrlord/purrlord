@@ -72,10 +72,8 @@ function swap(cat, coat, now, baby = young(cat.coat)) {
   cat.self.kit = baby;
   saves();
   again(cat, now);
-  if (cat.queued) { // its picture is not here yet: the old one fades until it is, and with it the cat comes back
-    cat.fades = true;
-    cat.body.classList.add('out');
-  }
+  cat.fades = Boolean(cat.queued); // its picture is not here yet: the old one fades until it is, and with it the cat comes back
+  cat.body.classList.toggle('out', cat.fades); // or it was given back the one it is still seen in
   crowded = true;
   say({ cat: cat.id, coat: cat.coat, swapped: true });
 }

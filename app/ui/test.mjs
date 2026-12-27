@@ -9708,6 +9708,28 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       waited += waits;
     }
     assert.ok(waited > 1, `${waited} times it had to wait`);
+
+    // And the coat it had is given back to it before the other one is here: it is to be seen, also where it goes on in the same picture.
+    let same = 0;
+    for (let i = 0; i < 3; i++) {
+      for (const each of all.values()) {
+        advance(3_000, steady);
+        settled(each);
+        const [coat, was] = [run('grown')(each.coat), each.move];
+        const other = coat === 'white' ? 'black' : 'white';
+        for (const name of [...run('seen')]) if (name.startsWith(other) && !run('kept')().has(name)) run('discard')(name);
+        dyer.takes = 700;
+        run('swap')(each, other, now);
+        const waits = Boolean(each.queued);
+        run('swap')(each, coat, now);
+        run('poke')();
+        same += waits && !each.queued && each.move === was;
+        for (let t = 0; t < 3_000 && each.queued; t += 20) advance(20);
+        assert.ok(run('grown')(each.coat) === coat && each.move.startsWith(each.coat) && !each.body.classList.contains('out'), `${each.coat}, and ${other} for a moment: it is to be seen`);
+        dyer.takes = 60;
+      }
+    }
+    assert.ok(same > 1, `${same} times it went on in the same picture`);
   }
 
   // To open a menu is no reason to read what the games are drawn in. That is read when the pointer comes to a toy, only for the cat
