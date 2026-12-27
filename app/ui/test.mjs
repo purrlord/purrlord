@@ -622,6 +622,9 @@ assert.deepEqual(rows(menus()[0]).map((kid) => kid.ariaLabel), ['쓰다듬기', 
   assert.ok(menus()[0].children.slice(0, -2).flatMap(all).every((el) => el.textContent === '' && !el.title));
   assert.deepEqual(rows(menus()[0]).slice(-6).map((el) => el.children[0].textContent), ['요망이', '껌딱지', '빼꼼이', '장꾸', '늘보', '깔끔이']);
   assert.deepEqual(menus()[0].children.map((group) => group.children.length), [1, 5, 1, 5, 6, 0]);
+  const [does, manner] = [JSON.parse(read('words/ko.json')).menu, vm.runInContext('manner', context)];
+  assert.equal(menus()[0].children.at(-1).textContent, does[`${pressed.nature}-does`], 'under them there is what it is like');
+  assert.deepEqual([manner('lovebug', false), manner('lovebug', true), manner('tease', true)], [does['lovebug-does'], does['lovebug-kit-does'], does['tease-does']], 'some kittens do something else');
 }
 assert.deepEqual(rows(menus()[0]).filter((kid) => kid.classList.contains('now')).map((kid) => kid.tagClasses[1]), [`as-${pressed.coat}`, `as-${pressed.nature}`], 'and which of the four it is, and what it is like');
 { // Each has a picture of its own in the one sheet, and a press between two of them, or in the rim, chooses the nearer.

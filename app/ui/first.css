@@ -41,6 +41,11 @@ section > p {
   text-wrap: pretty;
 }
 
+:lang(ja) section > p {
+  word-break: keep-all; /* as small in pages.css */
+  word-break: auto-phrase;
+}
+
 h1 {
   margin-bottom: 4px;
 }

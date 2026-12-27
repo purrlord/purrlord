@@ -140,6 +140,12 @@ h2 {
   line-height: 24px;
 }
 
+/* Safari knows no Japanese words, and where lines are balanced it would cut anywhere. Short texts end theirs after 、 or 。 there. */
+:lang(ja) :is(small, #does) {
+  word-break: keep-all;
+  word-break: auto-phrase;
+}
+
 small {
   display: block;
   color: var(--text-2);

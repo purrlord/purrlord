@@ -3534,7 +3534,7 @@ function offered(cat, all) {
     el.role = 'group';
     all.append(el);
     if (group === 'names') el.append(Object.assign(document.createElement('span'), { className: 'called', textContent: cat.self.name }));
-    if (group === 'natures') all.append(Object.assign(document.createElement('p'), { className: 'does', textContent: WORDS[`${cat.nature}-does`] }));
+    if (group === 'natures') all.append(Object.assign(document.createElement('p'), { className: 'does', textContent: manner(cat.nature, baby) }));
     return kinds.map((kind) => {
       if (NATURES[kind] || kind === 'profile') {
         const made = choice(kind, WORDS[kind], kind === 'profile' ? null : kind === cat.nature, Object.assign(document.createElement('span'), { textContent: WORDS[kind] }));
@@ -3550,12 +3550,13 @@ function offered(cat, all) {
   });
 }
 
-/* Under the natures there is what the one the pointer is on makes of a cat, or else the one it has. */
+/* Under the natures there is what the one the pointer is on makes of a cat, or else the one it has. Kittens of some do something else. */
+const manner = (nature, baby) => (baby && WORDS[`${nature}-kit-does`]) || WORDS[`${nature}-does`];
 const teller = (el) => [...el.children].find((each) => each.className === 'does');
 function tells() {
   const kind = menu.rows[menu.on]?.kind;
   const line = menu.cat.coat && teller(menu.el);
-  if (line) line.textContent = WORDS[`${Object.hasOwn(NATURES, kind) ? kind : menu.cat.nature}-does`];
+  if (line) line.textContent = manner(Object.hasOwn(NATURES, kind) ? kind : menu.cat.nature, young(menu.cat.coat));
 }
 
 /* The pictures of a game are read when the pointer comes to the toy in the menu, and not with the menu: there are many of them,

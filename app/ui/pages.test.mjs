@@ -294,7 +294,7 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
 
   // Another one.
   pick('cat', 'c4').takes();
-  assert.deepEqual([looks(), chosen()], [['Snowy', '', 'Days together: 1', 'Hearts: 0', 0, words.menu['neatnik-does']], ['c4', 'white', 'kitten', 'neatnik']]);
+  assert.deepEqual([looks(), chosen()], [['Snowy', '', 'Days together: 1', 'Hearts: 0', 0, words.menu['neatnik-kit-does']], ['c4', 'white', 'kitten', 'neatnik']]);
   assert.deepEqual($$('#coats i').map((el) => drawn(el, context)), coats('kit'), 'the coats are those of kittens');
   pick('coat', 'gray').takes();
   pick('nature', 'rascal').takes();
@@ -407,7 +407,7 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
 { // Asked for in a cat's menu while the window is not there: it opens with that one, and all there is to say about it.
   const early = await opens('profiles', 'en', {}, HOME('c4'));
   assert.ok(early.shown[0].includes('Days together: 1') && early.$('#called').value === 'Snowy' && El.focused === early.$('#called'), 'it is there before the window is');
-  assert.ok(early.shown[0].includes(said('en').words.menu['neatnik-does']));
+  assert.ok(early.shown[0].includes(said('en').words.menu['neatnik-kit-does']));
   El.focused = null;
 }
 

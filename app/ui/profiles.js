@@ -114,7 +114,7 @@ function fills() {
     if (looks) poses(looks, 'loaf', value, kit, 0.62);
     if (what === 'age') input.disabled = aide; // whose session is an agent of another one is always small
   }
-  the('does').textContent = say(`menu.${nature}-does`);
+  the('does').textContent = (kit && say(`menu.${nature}-kit-does`)) || say(`menu.${nature}-does`); // kittens of some do something else
   the('hearts').ariaLabel = say('profiles.hearts').replace('{n}', hearts);
   [...the('hearts').children].forEach((each, i) => (each.className = i < hearts ? 'full' : ''));
   the('since').textContent = say('profiles.days').replace('{n}', days);
