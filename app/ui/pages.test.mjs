@@ -62,7 +62,7 @@ class El {
   querySelector(which) { return this.querySelectorAll(which)[0] ?? null; }
   addEventListener(type, does) { (this.heard[type] ||= []).push(does); }
   fire(type, event = {}) { for (const does of this.heard[type] || []) does(event); }
-  click() { if (!this.disabled) this.fire('click'); }
+  click(detail = 1) { if (!this.disabled) this.fire('click', { detail }); } // the second of a double click has a 2
   focus() { if (El.focused !== this) El.focused?.blur(); El.focused = this; this.was = this.value; this.fire('focus'); }
   // A field that was written in says so when it is left.
   blur() {
@@ -377,8 +377,11 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   assert.ok(sure.hidden && !ends.hidden, 'that was about the other one');
   pick('cat', 'c1').takes();
   $('#leave').click();
+  $('#yes').click(2);
+  assert.deepEqual([asked.length, sure.hidden], [0, false], 'a double click on the one does not say yes to the question that comes there');
   $('#yes').click();
-  assert.deepEqual([asked.splice(0), chosen()[0], sure.hidden, ends.hidden], [[{ id: 'c1', what: 'leave', to: '' }], 'c4', true, false]);
+  $('#leave').click(2);
+  assert.deepEqual([asked.splice(0), chosen()[0], sure.hidden, ends.hidden], [[{ id: 'c1', what: 'leave', to: '' }], 'c4', true, false], 'and the next one stays');
   assert.equal(El.focused, called, 'the wall is about to go, and the keyboard is not to go with it');
   El.focused = null;
   heard.family({ cats: [SECOND], full: false });
@@ -405,6 +408,7 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
 
   // One more: it is named first. With as many as can live here there is no asking.
   $('#add').click();
+  $('#add').click(2);
   assert.deepEqual(asked.splice(0), [{ id: '', what: 'add', to: '' }]);
   heard.family({ cats: [SECOND, { ...FIRST, id: 'c5' }], full: true });
   assert.ok(El.focused === called && El.selected === called && called.value === 'Mochi' && chosen()[0] === 'c5' && $('#add').disabled && !$('#full').hidden);

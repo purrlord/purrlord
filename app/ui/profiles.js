@@ -79,7 +79,10 @@ function goes() {
   if (next) turns(next);
   (!next ? add : all.length > 2 ? seats.get(next).input : called).focus(); // or the keyboard would be nowhere: one that is alone is not on the wall
 }
-leave.addEventListener('click', () => {
+/* What comes under the pointer with a click is not there for the second one of a double click: that would send the next cat
+   away too, or say yes to a question nobody has read. */
+const once = (button, does) => button.addEventListener('click', ({ detail }) => detail > 1 || does());
+once(leave, () => {
   if (!cat.fond) return goes();
   asks(true);
   the('no').focus();
@@ -88,7 +91,7 @@ const stays = () => {
   asks(false);
   leave.focus();
 };
-the('yes').addEventListener('click', goes);
+once(the('yes'), goes);
 the('no').addEventListener('click', stays);
 asked.addEventListener('keydown', ({ key }) => key === 'Escape' && stays());
 
@@ -171,7 +174,7 @@ function draws() {
   }
 }
 
-add.addEventListener('click', () => {
+once(add, () => {
   added = true;
   amend('', 'add');
 });
