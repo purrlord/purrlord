@@ -1155,6 +1155,11 @@ body {
 
 /* In a contrast theme of Windows all has the same few colors. Whose turn it is is still to be seen from afar. */
 @media (forced-colors: active) {
+  .tag {
+    padding: 3px 7px; /* no larger than without the border, which stands for the rim */
+    border: 1px solid;
+  }
+
   .tag.wait {
     forced-color-adjust: none;
   }
