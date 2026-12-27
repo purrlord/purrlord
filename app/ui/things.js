@@ -1322,7 +1322,7 @@ function arrive(cat, now, place, x, up) {
     if (!cat.busy) cat.script = does(cat); // else when it is done with that
   }
   cat.next(now);
-  if (cat.lifted == null) cat.lift(MOVES[cat.move].tall[cat.frame]); // it goes out of sight as it stands
+  if (cat.lifted == null && cat.move) cat.lift(MOVES[cat.move].tall[cat.frame]); // it goes out of sight as it stands. One that has just come may have no picture yet
 }
 
 /* First each tag is cut down to what is to be there of it, see amount(). A cat that has none now takes no room, and one

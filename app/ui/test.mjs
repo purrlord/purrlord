@@ -5897,9 +5897,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       for (let t = 0; t < 7_200_000 && !could(); t += 100) { quiet(); advance(100, look); }
       assert.ok(could(), 'it lies beside its parent and has done nothing for a while');
       vm.runInContext("{ romped = performance.now() + 200_000; const a = cats.get('a'); a.step = null; a.script = (function* () { yield rounds('tabby-groom', 14); yield* does(a); })(); a.next(performance.now()); }", context);
-      let after = 0;
-      for (; after < 20_000 && !romping(cats.get('r')); after += 100) { quiet(); advance(100, look); }
-      assert.ok(after >= 1_000 && after < 6_000, `a little later: ${after}`);
+      let [after, itself] = [0, 0]; // ms, and for so long of that it was washing by itself
+      for (; after < 40_000 && !romping(cats.get('r')); after += 100) { itself += cats.get('r').move.includes('-groom') ? 100 : 0; quiet(); advance(100, look); }
+      assert.ok(after >= 1_000 && after - itself < 6_000 && romping(cats.get('r')), `a little later: ${after}, and ${itself} of that it washed by itself`);
       vm.runInContext('delete family.who.a', context);
     }
 
@@ -9444,8 +9444,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(LONG);
   send(['house:1', 'rest']);
   assert.equal(names()['house:1'], mine);
+  advance(LONG);
   send('z');
   assert.equal(names().z, mine);
+  // As one of the house it is on its way out just then, so there are two of it. What is changed in the window is changed on the
+  // one that stays, and on the other if that comes back.
+  const twice = () => ['z', 'house:1'].map((id) => run('grown')(all.get(id).coat));
+  assert.deepEqual([names()['house:1'], all.get('house:1').state], [mine, 'gone']);
+  const [had_] = twice();
+  const other_ = had_ === 'calico' ? 'tabby' : 'calico';
+  amend(mine, 'coat', other_);
+  assert.deepEqual([...twice(), news().cats.find(({ id }) => id === mine).coat], [other_, had_, other_]);
+  send('z', ['house:1', 'rest']);
+  assert.deepEqual(twice(), [other_, other_]);
+  send('z');
   // Changed on its way out, and back before it had left: it looks as the window says.
   advance(LONG);
   send();
@@ -9474,7 +9486,25 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   run('lodges = () => true');
   advance(10_000);
   assert.ok(household()['z:2'] && news().cats.some(({ id }) => id === names()['z:2']));
+  // And when there is no room for it any more the window hears that it has gone.
+  const lodger = names()['z:2'];
+  const at_ = () => news().cats.find(({ id }) => id === lodger).at;
+  assert.equal(at_(), 'work');
+  run('lodges = (s) => s.id !== "z:2"');
+  advance(4_000);
+  assert.deepEqual([all.get('z:2')?.state ?? 'gone', at_()], ['gone', '']);
   run('lodges = lodges_');
+  // Sent away on its way out, and its session is back before it had left: somebody else has that now, and is written down for it.
+  send('z');
+  advance(LONG);
+  send();
+  assert.equal(all.get('z').state, 'gone');
+  const off_ = names().z;
+  heard.amend({ payload: { id: off_, what: 'leave', to: '' } });
+  send('z');
+  advance(5_000);
+  assert.ok(off_ && all.get('z').state === 'work' && names().z !== off_ && all.get('z').coat.startsWith(all.get('z').self.coat));
+  assert.ok(names().z ? lives().some(({ id }) => id === names().z) && household().z.id === names().z : household().z.coat === all.get('z').self.coat);
 
   // As many as can live here, and no more.
   for (let i = 0; i < 30; i++) amend('', 'add');
@@ -9490,12 +9520,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const FURNISHED = { wheel: { up: true }, tower: { up: true }, bowl: { up: true, asked: true } };
   const live = new Set(); // the pictures that were made and are still held
   const dyer = { takes: 60, fails: false, made: 0 }; // ms
-  const opened = async (can = true) => {
+  const opened = async (can = true, wide = 3000) => {
     timers.clear();
     live.clear();
     for (const each of Object.keys(heard)) delete heard[each];
     [stage.children, tagWide, system.matches] = [[], 120, false];
-    const own = { ...window, innerWidth: 3000 };
+    const own = { ...window, innerWidth: wide };
     const world = vm.createContext({ ...page(own), URL: { revokeObjectURL: (at) => assert.ok(live.delete(at) || !/^blob:/.test(at || ''), `${at} is let go of once`) }, ...(can && { OffscreenCanvas: function () {} }) });
     world.chance = vm.runInContext('Math.random', context);
     vm.runInContext('Math.random = chance', world);
@@ -9709,27 +9739,34 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
     assert.ok(waited > 1, `${waited} times it had to wait`);
 
-    // And the coat it had is given back to it before the other one is here: it is to be seen, also where it goes on in the same picture.
-    let same = 0;
-    for (let i = 0; i < 3; i++) {
-      for (const each of all.values()) {
-        advance(3_000, steady);
-        settled(each);
-        const [coat, was] = [run('grown')(each.coat), each.move];
-        const other = coat === 'white' ? 'black' : 'white';
-        for (const name of [...run('seen')]) if (name.startsWith(other) && !run('kept')().has(name)) run('discard')(name);
-        dyer.takes = 700;
-        run('swap')(each, other, now);
-        const waits = Boolean(each.queued);
-        run('swap')(each, coat, now);
-        run('poke')();
-        same += waits && !each.queued && each.move === was;
-        for (let t = 0; t < 3_000 && each.queued; t += 20) advance(20);
-        assert.ok(run('grown')(each.coat) === coat && each.move.startsWith(each.coat) && !each.body.classList.contains('out'), `${each.coat}, and ${other} for a moment: it is to be seen`);
-        dyer.takes = 60;
+    // And the coat it had is given back to it before the other one is here: it is to be seen, also where it goes on in the same
+    // picture. With less movement so does one on the tower, which it gets back onto without a leap.
+    for (const less of [false, true]) {
+      heard.calm({ payload: less });
+      let [same, high] = [0, 0];
+      for (let i = 0; i < 3; i++) {
+        for (const each of all.values()) {
+          advance(3_000, steady);
+          settled(each);
+          const [coat, was, up] = [run('grown')(each.coat), each.move, each.up];
+          const other = coat === 'white' ? 'black' : 'white';
+          for (const name of [...run('seen')]) if ((name.startsWith(other) || (less && name.includes('-leap'))) && !run('kept')().has(name)) run('discard')(name);
+          dyer.takes = 700;
+          run('swap')(each, other, now);
+          const waits = Boolean(each.queued);
+          advance(100);
+          run('swap')(each, coat, now);
+          run('poke')();
+          for (let t = 0; t < 3_000 && (each.queued || !each.step); t += 20) advance(20);
+          same += waits && each.move === was;
+          high += waits && each.move === was && up > 0;
+          assert.ok(run('grown')(each.coat) === coat && each.move.startsWith(each.coat) && !each.body.classList.contains('out'), `${each.coat}, and ${other} for a moment${less ? ', with less movement' : ''}: it is to be seen`);
+          dyer.takes = 60;
+        }
       }
+      assert.ok(same > 1 && (!less || high), `${same} times it went on in the same picture, ${high} of them up there`);
     }
-    assert.ok(same > 1, `${same} times it went on in the same picture`);
+    heard.calm({ payload: false });
   }
 
   // To open a menu is no reason to read what the games are drawn in. That is read when the pointer comes to a toy, only for the cat
@@ -9867,6 +9904,30 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.cats({ payload: [] });
   advance(60_000);
   assert.equal(all.size, 0, 'everybody has left');
+
+  // With less movement one gets onto the tower without a leap. On some screens the seat of one that has just come is at the foot
+  // of it: then it is up there before there is any picture of it.
+  dyer.takes = 700;
+  let without = 0;
+  for (const wide of [1430, 1440, 1450]) {
+    forgets();
+    delete kept.family;
+    kept.coats = JSON.stringify({ a: 'black' });
+    ({ own, run, all } = await opened(true, wide));
+    heard.calm({ payload: true });
+    heard.spread({ payload: 'wide' });
+    send(['b', 'work']);
+    advance(5_000, steady);
+    send(['b', 'work'], ['a', 'work']);
+    const cat = all.get('a');
+    for (let t = 0; t < 4_000; t += 50) {
+      advance(50, steady);
+      if (cat.on && !cat.move) without++;
+    }
+    assert.ok(cat.on && cat.move && cat.lifted != null && !cat.body.classList.contains('out'), `on ${wide} points: ${cat.coat} in ${cat.move}, on ${cat.on?.thing.kind}, up ${cat.up}`);
+  }
+  assert.ok(without, 'none was up there before there was a picture of it');
+  dyer.takes = 60;
 
   // It cannot be dyed after all: then it is shown as the tuxedo it is made of, and nothing stops.
   forgets();

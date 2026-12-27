@@ -476,6 +476,7 @@ function gathers(now) {
   const many = cats.size;
   tends(false);
   if (cats.size > many) saves(); // somebody came
+  else shares(); // or has gone
   for (const cat of cats.values()) {
     if (!cat.aide && little(cat) && cat.home != null && now - (cat.flitted ?? -RESEATS) >= RESEATS && Math.abs(cat.home - anchor(cat)) > LEASH) flits(cat, now, 100);
   }

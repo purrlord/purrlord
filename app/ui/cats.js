@@ -2996,6 +2996,10 @@ class Cat {
       warm(move);
       return hurries(move);
     }
+    if (this.fades) { // it has another coat now, see `swap`, or its own again and is still in the same picture
+      this.fades = false;
+      this.body.classList.remove('out');
+    }
     const m = MOVES[move];
     const across = m.cols || (this.step && this.step.layer ? m.n : 0); // so many frames are in a row of a strip that is a layer
     if (move !== this.move || across !== this.across) {
@@ -3006,10 +3010,6 @@ class Cat {
       this.frame = -1;
       dress(this.pic, move, across);
       room(0); // the one it was in may go
-      if (this.fades) { // it has another coat now, see `swap`
-        this.fades = false;
-        this.body.classList.remove('out');
-      }
       this.face();
       const inGlass = glazed(move);
       this.el.classList.toggle('dipped', inGlass);
@@ -3308,7 +3308,9 @@ function greets(s) {
   }
   remains(cat);
   cat.label(s);
-  if (cat.stale) setTimeout(() => redress(cat)); // it was changed on its way out
+  const { self } = cat;
+  if (self.id && !family.cats.includes(self)) setTimeout(() => (relieves(cat, self), saves())); // it was sent away on its way out: somebody else has that session now
+  else if (cat.stale) setTimeout(() => redress(cat)); // or changed
 }
 
 /* The sessions changed: new ones get a cat, the others change what they do, and the missing ones leave. Their agents come

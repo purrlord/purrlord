@@ -171,7 +171,8 @@ function amends({ id, what, to }) {
     return saves();
   }
   const one = family.cats.find((each) => each.id === id);
-  const cat = one && [...cats.values()].find((each) => each.self === one);
+  const those = one ? [...cats.values()].filter((each) => each.self === one) : []; // two, when it leaves as one of the house and a session has it already
+  const cat = those.find((each) => each.state !== 'gone') ?? those[0];
   if (one && what === 'name') {
     one.name = tidy(to);
     if (cat?.session) cat.label(cat.session);
@@ -180,10 +181,10 @@ function amends({ id, what, to }) {
     else one.nature = to;
   } else if (one && what === 'coat' && COATS.includes(to)) {
     one.coat = to;
-    if (cat) redress(cat);
+    those.forEach(redress);
   } else if (one && what === 'age' && !cat?.aide) { // an agent never is a grown one
     one.kit = to === 'kitten';
-    if (cat) redress(cat);
+    those.forEach(redress);
   } else if (one && what === 'leave') {
     family.cats.splice(family.cats.indexOf(one), 1);
     for (const each of Object.keys(family.who)) if (family.who[each] === one && each !== cat?.id) delete family.who[each];
