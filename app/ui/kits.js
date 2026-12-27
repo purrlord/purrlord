@@ -56,7 +56,7 @@ function swap(cat, coat, now, baby = young(cat.coat)) {
   if (to === cat.coat || !SCRIPTS[to]) return;
   const was = cat.coat;
   const grows = baby !== young(was); // or the other way round
-  if (cat.sport) retire(cat, now);
+  if (cat.sport) retire(cat, now, true);
   if (cat.prop) cat.prop.remove();
   cat.aside(0);
   if (cat.place) vacate(cat);
@@ -335,7 +335,7 @@ const strides = (coat) => REACHED * toddle(coat).speed;
 
 /* Powder too far off for it: it looks there for a while, and sniffs. */
 function gazes(cat, mine, now) {
-  if (cat.sport) retire(cat, now);
+  if (cat.sport) retire(cat, now, true);
   cat.rouse(now, 'nip');
   cat.script = (function* () {
     const flip = faces(cat, mine.x);

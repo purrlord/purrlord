@@ -466,7 +466,7 @@ function* dabbed(cat, r) {
 function shies(cat, r, now, hit) {
   if (!r.met.has(cat)) r.met.set(cat, { fled: false, runs: false, wet: false });
   if (!calm) douses(cat);
-  if (cat.sport) retire(cat, now);
+  if (cat.sport) retire(cat, now, true);
   cat.rouse(now, 'water');
   cat.script = calm ? endures(cat, r) : hit ? flees(cat, r) : wary(cat, r);
   cat.next(now);

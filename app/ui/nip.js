@@ -78,7 +78,7 @@ function strew(cat, now) {
     const { one, off: to } = open.sort((a, b) => (Math.abs(a.one.many - b.one.many) > 1 ? a.one.many - b.one.many : way(a) - way(b)))[0] || { off: lane(x) - x }; // on its own side, unless two more sit there
     if (one) Object.assign(one, { many: one.many + 1, far: Math.abs(to), wide });
     if (Math.abs(to) > NOSE + 20 && !calm) heaps.push([to - Math.sign(to) * NOSE, 0.7]);
-    if (each.sport) retire(each, now);
+    if (each.sport) retire(each, now, true);
     each.rouse(now, 'nip');
     each.script = calm ? tipsy(each, mine) : high(each, mine, x + to);
     each.next(now);

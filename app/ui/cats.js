@@ -2103,8 +2103,9 @@ function limn(cat, r) {
   shade.style.opacity = '';
 }
 
-/* A cat is done with the game: it is where it stands, and from there it does what its session is doing by then. */
-function retire(cat, now) {
+/* A cat is done with the game: it is where it stands, and from there it does what its session is doing by then. Or something
+   else is `asked` of it at once, and whoever asks tells it what: else it might have jumped off already. */
+function retire(cat, now, asked) {
   const b = cat.sport;
   if (!b) return;
   if (rod && rod.held === cat) loose(rod);
@@ -2116,6 +2117,7 @@ function retire(cat, now) {
   cat.grip.style.transformOrigin = '';
   cat.shade.style.opacity = '';
   cat.step = null;
+  if (asked) return void cat.el.classList.remove('playing');
   cat.script = rested(cat);
   cat.next(now);
 }
@@ -2461,6 +2463,10 @@ class Cat {
     this.taken = this.x;
     this.step = null;
     this.queued = null; // what it was waiting for a picture for: that would come while it is in hand
+    if (this.arc) { // it was about to jump when it was pressed
+      [this.arc, this.late] = [null, false];
+      this.el.classList.remove('leaping');
+    }
     this.held = true;
     this.wake = Infinity;
     if (this.busy) this.shade.style.transform = ''; // taken up while it is petted or played with: that is over
@@ -3638,19 +3644,18 @@ function choose(kind, now) {
   const here = cats.get(cat.id) === cat && cat.state !== 'gone' && !cat.held && !cat.hung; // or it went meanwhile
   if (kind === 'profile') return void (cat.self.id && invoke('profile', { id: cat.self.id }), shut(kind)); // so is this one
   if (kind === 'photo') return void (shut(kind), photograph(cat)); // everybody goes on with what they are at
-  if (here && kind !== 'go' && cat.arc) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high); // it was on its way down from somewhere
+  if (here && kind !== 'go') alights(cat, now); // it was on its way up or down
   const again_ = spraying() && kind === 'spray';
   if (spraying()) quit(again_ ? 'again' : 'other', now); // chosen once more it is put away
   if (here && TOYS.includes(kind) && !again_) bait(cat, now, kind); // before the menu goes: the strip goes on taking clicks without a gap
   shut(kind);
   if (here && calm && rod?.cat === cat && kind !== 'go' && !TOYS.includes(kind)) quit('other', now); // with less movement it was the only one who looked at the ball
   if (here && kind === 'pet') {
-    if (cat.sport) retire(cat, now);
+    if (cat.sport) retire(cat, now, true);
     cat.treat(kind, now);
   }
   if (here && kind === 'nip') {
     if (rod) quit('other', now); // the ball was still out
-    if (cat.sport) retire(cat, now);
     strew(cat, now);
   }
   if (kind === 'go') visit(cat);
@@ -3678,7 +3683,7 @@ function shut(why) {
 function bait(cat, now, kind = 'rod') {
   if (rod) quit('other', now); // the ball was still out
   if (nip) sweep('other', now);
-  if (cat.sport) retire(cat, now);
+  if (cat.sport) retire(cat, now, kind !== 'spray' || !young(cat.coat)); // a kitten goes on with what it does, see below
   fetches(cat, kind); // a finger comes to nothing in the menu before it chooses
   const [line, toy] = [document.createElement('div'), document.createElement('div')];
   line.className = kind === 'ball' ? 'spot' : 'line';
@@ -3933,7 +3938,7 @@ function lift() {
   if (cats.get(cat.id) !== cat || cat.state === 'gone' || cat.hung || paused) return; // it went meanwhile
   const thing = cat.on?.thing;
   if (thing?.glass && !cat.pours && over(y) < thing.h / 2) return hold(thing, x); // it is the bowl that is taken hold of down there, and the cat comes along in it
-  if (cat.sport) retire(cat, performance.now()); // a game got hold of it meanwhile
+  if (cat.sport) retire(cat, performance.now(), true); // a game got hold of it meanwhile
   carried = cat;
   cat.pick(performance.now(), x, over(y));
   stage.classList.add('carry');

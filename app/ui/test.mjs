@@ -4127,9 +4127,9 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   send('rest', 'rest', 'rest', 'rest');
   for (const cat of cats.values()) cat.self.nature = 'tease';
   advance(12_000, look);
-  const trips = rounds(60);
+  const trips = rounds(120); // in one hour they may all have been short ones
   assert.equal(new Set(trips.map(({ c }) => c.coat)).size, 4, 'all four do it');
-  assert.ok(trips.length >= 8 && trips.length <= 80, `${trips.length} times in an hour, the four of them`);
+  assert.ok(trips.length >= 16 && trips.length <= 160, `${trips.length} times in two hours, the four of them`);
   for (const { c, far, sat, moves, ms } of trips) {
     assert.ok(far >= 57 && far <= 231 && sat >= 2_400 && sat < 23_000 && ms < 34_000, `${c.coat}: ${Math.round(far)} points, sat for ${sat} ms, back after ${ms}`);
     assert.deepEqual([...moves].map((name) => name.split('-')[1]).filter((name) => !['walk', 'groom'].includes(name)), [], 'empty-handed, and in no hurry');
@@ -8341,6 +8341,93 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.equal(all.size, 0, 'everybody has left');
   }
 
+  // The menu is up already when a cat begins something, and then a choice is made in it.
+  const chosen = (cat, kind) => {
+    if (kind === 'age') young.set(cat.id, !young.get(cat.id));
+    heard.point({ payload: { x: cat.where(now), y: 20 } });
+    run("menu = { cat: cat_, rows: [], el: document.createElement('div') }; choose(kind_, now_)", { cat_: cat, kind_: kind, now_: now });
+    look();
+  };
+  const [as, puts] = [new Map(young), () => { run("if (rod) quit('escape', now_); if (nip) sweep('press', now_)", { now_: now }); }];
+
+  // On its way up the tower in more than one jump it is there at once, and does not do the next jump in the coat it had.
+  let between = 0;
+  for (let n = 0; n < 12 && between < 3; n++) {
+    crowd(...crew.map(({ id }) => id).filter((id) => !young.get(id)));
+    for (let t = 0; t < 400_000 && between < 3; t += 48) {
+      advance(48, steady);
+      const cat = [...all.values()].find((each) => each.arc?.place && each.arc.place !== each.place && !young.get(each.id) && each.state !== 'gone');
+      if (!cat) continue;
+      chosen(cat, 'age');
+      assert.ok(!cat.arc || cat.arc.move.startsWith(`${cat.coat}-`));
+      between++;
+      advance(20_000, steady);
+      chosen(cat, 'age');
+      heard.point({ payload: null });
+      advance(20_000, steady);
+    }
+    crowd();
+    advance(60_000, steady);
+  }
+  assert.ok(between, 'somebody went up in more than one jump');
+
+  // In the middle of a game, where it would take its run into the wheel: what is asked of it is done, and it does not jump first.
+  does('e', 'work', 'run');
+  crowd('e');
+  advance(30_000, steady);
+  const [runner, wheel_] = [all.get('e'), run("things.get('wheel')")];
+  assert.equal(runner.on?.thing, wheel_);
+  for (const kind of ['calico', 'age', 'spray', 'nip', 'age', 'pet', 'nip', 'rod', 'laser', 'spray', 'tuxedo']) { // for a while it is a kitten
+    settle(runner);
+    run("bait(cat_, now_, 'ball')", { cat_: runner, now_: now });
+    advance(3_000, steady);
+    for (let t = 0; t < 20_000 && (runner.arc || !runner.sport || runner.sport.air); t += 48) advance(48, steady);
+    const by = run('within')(wheel_.x + 150);
+    Object.assign(runner.sport, { x: by, mode: 'sit' });
+    chosen(runner, kind);
+    assert.ok(Math.abs(runner.where(now) - by) < 1, `${kind}: it is where it stood`);
+    const at = { pet: 'pet', nip: 'nip', rod: 'play', laser: 'play' }[kind];
+    assert.ok(runner.arc ? !at && kind !== 'spray' && runner.arc.move.startsWith(`${runner.coat}-`) : !at || runner.busy === at, `${kind}: only with another look it goes on with what it does, and then it jumps in that`);
+    assert.equal(Boolean(runner.sport), at === 'play' || (kind === 'spray' && runner.busy === 'play'));
+    assert.equal(runner.el.classList.contains('playing'), Boolean(runner.sport), 'and has its tag again');
+    advance(150, steady);
+    if (at) assert.ok(!runner.arc && runner.busy === at, `${kind}: and it is still at it`);
+    puts();
+    heard.point({ payload: null });
+    advance(30_000, steady);
+    assert.ok(!runner.el.classList.contains('playing') && !runner.busy, `${kind}: it is done with that`);
+  }
+
+  // It is pressed just when it is about to jump: it comes along in the hand, and is not off first.
+  settle(runner);
+  does('e', 'rest', 'rest');
+  crowd('e');
+  for (let i = 0; i < 3; i++) {
+    let spot;
+    for (let t = 0; t < 60_000 && !(spot = !runner.arc && !runner.busy && runner.step?.to == null && [24, 40, 12, 60].map((up) => [runner.where(now), floor - 8 - runner.up - up]).find(([x, y]) => run('under')(x, y, now) === runner)); t += 250) advance(250, steady);
+    heard.point({ payload: { x: spot[0], y: spot[1] } });
+    stage.heard.pointerdown(press(...spot));
+    run('cat_.script = (function* () { yield hop(cat_, { x: within(cat_.x - 150), up: 0 }); yield* does(cat_); })(); cat_.next(now_)', { cat_: runner, now_: now });
+    assert.ok(runner.arc, 'it gathers itself');
+    advance(100, steady);
+    assert.ok(runner.arc && !runner.held);
+    advance(100, steady);
+    assert.ok(!runner.arc && runner.held && runner.hung, 'it is in hand');
+    for (let k = 1; k <= 8; k++) {
+      stage.heard.pointermove({ clientX: spot[0] + 10 * k, clientY: spot[1] - 10 * k, buttons: 1 });
+      advance(100, steady);
+      assert.match(runner.move, /^tuxedo-hang/);
+      assert.ok(Math.abs(runner.x - spot[0] - 10 * k) < 60, 'and it comes along');
+    }
+    stage.heard.pointerup({});
+    heard.point({ payload: null });
+    advance(10_000, steady);
+    assert.ok(!runner.held && !runner.hung && !runner.el.classList.contains('leaping'));
+  }
+  crowd();
+  advance(60_000, steady);
+  assert.deepEqual([...young], [...as]);
+
   // Started again, everybody is as old as it was made, and nobody else is.
   const kits_ = each_('kit');
   assert.deepEqual(['a', 'b', 'd', 'f', 'y', 'z', 'x'].map((id) => kits_[id]), [true, false, true, false, true, false, true]);
@@ -8756,7 +8843,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
 
   // The same calico that lives here, for the same time, with one nature after the other. How often did it do what?
   const counted = {};
-  const hours = Number(process.env.NATURES) || 6;
+  const hours = Number(process.env.NATURES) || 9; // in six it is the other way round by chance once in some hundred times
   for (const kind of KINDS) {
     const cat = await alone(kind, { id: 'house:1', up: true });
     const n = (counted[kind] = Object.fromEntries(['groom', 'sleep', 'walk', 'flop', 'scratch', 'tower', 'wheel', 'bowl', 'airs'].map((each) => [each, 0])));

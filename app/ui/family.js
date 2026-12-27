@@ -212,7 +212,7 @@ function redress(cat) {
   if (cat.stale) return;
   if (cat.held || cat.hung) return void setTimeout(() => redress(cat), 300);
   const now = performance.now();
-  if (cat.arc) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high);
+  alights(cat, now);
   if (menu?.cat === cat) shut('changed');
   swap(cat, cat.self.coat, now, cat.self.kit);
   poke();

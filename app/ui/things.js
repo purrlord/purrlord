@@ -1328,6 +1328,12 @@ function arrive(cat, now, place, x, up) {
   if (cat.lifted == null && cat.move) cat.lift(MOVES[cat.move].tall[cat.frame]); // it goes out of sight as it stands. One that has just come may have no picture yet
 }
 
+/* Something else is asked of one that jumps: it is where it was going at once, also where that takes one jump after the
+   other. Else it would be off again by then, and do the next one in the coat it had. */
+function alights(cat, now) {
+  for (let i = 0; cat.arc && i < 9; i++) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high);
+}
+
 /* First each tag is cut down to what is to be there of it, see amount(). A cat that has none now takes no room, and one
    that has only a name takes as much as that. A tag covers no other tag and no other cat. On the furniture there are
    several places for one, see `spots`; if none of them is free the tag is cut down to its first line, but never the
