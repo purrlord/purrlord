@@ -57,6 +57,9 @@ for (const el of all('[data-one]')) el.addEventListener('change', () => pick(`${
 addEventListener('keydown', () => document.documentElement.classList.add('keys'), true);
 addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'), true);
 
+// The web view's own menu (Reload and the like) has no business here, except where somebody writes and may want to paste.
+addEventListener('contextmenu', (event) => event.target.type === 'text' || event.preventDefault());
+
 /* While the other side waits for keys, all that are pressed go there: which are held, the place of the one that is pressed
    with them, and the number of the sign on it. Escape alone leaves it as it was. */
 let listens = false;

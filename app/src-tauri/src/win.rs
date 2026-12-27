@@ -206,7 +206,12 @@ pub fn scale(window: &WebviewWindow, screen: f64) -> f64 {
             LARGER.store((scale / own).to_bits(), Ordering::Relaxed);
         }
     });
-    screen * f64::from_bits(LARGER.load(Ordering::Relaxed)).max(1.0)
+    screen * larger()
+}
+
+/// How much larger pages are drawn because of the size of text that was chosen for the whole system.
+pub fn larger() -> f64 {
+    f64::from_bits(LARGER.load(Ordering::Relaxed)).max(1.0)
 }
 
 /// The screen that has this spot on it.

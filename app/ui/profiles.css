@@ -14,6 +14,16 @@ body.alone {
   --high: 390px;
 }
 
+/* What the cat in front is like and what it looks like stand side by side. Where there is less room than that, as with larger
+   text in all of Windows on a small screen, the page can be moved sideways. */
+html {
+  overflow-x: auto;
+}
+
+body {
+  min-width: 700px;
+}
+
 main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

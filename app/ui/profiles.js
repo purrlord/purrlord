@@ -4,7 +4,7 @@
 const the = (id) => document.getElementById(id);
 const [list, add, one, called, leave, asked] = ['cats', 'add', 'one', 'called', 'leave', 'asked'].map(the);
 const CHOICES = {
-  coat: { box: the('coats'), from: ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'].map((each) => [each, `menu.${each}`]) },
+  coat: { box: the('coats'), from: ['tabby', 'calico', 'cheese', 'tuxedo', ...DYED].map((each) => [each, `menu.${each}`]) },
   age: { box: the('ages'), from: [['grown', 'profiles.adult'], ['kitten', 'profiles.kitten']] },
   nature: { box: the('natures'), from: ['tease', 'lovebug', 'lookout', 'rascal', 'lounger', 'neatnik'].map((each) => [each, `menu.${each}`]) },
 };
@@ -59,8 +59,8 @@ called.addEventListener('change', () => {
   names(called.value);
   had = null;
 });
-called.addEventListener('keydown', ({ key, isComposing }) => {
-  if (isComposing) return; // Enter ends a syllable first
+called.addEventListener('keydown', ({ key, keyCode, isComposing }) => {
+  if (isComposing || keyCode === 229) return; // Enter ends a syllable first, or a choice of characters: WebKit says that only with this number
   if (key === 'Escape' && had != null) {
     names((called.value = had));
     had = null;

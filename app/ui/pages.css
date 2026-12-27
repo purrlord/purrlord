@@ -70,6 +70,10 @@ body {
   overflow-x: clip;
 }
 
+html {
+  overscroll-behavior: none; /* over the wall there is nothing of its color to be pulled down */
+}
+
 body {
   position: relative;
   isolation: isolate;
@@ -409,6 +413,14 @@ button:disabled {
 
 /* With the system's own few colours, as Windows has them for who sees badly, all grounds are of one colour. */
 @media (forced-colors: active) {
+  .tag {
+    border: 1px solid;
+  }
+
+  .tag.wait {
+    forced-color-adjust: none; /* it is about its being yellow */
+  }
+
   .stroke::after,
   .words .word::before,
   .tick input:checked,

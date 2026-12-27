@@ -402,7 +402,12 @@ fn make(app: &AppHandle, name: &str, title: &str, [wide, tall]: [f64; 2]) -> tau
     let title = app.state::<Arc<Shared>>().language().say(title);
     let theme = app.webview_windows().values().next().and_then(|other| other.theme().ok()).unwrap_or(Theme::Light);
     let page = WebviewUrl::App(format!("{name}.html").into());
-    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide, tall).min_inner_size(wide, LOWEST).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
+    // Whoever has all text larger in Windows has the pages larger too, and there is to be as much in a window as ever.
+    #[cfg(windows)]
+    let larger = crate::win::larger();
+    #[cfg(not(windows))]
+    let larger = 1.0;
+    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide * larger, tall * larger).min_inner_size(wide, LOWEST).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
     #[cfg(windows)]
     crate::win::heed(&window);
     let (its, own) = (app.clone(), window.clone());

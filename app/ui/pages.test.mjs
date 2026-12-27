@@ -363,6 +363,14 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   assert.deepEqual([called.value, told()], ['', ['c1 name ']]);
   heard.family({ cats: [FIRST, SECOND], full: false });
 
+  // An Enter that ends a syllable, or a choice of characters, is not yet for the field.
+  called.focus();
+  key('Enter', { isComposing: true });
+  key('Enter', { keyCode: 229 });
+  assert.equal(El.focused, called);
+  key('Enter', { keyCode: 13 });
+  assert.equal(El.focused, null);
+
   // One that is fond of you leaves only when that is said twice, any other at once. The keyboard goes to the next one.
   const [ends, sure] = [$('#rest'), $('#asked')];
   $('#leave').click();
@@ -549,6 +557,17 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
     await settle();
     assert.equal($('#stage').querySelectorAll('img')[0].src, `sprites/${src}.webp`);
   }
+  assert.deepEqual($('#coats').kids.map((each) => each.kids[0].value), ['tabby', 'calico', 'cheese', 'tuxedo'], 'and none is offered that it cannot make');
+}
+
+{ // The web view's own menu comes up only where somebody writes.
+  const { $, own } = await opens('profiles', 'en', {}, HOME());
+  const stopped = (target) => {
+    let stops = false;
+    own.fire('contextmenu', { target, preventDefault: () => (stops = true) });
+    return stops;
+  };
+  assert.deepEqual([$('#called'), $('#leave'), $('#stage'), $('#cats input')].map(stopped), [false, true, true, true]);
 }
 
 { // Which screen: nothing is asked with one, and with more there are those that are there, whenever one comes or goes.

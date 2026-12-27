@@ -1152,3 +1152,10 @@ body {
     transform: none;
   }
 }
+
+/* In a contrast theme of Windows all has the same few colors. Whose turn it is is still to be seen from afar. */
+@media (forced-colors: active) {
+  .tag.wait {
+    forced-color-adjust: none;
+  }
+}
