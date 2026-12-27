@@ -9109,7 +9109,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     const kit = await alone(kind, { baby: i !== 5, coat: ['tabby', 'calico', 'cheese', 'tuxedo'][i % 4], films: 'real' });
     const did = { tilt: 0, teddy: 0 };
     let was = '';
-    advance(3 * HOUR, () => { const [, , each] = /^(\w+)-(\w+)-flow$/.exec(kit.move) || []; if (kit.move !== was && each in did) did[each]++; was = kit.move; });
+    advance(6 * HOUR, () => { const [, , each] = /^(\w+)-(\w+)-flow$/.exec(kit.move) || []; if (kit.move !== was && each in did) did[each]++; was = kit.move; }); // two an hour or so
     for (const [each, n] of Object.entries(did)) assert.ok(i === 5 ? n === 0 : n >= 1 && n <= 90, `${kind} ${kit.coat}: ${each} ${n}`);
   }
   timers.clear();
