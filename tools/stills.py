@@ -29,14 +29,14 @@ POSES = {
     "loaf": ("bread-flow", "loaf-flow", 0.7),
 }
 ONE = {
-    "sits": "cheese-rump-flow",
-    "codes": "tabby-code-flow",
-    "thinks": "cheese-think-flow",
-    "rings": "calico-bell-flow",
-    "kitten-codes": "tabbykit-code-flow",
-    "sends": "gray-think-flow",
-    "naps": "calico-sleep-flow",
-    "kitten-naps": "cheesekit-sleep-flow",
+    "sits": ("cheese-rump-flow", 0),
+    "codes": ("tabby-code-flow", 0),
+    "thinks": ("cheese-think-flow", 0),
+    "rings": ("calico-bell-flow", 0),
+    "kitten-codes": ("tabbykit-code-flow", 0),
+    "sends": ("gray-think-flow", 10),  # with a paw at its chin
+    "naps": ("calico-sleep-flow", 0),
+    "kitten-naps": ("cheesekit-sleep-flow", 0),
 }
 MUG = ("shoves", "tabby-cup-flow", 29)  # the frame in which the paw is on it
 
@@ -171,7 +171,7 @@ def furniture():
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     cats()
-    for name, film in ONE.items():
-        save(still(film)[0], name)
+    for name, of in ONE.items():
+        save(still(*of)[0], name)
     save(shoving(*MUG[1:]), MUG[0])
     furniture()

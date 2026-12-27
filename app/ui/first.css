@@ -117,16 +117,23 @@ footer button:disabled {
   visibility: hidden;
 }
 
+#back {
+  grid-area: 1 / 3;
+}
+
 #next {
+  grid-area: 1 / 4;
   min-width: 88px;
 }
 
 #skip {
+  grid-area: 1 / 1;
   margin-left: -13px;
 }
 
-/* How far it is: tracks of a cat, left and right by turns. */
+/* How far it is: tracks of a cat, left and right by turns. They are in the middle of the window, whatever the buttons take. */
 .steps {
+  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   gap: 8px;
   justify-self: center;

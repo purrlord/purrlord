@@ -77,7 +77,7 @@ function goes() {
   const next = all[all.indexOf(cat.id) + 1] ?? all[all.indexOf(cat.id) - 1];
   amend(cat.id, 'leave');
   if (next) turns(next);
-  (next ? seats.get(next).input : add).focus(); // or the keyboard would be nowhere
+  (!next ? add : all.length > 2 ? seats.get(next).input : called).focus(); // or the keyboard would be nowhere: one that is alone is not on the wall
 }
 leave.addEventListener('click', () => {
   if (!cat.fond) return goes();
@@ -95,6 +95,7 @@ asked.addEventListener('keydown', ({ key }) => key === 'Escape' && stays());
 /* Another one is looked at. */
 function turns(id) {
   if (document.activeElement === called) called.blur(); // which ends what was written there
+  had = null; // a name that was put back by hand did not change, and nothing was said about it
   asks(false);
   cat = news.cats.find((each) => each.id === id);
   fills();
@@ -109,7 +110,7 @@ function fills() {
   fits();
   const is = { coat, nature, age: kit ? 'kitten' : 'grown' };
   for (const [what, { from }] of Object.entries(CHOICES)) for (const [value, word, { input, looks, reads }] of from) {
-    input.checked = value === is[what];
+    if (value === is[what]) input.checked = true; // and the others go off by themselves
     reads(say(word));
     if (looks) poses(looks, 'loaf', value, kit, 0.62);
     if (what === 'age') input.disabled = aide; // whose session is an agent of another one is always small
@@ -175,7 +176,12 @@ add.addEventListener('click', () => {
   amend('', 'add');
 });
 spoken = draws;
-shown = floor.starts; // whether anything is to move may be another now
+/* This comes whenever somebody turns to the window too, and the cat is not to jump back for that. */
+let calm = null; // whether nothing was to move, as it was said last
+shown = (now) => {
+  if (now.calm !== calm) floor.starts();
+  calm = now.calm;
+};
 async function hears() {
   const said = await invoke('household');
   [news, about] = [said?.news ?? news, said?.about ?? about];

@@ -1,6 +1,7 @@
 /* The settings: one part of them at a time, and what is chosen there by looking at it. All else is in pages.js. */
 const tabs = [...all('[role="tab"]')];
 function opens(tab) {
+  if (listens) pick('keys-back'); // what is said about the keys is out of sight then
   for (const each of tabs) {
     each.setAttribute('aria-selected', each === tab);
     each.tabIndex = each === tab ? 0 : -1;

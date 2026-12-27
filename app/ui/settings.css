@@ -112,7 +112,8 @@ header .tick {
 
 /* How much the tags say. */
 .scene.tags {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(4, max-content);
+  justify-content: space-between;
 }
 
 .tags .stands {
@@ -124,6 +125,7 @@ header .tick {
 .tags .tag {
   max-width: 100%;
   margin-bottom: 8px;
+  translate: var(--head, 0) 0; /* over its head, and not over the middle of it */
 }
 
 .does {
@@ -134,7 +136,7 @@ header .tick {
 /* The furniture: all there is, and in what is up there is a cat. */
 #things .scene {
   grid-template-columns: repeat(3, max-content);
-  grid-template-rows: 176px auto;
+  grid-template-rows: 188px auto; /* the gap in `.kind` takes half of itself from the first of them */
   justify-content: space-between;
 }
 
@@ -175,6 +177,12 @@ header .tick {
 
 .pick input:checked ~ .stands .sight {
   opacity: 1;
+}
+
+/* What is away has no more shade than that. */
+.looks .pick input:not(:checked) ~ .stands::before,
+.glass:not(:has(:checked)) .stands::before {
+  opacity: 0.45;
 }
 
 .stands > .guest {

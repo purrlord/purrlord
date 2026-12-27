@@ -6,7 +6,8 @@
 
 In such a picture a hind paw or the tail is often the lowest thing, and the back is ten points over it. The app lets
 the picture down and brings the shade up to it by this much (show() in cats.js). Run it after new strips of these moves
-have come in: a new strip has none until then.
+have come in: a new strip has none until then. The films in HIGH are let down too: all of the cat is over the ground in
+them, by what `low` says.
 """
 import json
 import pathlib
@@ -20,6 +21,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 UI = ROOT / "app/ui/sprites"
 ON_ITS_BACK = re.compile(r"^((tabby|calico|cheese|tuxedo)-(roll|tumble|daze|flop|rub)|\w+kit-roll)-flow")
+HIGH = ["tuxedo-think-flow"]  # its tail hangs down in the first frames, which put the paws over the ground, and then it is drawn in
 BROAD = 0.22  # of the width of the cat: a row filled in one piece for so long is its body, and one below that a paw or the tail
 LEAST = 2  # points: less than this is left as it is
 UPRIGHT = 1.6  # times as high as the lowest picture: it is still on its feet, and what is over the ground is its belly
@@ -68,7 +70,7 @@ def main():
     text, at, end, found = moves()
     jobs = [(name, m) for name, m in found.items() if m.get("cols") and ON_ITS_BACK.search(name)]
     with ProcessPoolExecutor(3) as pool:
-        for name, high in pool.map(backs, jobs):
+        for name, high in [*pool.map(backs, jobs), *((name, found[name]["low"]) for name in HIGH)]:
             high = [int(v) if v == int(v) else v for v in high] if max(high) >= LEAST else None
             print(f"{name:26}", f"up to {max(high)} over the ground" if high else "on the ground")
             for info, file in ((found[name], None), (None, ROOT / f"art/staging/{name}/move.json")):

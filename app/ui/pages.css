@@ -19,7 +19,7 @@
   --pick: hsl(222 40% 84%); /* text that is marked */
   --shade: hsl(220 30% 8% / 0.3); /* under what stands there, as on the strip */
   --heart: hsl(350 76% 62%);
-  --heart-none: hsl(222 12% 82%);
+  --heart-none: hsl(222 12% 58%);
   /* the tags, as on the strip (cats.css) */
   --ink: hsl(222 24% 14%);
   --ink-text: hsl(220 20% 96%);
@@ -46,7 +46,7 @@
     --pick: hsl(222 24% 42%);
     --shade: hsl(222 30% 4% / 0.5);
     --heart: hsl(350 80% 70%);
-    --heart-none: hsl(222 8% 42%);
+    --heart-none: hsl(222 8% 54%);
     --rim: hsl(220 20% 96% / 0.14); /* round a dark tag, or its edge is lost */
   }
 }
@@ -179,11 +179,20 @@ button:hover,
   background: var(--press);
 }
 
+button:active,
+.one:active {
+  background: var(--line);
+}
+
 button.main {
   border-color: var(--mark);
   background: var(--mark);
   color: var(--on-mark);
   font-weight: 600;
+}
+
+button.main:active {
+  opacity: 0.8;
 }
 
 button.quiet {
@@ -321,6 +330,11 @@ button:disabled {
 
 .pick input:disabled ~ .word {
   color: var(--text-2);
+}
+
+/* The other one cannot be had. */
+.pick input:disabled:not(:checked) ~ .word {
+  opacity: 0.45;
 }
 
 /* The stroke of ink: under what stands there if something does, and under the word if not. */

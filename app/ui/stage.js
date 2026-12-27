@@ -3,6 +3,7 @@
    films of the one before go as soon as those of the next are there, so the floor is never empty. */
 const SHOWS = { tease: ['rump', 'rump'], lovebug: ['greet', 'snug'], lookout: ['meer', 'meer'], rascal: ['crab', 'crab'], lounger: ['splat', 'nod'], neatnik: ['leg', 'wash'] }; // nature -> what a grown one does and what a kitten does
 const LARGE = { grown: 1.2, kitten: 1.35 }; // 1 is as on the strip
+const CALM = { greet: 28, crab: 30, wash: 64 }; // the frame in which it is what it is, of a film that does not stay in one
 const BEAT = 1000 / 24; // ms: a frame of a film
 const STAYS = 2000; // ms: in the frame in which it is what it is
 const PAUSES = 3500; // ms: before it does that again
@@ -74,7 +75,10 @@ function stage(box) {
     clearTimeout(timer);
     if (!on) return;
     const { steps } = on;
-    if (still || SYSTEM.matches) return draws(steps.find(({ ms }) => ms > BEAT) ?? steps[0]);
+    if (still || SYSTEM.matches) {
+      const calm = steps.find(({ ms }) => ms > BEAT) ?? steps.find(({ frame }) => frame === CALM[is.split('-')[1]]) ?? steps[0];
+      return draws({ ...calm, far: on.all / 2 });
+    }
     draws(steps[0]);
     if (!document.hidden) timer = setTimeout(() => goes(0, performance.now()), after);
   }
@@ -90,7 +94,8 @@ function stage(box) {
       box.replaceChildren();
     },
     async shows({ coat, kit, nature }) {
-      const name = `${coat}${kit ? 'kit' : ''}-${SHOWS[nature][Number(kit)]}-flow`;
+      const film = (of) => `${of}${kit ? 'kit' : ''}-${SHOWS[nature][Number(kit)]}-flow`;
+      const name = film(window.MOVES[film(coat)] ? coat : DYES[coat].from); // an old web view cannot dye
       if (name === is) return;
       is = name;
       const steps = acts(name);
