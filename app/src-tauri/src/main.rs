@@ -153,6 +153,11 @@ impl Shared {
         std::array::from_fn(|i| self.standing[i].load(Ordering::Relaxed))
     }
 
+    /// Whether the cats hold still right now, if the page has said so already.
+    fn calm(&self) -> Option<bool> {
+        *self.calmed.lock().unwrap()
+    }
+
     /// Whether the strip is out of sight even while there are cats: it was hidden in the menu, or makes room for a film.
     fn away(&self) -> bool {
         #[cfg(windows)]
@@ -866,7 +871,7 @@ fn main() {
                         let _ = app.emit("tags", now.name());
                     }
                     "motion" => {
-                        let calm = !state.calmed.lock().unwrap().unwrap_or(false);
+                        let calm = !state.calm().unwrap_or(false);
                         *state.calmed.lock().unwrap() = Some(calm);
                         *state.calm.lock().unwrap() = Some(calm);
                         if let Some(file) = &kept {

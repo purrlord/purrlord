@@ -68,6 +68,7 @@ impl Items {
         let words = shared.language();
         let (tags, things) = (*shared.tags.lock().unwrap(), shared.things());
         let tongue = shared.tongue.lock().unwrap().name();
+        let calm = shared.calm().unwrap_or(false);
         self.toggle.set_text(words.say(if shared.hidden.load(Ordering::Relaxed) { "choices.show" } else { "choices.hide" }))?;
         self.photo.set_text(words.say("menu.photo"))?;
         self.amounts.set_text(words.say("choices.tags"))?;
@@ -76,7 +77,7 @@ impl Items {
             item.set_checked(each == tags)?;
         }
         self.motion.set_text(words.say("choices.calm"))?;
-        self.motion.set_checked(shared.calmed.lock().unwrap().unwrap_or(false))?;
+        self.motion.set_checked(calm)?;
         self.furniture.set_text(words.say("choices.things"))?;
         for ((item, name), up) in self.things.iter().zip(THINGS).zip(things) {
             item.set_text(words.say(&format!("choices.{name}")))?;
@@ -248,5 +249,14 @@ mod tests {
         assert_eq!(top(waiting, None, None).last(), Some(&line("bar", "")));
         assert_eq!(top(Vec::new(), None, Some("new".into())), [line("newer", "new")], "nobody waits, and there is nothing to draw a bar under");
         assert!(top(Vec::new(), None, None).is_empty());
+    }
+
+    /// Whoever changes the menu from another thread waits for the main one, and that may be waiting for the same lock: then all
+    /// of the app would stand still for good.
+    #[test]
+    fn nothing_is_locked_while_the_menu_is_changed() {
+        let own = include_str!("tray.rs").split("#[cfg(test)]").next().unwrap();
+        let both = |line: &&str| line.contains(".lock()") && ["set_text(", "set_checked(", "set_enabled(", "insert(", "remove_at("].iter().any(|change| line.contains(change));
+        assert_eq!(own.lines().filter(both).collect::<Vec<_>>(), [""; 0]);
     }
 }

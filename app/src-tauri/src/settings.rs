@@ -291,7 +291,7 @@ fn now(shared: &Shared) -> Now {
     Now {
         shown: !shared.hidden.load(Ordering::Relaxed),
         tags: shared.tags.lock().unwrap().name(),
-        calm: *shared.calmed.lock().unwrap(),
+        calm: shared.calm(),
         wheel,
         tower,
         bowl,
@@ -376,7 +376,10 @@ pub fn open(app: &AppHandle, name: &str) {
         match make(&app, name, title, [wide, tall]) {
             Ok(window) => {
                 std::thread::sleep(BLANK_MOST);
-                filled(&window);
+                // It may have been closed by then, and the name be that of the next one, which has nothing to show yet.
+                if window.is_visible().is_ok() {
+                    filled(&window);
+                }
             }
             Err(_) => {
                 BLANK.lock().unwrap().retain(|each| *each != name);
