@@ -146,7 +146,8 @@ header .tick {
 /* The furniture: all there is, and in what is up there is a cat. */
 #things .scene {
   grid-template-columns: repeat(3, max-content);
-  grid-template-rows: 188px auto; /* the gap in `.kind` takes half of itself from the first of them */
+  grid-template-rows: 176px auto;
+  row-gap: 24px; /* as in `.kind`, or half of the gap there would be taken from the first row */
   justify-content: space-between;
 }
 

@@ -19,7 +19,7 @@
   --pick: hsl(222 40% 84%); /* text that is marked */
   --shade: hsl(220 30% 8% / 0.3); /* under what stands there, as on the strip */
   --heart: hsl(350 76% 62%);
-  --heart-none: hsl(222 12% 58%);
+  --heart-none: hsl(222 12% 70%); /* to be counted, and yet unlike a full one for whoever does not see red */
   /* the tags, as on the strip (cats.css) */
   --ink: hsl(222 24% 14%);
   --ink-text: hsl(220 20% 96%);
@@ -46,7 +46,7 @@
     --pick: hsl(222 24% 42%);
     --shade: hsl(222 30% 4% / 0.5);
     --heart: hsl(350 80% 70%);
-    --heart-none: hsl(222 8% 54%);
+    --heart-none: hsl(222 8% 42%);
     --rim: hsl(220 20% 96% / 0.14); /* round a dark tag, or its edge is lost */
   }
 }
@@ -202,6 +202,10 @@ button.main:active {
 button.quiet {
   border-color: transparent;
   color: var(--text-2);
+}
+
+button.quiet:active {
+  color: var(--text); /* its gray would be too pale on that */
 }
 
 button:disabled {

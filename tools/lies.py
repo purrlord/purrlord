@@ -57,20 +57,24 @@ def backs(job):
             y -= 1
         up = m["tall"][f] > UPRIGHT * min(m["tall"])
         high.append(0 if up else max(0, (h - 1 - y) * m["h"] / h - 1))
-    # From one frame to the next it changes by a point at most, and is never more than it was drawn.
+    return name, gently(m, high)
+
+
+def gently(m, high):
+    """From one frame to the next it changes by a point at most, and is never more than it was drawn."""
     order = m["order"]
     pairs = list(zip(order, order[1:])) + ([(order[-1], order[0])] if m.get("loop") else [])
     for _ in high:
         for a, b in pairs + [(b, a) for a, b in pairs]:
             high[b] = min(high[b], high[a] + 1)
-    return name, [round(v * 2) / 2 for v in high]
+    return [round(v * 2) / 2 for v in high]
 
 
 def main():
     text, at, end, found = moves()
     jobs = [(name, m) for name, m in found.items() if m.get("cols") and ON_ITS_BACK.search(name)]
     with ProcessPoolExecutor(3) as pool:
-        for name, high in [*pool.map(backs, jobs), *((name, found[name]["low"]) for name in HIGH)]:
+        for name, high in [*pool.map(backs, jobs), *((name, gently(found[name], found[name]["low"][:])) for name in HIGH)]:
             high = [int(v) if v == int(v) else v for v in high] if max(high) >= LEAST else None
             print(f"{name:26}", f"up to {max(high)} over the ground" if high else "on the ground")
             for info, file in ((found[name], None), (None, ROOT / f"art/staging/{name}/move.json")):

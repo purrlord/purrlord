@@ -67,7 +67,7 @@ Purrlord는 도구들이 원래 디스크에 남기는 기록을 읽습니다. �
 Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and install Purrlord on this computer.
 ```
 
-처음 켜면 짧은 안내가 나와서 어떤 도구를 볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 우클릭 메뉴의 톱니를 눌러도 설정이 열립니다. 컴퓨터를 켤 때마다 고양이가 나오게 하려면 첫 안내나 설정에서 "컴퓨터 켜면 같이 켜기"를 켜세요. 처음에는 꺼져 있습니다. 지울 때는 이것을 도로 끄고 메뉴에서 종료한 다음 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다. 찍은 사진은 그림 폴더에 그대로 남습니다.
+처음 켜면 짧은 안내가 나와서 어떤 도구를 지켜볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 우클릭 메뉴의 톱니를 눌러도 설정이 열립니다. 컴퓨터를 켤 때마다 고양이가 나오게 하려면 첫 안내나 설정에서 "컴퓨터 켜면 같이 켜기"를 켜세요. 처음에는 꺼져 있습니다. 지울 때는 이것을 도로 끄고 메뉴에서 종료한 다음 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다. 찍은 사진은 그림 폴더에 그대로 남습니다.
 
 직접 빌드하려면 [Rust](https://rustup.rs) 1.92 이상, Node.js 20 이상, [pnpm](https://pnpm.io) 10 이상, 애플 명령줄 도구(`xcode-select --install`)가 필요합니다. 내려받는 양은 75MB쯤이고 대부분 그림입니다.
 
