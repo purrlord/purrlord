@@ -14,7 +14,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - A cat that joins a game no longer faces the wrong way for a moment
 - A tuxedo, black, gray or white cat that thinks at its laptop sits on the floor, and no longer a little above it. The eyes of a white one that washes with a hind leg in the air are no longer blue spots
 - On a computer set to reduce motion, the cats in the help held still even when you had them move in Purrlord. All the windows go by what you chose in the app now
-- With larger text set in Windows, the windows are larger too. In a contrast theme the bubble of a cat that waits for you is still yellow, and the others have an edge
+- With larger text set in Windows, the windows are larger too. In a contrast theme the bubble of a cat that waits for you is still yellow, the others have an edge, and the menu of a cat shows its hearts and what is chosen
 
 ## 1.2.1 (2026-12-26)
 

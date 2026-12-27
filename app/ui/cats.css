@@ -1153,11 +1153,18 @@ body {
   }
 }
 
-/* In a contrast theme of Windows all has the same few colors. Whose turn it is is still to be seen from afar. */
+/* In a contrast theme of Windows all has the same few colors. Here the bubbles do, and whose turn it is is still to be seen
+   from afar. The rest is pictures and what goes with them, such as the hearts, the string of the rod and the marks in a
+   menu, and would be white on white. */
 @media (forced-colors: active) {
+  #stage {
+    forced-color-adjust: none;
+  }
+
   .tag {
     padding: 3px 7px; /* no larger than without the border, which stands for the rim */
     border: 1px solid;
+    forced-color-adjust: auto;
   }
 
   .tag::after {
