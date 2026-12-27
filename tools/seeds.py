@@ -15,7 +15,10 @@ args = sys.argv[1:]
 root = pathlib.Path(args.pop(0) if args and not args[0].isdigit() else pathlib.Path(__file__).parent.parent).resolve()
 seeds = [int(a) for a in args] or [7, 11, 12, 13, 14, 15, 17, 18]
 ui = root / 'app/ui'
-work = pathlib.Path(tempfile.mkdtemp(prefix='cat-seeds-'))
+top = pathlib.Path(tempfile.mkdtemp(prefix='cat-seeds-'))
+work = top / 'app/ui'
+work.mkdir(parents=True)
+(top / 'site').symlink_to(root / 'site') # the test looks at the demo's style sheet too
 for f in ui.iterdir():
     if f.is_file():
         shutil.copy2(f, work / f.name)
@@ -54,6 +57,6 @@ def run(seed):
 
 with ThreadPoolExecutor(SLOTS) as pool:
     good = list(pool.map(run, seeds))
-shutil.rmtree(work)
+shutil.rmtree(top)
 print(f'{sum(good)} of {len(good)} ok')
 sys.exit(not all(good))

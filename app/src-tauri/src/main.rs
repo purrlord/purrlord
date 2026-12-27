@@ -61,6 +61,8 @@ const REACH: f64 = 200.0;
 const CARRY_MOST: Duration = Duration::from_secs(60);
 /// And where it can be asked, when the button has been up for this long.
 const LET_GO: Duration = Duration::from_secs(1);
+/// So many turns in between the page is not told that the pointer is still where it was.
+const AGAIN: u32 = 2;
 /// How often it is noted again who is in front, while the pointer stays on a cat.
 const IN_FRONT: Duration = Duration::from_millis(500);
 
@@ -656,6 +658,7 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
         let mut told: Option<Spot> = None;
         let mut carried: Option<Instant> = None;
         let mut noted = Instant::now();
+        let mut silent = 0; // how many turns ago the page last heard
         loop {
             let Some(window) = app.get_webview_window(STRIP_NAME) else {
                 thread::sleep(POINTER[2]); // it is being made anew, see `mend`
@@ -683,12 +686,16 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
                 noted = Instant::now();
                 keyboard(&app, Keyboard::Again);
             }
-            // While the pointer is on a cat the page hears every time: the cat may walk out from under it. A page that has just
-            // loaded has missed what was said before, and a pointer that holds still would not be heard of again.
+            // While the pointer holds still on a cat the page hears that again and again: the cat may walk out from under it. With
+            // one in hand or a toy out it hears every time. A page that has just loaded has missed what was said before.
             let fresh = shared.fresh.swap(false, Ordering::Relaxed);
-            if at != told || fresh || (held && at.is_some()) || lost {
+            let again = held && at.is_some() && (carrying || playing || silent >= AGAIN);
+            if at != told || fresh || again || lost {
                 let _ = window.emit("point", if lost { None } else { at });
                 told = at;
+                silent = 0;
+            } else {
+                silent += 1;
             }
             thread::sleep(POINTER[if held || playing { 0 } else if at.is_some() { 1 } else { 2 }]);
         }
@@ -799,7 +806,7 @@ fn main() {
     let builder = builder.activate_ignoring_other_apps(false).on_web_content_process_terminate(|page| mend::fell(page.app_handle(), page.label(), false));
     builder
         .manage(shared.clone())
-        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, profiles::family, profiles::household, profiles::amend, profiles::profile, settings::settings, settings::words, settings::choose, settings::shut])
+        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, profiles::family, profiles::household, profiles::amend, profiles::profile, settings::settings, settings::words, settings::choose, settings::ready, settings::shut])
         .setup(move |app| {
             // No Dock icon and no menu of its own: it lives in the menu bar.
             #[cfg(target_os = "macos")]
@@ -956,7 +963,14 @@ fn main() {
                     }
                     _ if item.starts_with("keys-") => state.keys.lock().unwrap().choose(app, item),
                     // Whether it worked is for the system to say: `now` in settings.rs asks it.
-                    "login" => login::turn(!login::on()),
+                    "login" => {
+                        let (app, state) = (app.clone(), state.clone());
+                        login::switch(move |other| {
+                            if other {
+                                settings::tell(&app, &state);
+                            }
+                        });
+                    }
                     // The page makes it and hands it over, see `photo`.
                     "photo" => {
                         let _ = app.emit("photo", ());
@@ -1014,7 +1028,7 @@ fn main() {
                 settings::open(app.handle(), "first");
             }
             if !pretend {
-                thread::spawn(login::again);
+                thread::spawn(login::starts);
                 let (app, state) = (app.handle().clone(), shared.clone());
                 thread::spawn(move || news::watch(app, state, woken));
             }

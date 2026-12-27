@@ -92,12 +92,16 @@ if (all('[data-film]').length) setInterval(() => {
   }
 }, 1000 / 24);
 
-// Once the page's own script has said what else is to be done.
+// Once the page's own script has said what else is to be done. The window is not shown before there is something in it.
+let besides = async () => {}; // what a page has to hear before that
 addEventListener('DOMContentLoaded', async () => {
-  await listen('words', ({ payload }) => speaks(payload));
-  await listen('settings', ({ payload }) => shows(payload));
-  speaks(await invoke('words'));
-  shows(await invoke('settings'));
+  const more = besides();
+  await Promise.all([listen('words', ({ payload }) => speaks(payload)), listen('settings', ({ payload }) => shows(payload))]);
+  const [said, now] = await Promise.all([invoke('words'), invoke('settings')]);
+  speaks(said);
+  shows(now);
   // Whoever comes back may have been in the settings of the system, where the app can be kept from opening at login too.
   addEventListener('focus', async () => shows(await invoke('settings')));
+  await more;
+  invoke('ready');
 });

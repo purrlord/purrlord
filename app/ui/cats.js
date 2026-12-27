@@ -33,6 +33,7 @@ const REEL = 1000 / 24; // ms: the frames of a film change on multiples of this
 /* MB: the pictures that are held at a time weigh no more than this, once read, unless more than that is shown; shown,
    each weighs as much again. With 40 all of it together weighs 13 MB more and now and then over 250, for 2% less work. */
 const CAP = 32;
+const LOOSE = 60; // and so many while a ball is out
 const PATIENT = 4000; // ms a cat waits for the picture of what it does next
 const FIRST = 120; // from the right edge to the first seat
 const GAP = 232; // between seats: a tag is at most 216 wide
@@ -580,7 +581,10 @@ const beat = ({ per = TICK }) => (frugal ? 2 * (filming || per === REEL ? REEL :
 let filming = false; // a film is shown to somebody
 const seen = new Set();
 function ready(move) {
-  if (MOVES[move] && !seen.has(move)) warm(move);
+  if (MOVES[move] && !seen.has(move)) {
+    warm(move);
+    hurries(move);
+  }
   return seen.has(move);
 }
 
@@ -1999,7 +2003,7 @@ function limn(cat, r) {
   const a = b.air;
   const { grip, shade } = cat;
   cat.flip = b.face < 0;
-  cat.pic.classList.toggle('flip', cat.flip);
+  cat.face(); // it may still be in the picture it had before
   cat.x = a ? a.cx : b.x;
   cat.put(cat.x);
   if (cat.tagged === 'wait') cat.lift(a && a.down == null ? Math.round(a.ch + 72) : 112);
@@ -2848,6 +2852,7 @@ class Cat {
     this.sport.lane = LANES[pack.size % LANES.length];
     pack.add(this);
     limn(this, rod);
+    for (const name of kit(this.coat)) warm(name); // while it looks
     say({ cat: this.id, coat: this.coat, joins: Math.round(wait * 1000) });
   }
 
@@ -2933,6 +2938,7 @@ class Cat {
   /* The picture of the next step is not here yet: what goes round goes round a little longer, and anything else stops
      at its last frame. It takes a moment only. */
   linger(now) {
+    hurries(needs(this.queued)); // others may only be read in time
     const s = this.step;
     this.wake = now + 1000; // it is woken when the picture is here
     if (!s || !s.loop || s.to != null) return;
@@ -2977,7 +2983,7 @@ class Cat {
   }
 
   show(move, frame, puff = 0, off = 0) {
-    if (this.sport && this.move && !address(move)) { // still being dyed: in a game it stays as it is until then
+    if (this.sport && this.move && !seen.has(move)) { // not read yet: in a game it stays as it is until then, or everybody would stop for that
       warm(move);
       return hurries(move);
     }
@@ -3079,6 +3085,7 @@ function dress(el, move, across = MOVES[move].cols) {
   else {
     bare.set(el, move);
     warm(move);
+    hurries(move); // nothing is to be seen until then
   }
   if (across) {
     el.film = new Image();
@@ -3112,9 +3119,10 @@ function clothes(name) {
 const wearing = (coat) => [...cats.values()].filter((c) => c.coat === coat).length;
 
 /* A picture is read when a cat is about to be shown in it, and that cat goes on with what it does until it is here.
-   Those of a game are read when the menu comes up, and those a cat is taken up in when the pointer is on it. They
-   stay for as long as there is room: to make some, those that nobody needs now are let go of, the one that was
-   shown longest ago first. Not during a game: there they are wanted at once. */
+   Those of a game are read when the pointer comes to one in the menu, and those a cat is taken up in when it stays on that.
+   They stay for as long as there is room: to make some, those that nobody needs now are let go of, the one that was
+   shown longest ago first. Not during a game: there they are wanted at once. But a ball may lie about for long, and most go on
+   with what they do: then only what it takes to play stays, and there is more room. */
 const warmed = new Map(); // name -> the picture
 const since = new Map(); // name -> when it was asked for, or last shown
 const sharp = (name) => MOVES[name].px || 2; // pixels a point
@@ -3144,11 +3152,13 @@ function discard(name) {
 }
 
 function room(more) {
-  if (rod || menu || pack.size) return;
+  const ball = rod?.kind === 'ball';
+  if (menu || (rod ? !ball : pack.size)) return;
   const stay = kept();
+  if (ball) for (const { coat } of [rod.cat, ...pack]) for (const name of kit(coat)) stay.add(name);
   let sum = more + total(warmed.keys());
   for (const name of [...warmed.keys()].sort((a, b) => since.get(a) - since.get(b))) {
-    if (sum <= CAP) return;
+    if (sum <= (ball ? LOOSE : CAP)) return;
     if (stay.has(name) || !seen.has(name)) continue;
     sum -= weighs(name);
     discard(name);
@@ -3433,6 +3443,7 @@ const over = (y) => window.innerHeight - GROUND - y; // how high over the ground
 function eye(one) {
   if (one === near) return;
   near = one;
+  clearTimeout(dwells);
   const now = performance.now();
   const wrong = (cat) => {
     const [form, peeks] = cat.meant(now);
@@ -3441,6 +3452,14 @@ function eye(one) {
   if (![...cats.values()].some(wrong)) return;
   crowded = true;
   poke();
+}
+
+/* The pictures a cat is taken up in are read when the pointer has been on it for a moment, and not when it only goes past, or at
+   once with a press. */
+const DWELL = 130; // ms
+let dwells = 0; // the timer of that
+function gripped(cat) {
+  for (const each of grips(cat.coat)) warm(each);
 }
 
 function point(at) {
@@ -3456,7 +3475,7 @@ function point(at) {
   eye(cat);
   if (cat?.coat) greet(cat, performance.now());
   stage.classList.toggle('reach', Boolean(cat));
-  if (cat && cat.coat) for (const each of grips(cat.coat)) warm(each); // it may be taken up any moment
+  if (cat?.coat) dwells = setTimeout(() => gripped(cat), DWELL);
   invoke('grab', { on: Boolean(cat), carrying: false });
 }
 
@@ -3526,6 +3545,15 @@ function tells() {
   if (line) line.textContent = WORDS[`${Object.hasOwn(NATURES, kind) ? kind : menu.cat.nature}-does`];
 }
 
+/* The pictures of a game are read when the pointer comes to the toy in the menu, and not with the menu: there are many of them,
+   and most who open it want something else. Those of the others are read as they join in. */
+function fetches(cat, kind) {
+  if (!TOYS.includes(kind)) return;
+  if (kind === 'spray') douses(cat);
+  if (kind === 'spray' && (young(cat.coat) || !likesWater(cat))) return; // it does not go after that one
+  for (const name of [...(kind === 'rod' && MOVES.toy ? ['toy'] : []), ...kit(cat.coat)]) warm(name);
+}
+
 const around = (x, y) => x >= menu.left - ROOM && x < menu.left + menu.w + ROOM && y >= menu.top - ROOM && y < menu.top + menu.h + ROOM;
 
 function ask(x, y, now) {
@@ -3537,12 +3565,12 @@ function ask(x, y, now) {
   if (menu) shut('asked');
   say({ ask: [Math.round(x), Math.round(y)], on: cat ? cat.id : thing ? thing.kind : null });
   if (!cat && !thing) return;
+  clearTimeout(dwells); // nobody is taken up now
   const el = document.createElement('div');
   el.className = 'menu';
   el.role = 'menu';
   const rows = thing ? showcase(thing, el) : offered(cat, el);
-  // By the time one is chosen its pictures have been read.
-  if (cat) for (const name of [drawn(`${cat.coat}-pet`) ? finest(`${cat.coat}-pet`) : TAKES[`${cat.coat}-pet`][0], ...(MOVES.toy ? ['toy'] : []), ...[cat, ...cats.values()].flatMap((each) => kit(each.coat))]) warm(name); // the others may join in
+  if (cat) warm(drawn(`${cat.coat}-pet`) ? finest(`${cat.coat}-pet`) : TAKES[`${cat.coat}-pet`][0]); // by the time it is chosen this has been read
   stage.append(el);
   const [w, h] = [el.offsetWidth, el.offsetHeight];
   const left = clamp(x + 4 + w > width() - 4 ? x - 4 - w : x + 4, 4, Math.max(4, width() - 4 - w)); // right of the pointer, or left of it at the edge of the screen
@@ -3572,6 +3600,7 @@ function browse(at, now) {
   if (on !== menu.on) {
     menu.rows.forEach((r, i) => r.el.classList.toggle('on', i === on));
     menu.on = on;
+    if (menu.cat.coat) fetches(menu.cat, menu.rows[on]?.kind);
     tells();
   }
   if (on >= 0 || around(at.x, at.y) || (menu.cat.coat ? under(at.x, at.y, now) : thingAt(at.x, at.y)) === menu.cat) menu.off = null;
@@ -3581,10 +3610,10 @@ function browse(at, now) {
 
 function choose(kind, now) {
   const { cat } = menu;
-  if (kind === 'settings') return void (shut(kind), invoke('choose', { what: kind }));
+  if (kind === 'settings') return void (invoke('choose', { what: kind }), shut(kind)); // before the menu goes: whoever was in front is not to come back over the window
   if (!cat.coat) return void (shut(kind), alter(cat, kind));
   const here = cats.get(cat.id) === cat && cat.state !== 'gone' && !cat.held && !cat.hung; // or it went meanwhile
-  if (kind === 'profile') return void (shut(kind), cat.self.id && invoke('profile', { id: cat.self.id }));
+  if (kind === 'profile') return void (cat.self.id && invoke('profile', { id: cat.self.id }), shut(kind)); // so is this one
   if (kind === 'photo') return void (shut(kind), photograph(cat)); // everybody goes on with what they are at
   if (here && kind !== 'go' && cat.arc) arrive(cat, now, cat.arc.place, cat.arc.to, cat.arc.high); // it was on its way down from somewhere
   const again_ = spraying() && kind === 'spray';
@@ -3626,6 +3655,7 @@ function bait(cat, now, kind = 'rod') {
   if (rod) quit('other', now); // the ball was still out
   if (nip) sweep('other', now);
   if (cat.sport) retire(cat, now);
+  fetches(cat, kind); // a finger comes to nothing in the menu before it chooses
   const [line, toy] = [document.createElement('div'), document.createElement('div')];
   line.className = kind === 'ball' ? 'spot' : 'line';
   const drawn = kind === 'rod' && MOVES.toy; // until one is drawn it is a plain feather, made in the style sheet
@@ -3857,6 +3887,9 @@ function pick(event) {
   if (cat.sport) retire(cat, now); // out of a game with the ball
   event.preventDefault();
   eye(cat);
+  clearTimeout(dwells);
+  gripped(cat);
+  hurries(grips(cat.coat)[0]); // it may hang in that one in a moment
   stage.setPointerCapture?.(event.pointerId);
   pressed = { cat, x, y, timer: setTimeout(lift, CLICK[0]) };
 }

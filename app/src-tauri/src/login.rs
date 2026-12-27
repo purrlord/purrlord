@@ -1,8 +1,50 @@
 //! Whether the app opens by itself when somebody logs in. It is off until it is turned on, in the settings or in the
 //! introduction. The system has a list of what it opens then, and the app keeps nothing of its own about it: it can be
-//! taken off that list without the app, so the list is asked every time.
+//! taken off that list without the app, so the list is asked every time. A Mac can take seconds to answer. So it is never
+//! asked where a window or the cats would wait for it: what is `known` is shown at once, and put right when the answer is
+//! there.
 
-pub use system::{again, on, turn};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use system::{again, on, turn};
+
+/// What the system said last.
+static KNOWN: AtomicBool = AtomicBool::new(false);
+/// One at a time, or an old answer could come after a new one.
+static TURN: Mutex<()> = Mutex::new(());
+
+pub fn known() -> bool {
+    KNOWN.load(Ordering::Relaxed)
+}
+
+/// Asks the system, however long that takes. Returns whether it is another way than was known.
+pub fn asks() -> bool {
+    let _turn = TURN.lock().unwrap();
+    let is = on();
+    KNOWN.swap(is, Ordering::Relaxed) != is
+}
+
+/// The app has started.
+pub fn starts() {
+    {
+        let _turn = TURN.lock().unwrap();
+        again();
+    }
+    asks();
+}
+
+/// Somebody used the switch: it is taken to be so at once, and `then` hears whether the system thinks otherwise.
+pub fn switch(then: impl FnOnce(bool) + Send + 'static) {
+    let to = !KNOWN.fetch_xor(true, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        {
+            let _turn = TURN.lock().unwrap();
+            turn(to);
+        }
+        then(asks());
+    });
+}
 
 /// The login items of a Mac, with the app itself as one of them. The Mac tells apps apart by the name in their signature.
 /// `signingIdentity` in tauri.conf.json gives every build the same one. Without it a build has a name nobody else has, and

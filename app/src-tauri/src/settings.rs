@@ -3,13 +3,15 @@
 //! that changes.
 
 use crate::words::{self, Language, Tongue};
-use crate::{login, news, profiles, screens, Shared};
+use crate::{login, news, profiles, screens, Keyboard, Shared};
 use purrlord_watch::Tool;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::utils::config::Color;
+use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
@@ -313,7 +315,7 @@ fn now(shared: &Shared) -> Now {
         language: shared.tongue.lock().unwrap().name(),
         languages: words::all().collect(),
         version: env!("CARGO_PKG_VERSION"),
-        login: login::on(),
+        login: login::known(),
         keys,
         listens,
         refused,
@@ -341,31 +343,92 @@ pub fn speak(app: &AppHandle, language: &Language) {
     }
 }
 
+/// The windows that were made and wait for their pages to have something to show.
+static BLANK: Mutex<Vec<&str>> = Mutex::new(Vec::new());
+/// But no longer than this: whoever asked for one is to see that something comes of it.
+const BLANK_MOST: Duration = Duration::from_millis(700);
+
+/// What the pages are drawn on, `--page` in pages.css. A window has it before its page does, or it would be white for a
+/// moment, in the dark as well.
+fn paper(theme: Theme) -> Color {
+    match theme {
+        Theme::Dark => Color(33, 30, 28, 255),
+        _ => Color(249, 248, 246, 255),
+    }
+}
+
 /// Opens one of the windows, or brings it to the front.
 pub fn open(app: &AppHandle, name: &str) {
     let Some((name, title, [wide, tall])) = WINDOWS.into_iter().find(|each| each.0 == name) else { return };
+    // It may be asked for in the menu of a cat. Whoever was in front before that click is not to come back over it.
+    crate::keyboard(app, Keyboard::SetAside);
     let app = app.clone();
     // Not from the menu's own turn: on Windows a window made there would wait for itself.
     std::thread::spawn(move || {
-        let window = app.get_webview_window(name).map(Ok).unwrap_or_else(|| {
-            let title = app.state::<Arc<Shared>>().language().say(title);
-            let window = WebviewWindowBuilder::new(&app, name, WebviewUrl::App(format!("{name}.html").into())).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().build()?;
-            #[cfg(windows)]
-            crate::win::heed(&window);
-            // It waits for keys only while somebody is in it.
-            let its = app.clone();
-            window.on_window_event(move |event| {
-                if matches!(event, WindowEvent::Focused(false) | WindowEvent::Destroyed) && its.state::<Arc<Shared>>().keys.lock().unwrap().listens {
-                    (its.state::<Chosen>().0)(&its, "keys-back");
-                }
-            });
-            Ok::<_, tauri::Error>(window)
-        });
-        if let Ok(window) = window {
-            let _ = window.unminimize();
-            let _ = window.set_focus();
+        if let Some(window) = app.get_webview_window(name) {
+            return comes(&window);
+        }
+        BLANK.lock().unwrap().push(name);
+        match make(&app, name, title, [wide, tall]) {
+            Ok(window) => {
+                std::thread::sleep(BLANK_MOST);
+                filled(&window);
+            }
+            Err(_) => {
+                BLANK.lock().unwrap().retain(|each| *each != name);
+                crate::keyboard(&app, Keyboard::TakeBack);
+            }
         }
     });
+}
+
+/// Makes one, out of sight.
+fn make(app: &AppHandle, name: &str, title: &str, [wide, tall]: [f64; 2]) -> tauri::Result<WebviewWindow> {
+    let title = app.state::<Arc<Shared>>().language().say(title);
+    let theme = app.webview_windows().values().next().and_then(|other| other.theme().ok()).unwrap_or(Theme::Light);
+    let page = WebviewUrl::App(format!("{name}.html").into());
+    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
+    #[cfg(windows)]
+    crate::win::heed(&window);
+    let (its, own) = (app.clone(), window.clone());
+    window.on_window_event(move |event| match event {
+        // It waits for keys only while somebody is in it.
+        WindowEvent::Focused(false) | WindowEvent::Destroyed if its.state::<Arc<Shared>>().keys.lock().unwrap().listens => (its.state::<Chosen>().0)(&its, "keys-back"),
+        WindowEvent::ThemeChanged(theme) => {
+            let _ = own.set_background_color(Some(paper(*theme)));
+        }
+        _ => {}
+    });
+    Ok(window)
+}
+
+/// Shows a window whose page has something to show now, or that has waited for that long enough. One that was shown before
+/// stays as it is: it may be behind others, and its page has only been loaded again.
+fn filled(window: &WebviewWindow) {
+    let mut blank = BLANK.lock().unwrap();
+    let before = blank.len();
+    blank.retain(|each| *each != window.label());
+    let first = blank.len() < before;
+    drop(blank);
+    if first {
+        comes(window);
+    }
+}
+
+/// Brings a window to the front. If the pointer is still on the cat whose menu it was asked for in, the app that was in front
+/// has been noted once more meanwhile, and is set aside once more.
+fn comes(window: &WebviewWindow) {
+    BLANK.lock().unwrap().retain(|each| *each != window.label());
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    crate::keyboard(window.app_handle(), Keyboard::SetAside);
+}
+
+/// The page of a window says that it has something to show.
+#[tauri::command]
+pub fn ready(window: WebviewWindow) {
+    filled(&window);
 }
 
 /// Whether the app has never run here before: nothing was ever kept. It says so once, and not at all where it cannot
@@ -375,9 +438,14 @@ pub fn first_time(dir: &Path, kept: &[&str]) -> bool {
     !kept.iter().chain([&MET]).any(|name| dir.join(name).exists()) && std::fs::create_dir_all(dir).is_ok() && std::fs::write(dir.join(MET), "").is_ok()
 }
 
-/// A window has loaded and asks what is so.
+/// A window has loaded, or somebody came back to it, and it asks what is so. Two of them have the switch for opening at login,
+/// and hear it again if that has changed meanwhile.
 #[tauri::command]
-pub fn settings(shared: State<Arc<Shared>>) -> Now {
+pub fn settings(window: WebviewWindow, shared: State<Arc<Shared>>) -> Now {
+    if ["settings", "first"].contains(&window.label()) {
+        let (app, shared) = (window.app_handle().clone(), shared.inner().clone());
+        std::thread::spawn(move || login::asks().then(|| tell(&app, &shared)));
+    }
     now(&shared)
 }
 
@@ -558,6 +626,21 @@ mod tests {
             }
         }
         assert!(asked > 25, "{asked}");
+    }
+
+    #[test]
+    fn a_window_has_the_colour_of_its_page_before_that_is_there() {
+        let css = include_str!("../../ui/pages.css");
+        let mut said = css.split("--page: hsl(").skip(1).map(|rest| {
+            let [hue, much, light] = rest.split(')').next().unwrap().split(' ').map(|each| each.trim_end_matches('%').parse::<f64>().unwrap()).collect::<Vec<_>>()[..] else { panic!("{rest}") };
+            let part = |nth: f64| {
+                let k = (nth + hue / 30.0) % 12.0;
+                let light = light / 100.0;
+                ((light - much / 100.0 * light.min(1.0 - light) * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)) * 255.0).round() as u8
+            };
+            Color(part(0.0), part(8.0), part(4.0), 255)
+        });
+        assert_eq!([said.next(), said.next(), said.next()], [Some(paper(Theme::Light)), Some(paper(Theme::Dark)), None]);
     }
 
     #[test]

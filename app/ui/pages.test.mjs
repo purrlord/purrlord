@@ -50,7 +50,7 @@ class El {
   addEventListener(type, does) { (this.heard[type] ||= []).push(does); }
   fire(type, event = {}) { for (const does of this.heard[type] || []) does(event); }
   click() { if (!this.disabled) this.fire('click'); }
-  focus() { El.focused = this; }
+  focus() { El.focused = this; this.fire('focus'); }
 }
 
 function parse(html) {
@@ -71,19 +71,22 @@ function parse(html) {
 
 const settle = () => new Promise((done) => setImmediate(done));
 
-/* Opens a window. `now` is what it hears of the choices; what it asks for is in `asked`. */
-async function opens(name, lang, more = {}) {
+/* Opens a window. `now` is what it hears of the choices; what it asks for is in `asked`. Time goes by with `passes`. */
+async function opens(name, lang, more = {}, lives = null) {
   const root = parse(read(`${name}.html`));
   const now = {
     shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', size: 'large', screen: 'main', screens: null, away: false, house: '3', claude: true, codex: false, opencode: true, gemini: false,
     found: ['claude', 'opencode'], wsl: false, linux: false, language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', login: false, keys: null, listens: false, refused: null, news: false, newer: null, ...more,
   };
-  const [heard, asked, own, ticks] = [{}, [], new El('window'), []];
+  const [heard, asked, own, ticks, timers, shown] = [{}, [], Object.assign(new El('window'), { lives }), [], [], []];
+  const passes = () => {
+    for (const [i, does] of timers.entries()) [timers[i] = null, does?.()];
+  };
   const strip = [];
   const context = vm.createContext({
     document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), createElement: (tag) => new El(tag), get activeElement() { return El.focused; }, getElementById: (id) => root.querySelector(`#${id}`), createElement: (tag) => new El(tag) },
     __TAURI__: {
-      core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : what === 'household' ? own.lives?.() : void asked.push(args?.change ? { ...args.change } : args?.what ?? what)) },
+      core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : what === 'household' ? own.lives?.() : what === 'ready' ? void shown.push(root.textContent) : void asked.push(args?.change ? { ...args.change } : args?.what ?? what)) },
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
     },
     addEventListener: (...args) => own.addEventListener(...args),
@@ -91,13 +94,16 @@ async function opens(name, lang, more = {}) {
     IntersectionObserver: class { constructor(sees) { this.sees = sees; } observe(target) { this.sees([{ target, isIntersecting: true }]); } },
     Option: function (text, value) { return Object.assign(new El('option', { value }), { text }); },
     setInterval: (does) => ticks.push(does),
+    setTimeout: (does) => timers.push(does),
+    clearTimeout: (nth) => void (timers[nth - 1] = null),
   });
   context.window = context;
   for (const el of root.querySelectorAll('iframe')) el.contentWindow = { tells: (what, payload) => strip.push([what, payload]) };
   for (const el of root.querySelectorAll('script')) vm.runInContext(read(el.attrs.src), context, { filename: el.attrs.src });
   own.fire('DOMContentLoaded');
   await settle();
-  return { root, heard, asked, now, context, strip, own, ticks, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
+  assert.ok(shown.length === 1 && shown[0].length > 40, 'it is shown once, with all its words');
+  return { root, heard, asked, now, context, strip, own, ticks, passes, shown, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
 }
 
 for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings', 'help', 'first', 'profiles']) {
@@ -153,7 +159,7 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
 { // Who lives here: a row for each, and what is changed in it is asked of the strip. It says who there is and how they are.
   const first = { id: 'c1', name: 'Mochi', coat: 'tabby', kit: false, nature: 'tease', hearts: 2, fond: true, days: 12, at: 'work', aide: false };
   const second = { id: 'c4', name: '', coat: 'white', kit: true, nature: 'neatnik', hearts: 0, fond: false, days: 1, at: '', aide: false };
-  const { $, $$, asked, heard, own } = await opens('profiles', 'en');
+  const { $, $$, asked, heard, own, passes } = await opens('profiles', 'en');
   assert.ok($$('.cat').length === 0 && $('#none').hidden, 'nothing is said before the strip has said something');
   heard.family({ cats: [], full: false });
   assert.ok(!$('#none').hidden && $('#cats').hidden, 'nobody lives here yet');
@@ -181,6 +187,33 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.deepEqual([name.value, El.focused], ['Mochi', null]);
   heard.family({ cats: [{ ...first, aide: true }, second], full: false });
   assert.deepEqual([age.disabled, coat.disabled], [true, false]);
+  // It is told while it is written: the window may be closed before anybody leaves the field. Escape takes that back.
+  const names = () => asked.splice(0).map(({ id, what, to }) => `${id} ${what} ${to}`);
+  const writes = (value) => Object.assign(name, { value }).fire('input');
+  name.focus();
+  writes('Be');
+  writes('Bean');
+  assert.deepEqual(names(), [], 'not every letter');
+  passes();
+  assert.deepEqual(names(), ['c1 name Bean']);
+  heard.family({ cats: [{ ...first, name: 'Bean' }, second], full: false });
+  writes('');
+  passes();
+  assert.deepEqual(names(), [], 'with nothing in it it is about to get another one');
+  writes('Bo');
+  own.fire('blur');
+  passes();
+  assert.deepEqual(names(), ['c1 name Bo'], 'somebody went elsewhere, and it is told once');
+  writes('Boo');
+  name.fire('keydown', { key: 'Escape' });
+  passes();
+  assert.deepEqual([name.value, El.focused, names()], ['Mochi', null, ['c1 name Mochi']]);
+  heard.family({ cats: [first, second], full: false });
+  name.focus();
+  writes('Boo');
+  name.fire('keydown', { key: 'Escape' });
+  passes();
+  assert.deepEqual([name.value, names()], ['Mochi', []], 'nothing was told yet');
 
   // One that is fond of you leaves only when that is said twice, any other at once. The keyboard goes to the next one.
   const [ends, asks] = $('.cat').querySelectorAll('.line').slice(2);
@@ -209,6 +242,8 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   assert.ok(El.focused === $$('.called')[1] && El.selected === El.focused && $('#add').disabled && !$('#full').hidden);
   // Asked for in a cat's menu while the window is there: it shows that one, once.
   own.lives = () => ({ news: { cats: [second, first], full: false }, about: 'c4' });
+  const early = await opens('profiles', 'en', {}, own.lives);
+  assert.ok(early.shown[0].includes('Days together: 12') && El.focused === early.$$('.called')[0], 'they are there before the window is');
   heard.about();
   await settle();
   assert.equal(El.focused, $$('.called')[0]);

@@ -28,7 +28,7 @@ Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made
 ## Testing
 
 ```bash
-node app/ui/test.mjs                # the strip: movement, bubbles, toys, furniture (about half a minute)
+node app/ui/test.mjs                # the strip: movement, bubbles, toys, furniture (about five minutes)
 node app/ui/pages.test.mjs          # the windows: settings, help, introduction
 python3 tools/seeds.py 7 23 42      # the same with other dice, on a copy
 cd app && cargo test                # the scanner and the app

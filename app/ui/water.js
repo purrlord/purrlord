@@ -90,10 +90,15 @@ function fill(r, now) {
   stage.classList.add('sprays');
   for (const name of Object.keys(PROPS)) if (/^prop-(water|pool)/.test(name)) readies(name);
   for (const each of cats.values()) {
-    for (const part of likesWater(each) ? ['splash'] : ['shake', 'spook']) for (const name of [finest(`${each.coat}-${part}`), ...(TAKES[`${each.coat}-${part}`] || [])]) warm(name);
+    if (likesWater(each) || each === cat || Math.abs(each.where(now) - r.px) < SPOOKS) douses(each); // the others when they come to it
     if (each.sport && !likesWater(each)) retire(each, now); // still on its way back from the last game
   }
   waits(r);
+}
+
+/* Has the pictures read that a cat is shown in when there is water about. */
+function douses(cat) {
+  for (const part of likesWater(cat) ? ['splash'] : ['shake', 'spook']) for (const name of [finest(`${cat.coat}-${part}`), ...(TAKES[`${cat.coat}-${part}`] || [])]) warm(name);
 }
 
 /* The strips are read when the bottle is taken out, so that the first puff is not late. */
@@ -459,6 +464,7 @@ function* dabbed(cat, r) {
 /* One that does not like water sees the bottle, or has been hit. */
 function shies(cat, r, now, hit) {
   if (!r.met.has(cat)) r.met.set(cat, { fled: false, runs: false, wet: false });
+  if (!calm) douses(cat);
   if (cat.sport) retire(cat, now);
   cat.rouse(now, 'water');
   cat.script = calm ? endures(cat, r) : hit ? flees(cat, r) : wary(cat, r);

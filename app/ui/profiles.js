@@ -17,14 +17,43 @@ const button = (className, does) => {
   return el;
 };
 
+/* A name is told a moment after the last letter, and not only when somebody leaves the field: the window may be closed before
+   that. Escape takes it back. */
+const TYPED = 200; // ms
+let typed = 0; // the timer of that
+let unsaid = null; // how to tell what is not told yet
+function tellsName() {
+  clearTimeout(typed);
+  unsaid?.();
+  unsaid = null;
+}
+addEventListener('blur', tellsName);
+
 function row(id) {
   const el = make('li', 'cat');
   const face = make('i', 'face');
   const name = make('input', 'called', { type: 'text', maxLength: 16, autocomplete: 'off', spellcheck: false });
-  name.addEventListener('change', () => amend(id, 'name', name.value));
+  let [had, told] = ['', false]; // its name before somebody wrote here, and whether another one was told since
+  const tells = () => {
+    told = true;
+    amend(id, 'name', name.value);
+  };
+  name.addEventListener('focus', () => ([had, told] = [rows.get(id).cat.name, false]));
+  name.addEventListener('input', () => {
+    clearTimeout(typed);
+    unsaid = name.value.trim() ? tells : null; // with nothing in the field it keeps the one it has until somebody leaves that
+    if (unsaid) typed = setTimeout(tellsName, TYPED);
+  });
+  name.addEventListener('change', () => {
+    unsaid = tells;
+    tellsName();
+  });
   name.addEventListener('keydown', ({ key, isComposing }) => {
     if (isComposing) return; // Enter ends a syllable first
-    if (key === 'Escape') name.value = rows.get(id).cat.name;
+    if (key === 'Escape') {
+      [name.value, unsaid] = [had, told ? tells : null];
+      tellsName();
+    }
     if (key === 'Enter' || key === 'Escape') name.blur();
   });
   const at = make('span', 'at');
@@ -79,8 +108,10 @@ function fills(each, cat) {
   at.textContent = cat.at && say(`profiles.${cat.at}`);
   const is = { coat: cat.coat, nature: cat.nature, age: cat.kit ? 'kitten' : 'grown' };
   for (const [what, one] of Object.entries(picks)) {
-    CHOICES[what].forEach(([, word], i) => (one.options[i].textContent = say(word)));
-    one.value = is[what];
+    CHOICES[what].forEach(([, word], i) => { // a list is left alone while it says the same: somebody may have it open
+      if (one.options[i].textContent !== say(word)) one.options[i].textContent = say(word);
+    });
+    if (one.value !== is[what]) one.value = is[what];
     one.ariaLabel = `${cat.name} ${say(`profiles.${what}`)}`.trim();
   }
   does.textContent = say(`menu.${cat.nature}-does`);
@@ -129,11 +160,13 @@ async function hears() {
   [news, about] = [said?.news ?? news, said?.about ?? about];
   draws();
 }
-addEventListener('DOMContentLoaded', async () => {
-  await listen('family', ({ payload }) => {
-    news = payload;
-    draws();
-  });
-  await listen('about', hears);
+besides = async () => {
+  await Promise.all([
+    listen('family', ({ payload }) => {
+      news = payload;
+      draws();
+    }),
+    listen('about', hears),
+  ]);
   await hears();
-});
+};

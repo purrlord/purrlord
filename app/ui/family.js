@@ -48,18 +48,21 @@ const family = (() => {
   }
 })();
 
-function saves() {
+let written = ''; // what was written down last
+function saves(again_ = false) {
   while (Object.keys(family.who).length > HAD) {
     const old = Object.keys(family.who).find((id) => !housed({ id }) && !cats.has(id));
     if (!old) break;
     delete family.who[old];
   }
   try {
-    localStorage.setItem('family', JSON.stringify({ ...family, who: Object.fromEntries(Object.entries(family.who).map(([id, one]) => [id, one.id || one])) }));
+    const text = JSON.stringify({ ...family, who: Object.fromEntries(Object.entries(family.who).map(([id, one]) => [id, one.id || one])) });
+    if (text !== written) localStorage.setItem('family', text);
+    written = text;
   } catch {
     // nowhere to keep it: it lasts until the app closes
   }
-  shares();
+  shares(again_);
 }
 
 /* It is out already: on the strip, or about to come because its session is there (`expected`). */
@@ -186,8 +189,7 @@ function amends({ id, what, to }) {
     for (const each of Object.keys(family.who)) if (family.who[each] === one && each !== cat?.id) delete family.who[each];
     if (cat) relieves(cat, one);
   }
-  saves();
-  shares(true); // the window shows what is so, also when nothing came of it
+  saves(true); // the window shows what is so, also when nothing came of it
 }
 
 /* It leaves while its session is there. Somebody else who is free takes that on, or else a guest: nobody moves in just

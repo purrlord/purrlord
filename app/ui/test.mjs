@@ -2578,7 +2578,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     const [trigger, puffs, frames, kinds] = [new Set(), new Set(), new Set(), new Set()];
     for (const x of [sprayX, sprayX - 300]) stage.heard.pointermove({ ...hand(x, 110), buttons: 1 }); // it points away from the edge of the strip
     advance(500, seeing());
-    const before = bottle().did.pulls;
+    const [before, since_] = [bottle().did.pulls, now];
     for (let t = 0; t < 6_000; t += 20) {
       advance(20, seeing());
       const r = bottle();
@@ -2588,7 +2588,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
         const i = nth(play.el, play.name);
         assert.ok(i >= 0 && i < PROPS_[play.name].n, `${play.name}: ${i}`);
         if (play.name !== 'prop-water-puff') continue;
-        puffs.add(play);
+        if (play.t > since_) puffs.add(play); // one or two are still in the air from before
         frames.add(i);
         if (i < PROPS_[play.name].holds) assert.deepEqual([play.x, play.h, play.way], [r.nx, r.nh, r.way], 'it comes out of the nozzle');
       }
@@ -2636,7 +2636,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     const feet = () => stage.children.filter((el) => /\btread\b/.test(el.className));
     const goes = (cat, wet, from) => {
       Object.assign(context, { cat_: cat, wet_: wet, from_: from });
-      vm.runInContext('cat_.soaked = wet_; cat_.x = from_; cat_.put(from_); cat_.step = null; cat_.script = rested(cat_); cat_.next(performance.now())', context);
+      vm.runInContext('cat_.soaked = wet_; cat_.x = from_; cat_.put(from_); cat_.step = null; cat_.script = rested(cat_); cat_.next(performance.now()); poke()', context);
       const [born, seen] = [new Map(), new Set()];
       let most = 0;
       for (let t = 0; t < 12_000; t += 20) {
@@ -2965,6 +2965,12 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   for (const each of ['hang', 'fall']) unread_(`${lies.coat}-${each}`);
   heard.point({ payload: { x: lies.where(now), y: floor - 30 } });
   const [hangs, falls] = ['hang', 'fall'].map((each) => `${lies.coat}-${each}`);
+  advance(100);
+  heard.point({ payload: null });
+  advance(100);
+  assert.ok(!warmed.has(hangs) && !warmed.has(falls), 'it only went past');
+  heard.point({ payload: { x: lies.where(now), y: floor - 30 } });
+  advance(200);
   assert.ok(seen.has(hangs) && seen.has(falls), 'here before it is pressed');
   for (const name of [hangs, falls]) since.set(name, 0);
   room(CAP);
@@ -9630,6 +9636,57 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
   }
 
+  // To open a menu is no reason to read what the games are drawn in. That is read when the pointer comes to a toy, only for the cat
+  // that is asked, and for each of the others when it joins in.
+  for (const id of ['c', 'f']) {
+    const cat = all.get(id);
+    advance(20_000, steady);
+    settled(cat);
+    const rows_ = menuOf(cat);
+    for (const each of all.values()) for (const name of run('kit')(each.coat)) if (run('seen').has(name) && !run('kept')().has(name)) run('discard')(name);
+    const before = new Set(run('warmed').keys());
+    const fresh = () => [...run('warmed').keys()].filter((name) => !before.has(name));
+    const over = (kind) => {
+      const { left, top } = run('menu');
+      const [x, y, w, h] = rows_.find((one) => one.kind === kind).box;
+      run('browse')({ x: left + x + w / 2, y: top + y + h / 2 }, now);
+    };
+    over('pet');
+    assert.deepEqual(fresh(), [], 'nothing on the way there');
+    over('laser');
+    const own_ = run('kit')(cat.coat);
+    assert.ok(fresh().length > 3 && fresh().every((name) => own_.includes(name)) && own_.every((name) => run('warmed').has(name)), `${cat.coat} alone: ${fresh()}`);
+    run('choose')('laser', now);
+    advance(3_000, steady);
+    for (const each of run('pack')) for (const name of run('kit')(each.coat)) assert.ok(run('warmed').has(name), `${each.coat} joined in, and ${name} is read`);
+    run("quit('escape', now_)", { now_: now });
+    settled(cat);
+  }
+
+  // A ball may be out for long while the others go on with what they do. There is more room then, but not for everything: what it
+  // takes to play stays, and of the rest the oldest goes.
+  {
+    const cat = all.get('c');
+    advance(20_000, steady);
+    settled(cat);
+    run('bait')(cat, now, 'ball');
+    advance(1_000, steady);
+    const [warmed, seen, MOVES_] = ['warmed', 'seen', 'MOVES'].map((name) => run(name));
+    for (const name of Object.keys(MOVES_).filter((each) => /^(tabby|calico|cheese|tuxedo)-(work|loaf|sleep|groom)/.test(each))) {
+      run('warm')(name);
+      now += 1;
+    }
+    advance(500, steady);
+    run('room')(0);
+    const plays = new Set([run('rod').cat, ...run('pack')].flatMap(({ coat }) => run('kit')(coat)));
+    const sum = run('total')(warmed.keys());
+    const spare = [...warmed.keys()].filter((name) => seen.has(name) && !run('kept')().has(name) && !plays.has(name));
+    assert.ok(sum > run('CAP') && (sum <= run('LOOSE') || !spare.length), `${sum} MB with a ball out, ${spare.length} of them for nobody`);
+    assert.ok([...plays].every((name) => warmed.has(name)), 'all it takes to play is here');
+    run("quit('escape', now_)", { now_: now });
+    settled(cat);
+  }
+
   // Taken up before its picture is here, it hangs there as soon as it is.
   for (const id of ['a', 'd']) {
     const cat = all.get(id);
@@ -9774,6 +9831,25 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   ways[3][0]('blob:c');
   assert.deepEqual(await Promise.all(made.slice(0, 3)), ['blob:a', 'blob:b', 'blob:c']);
   assert.deepEqual(asked, ['tuxedo-a', 'tuxedo-d', 'tuxedo-b', 'tuxedo-c']);
+
+  // Those that were dyed last are kept as files. Asked for again they are there at once, under an address of their own. When there
+  // are too many the one that was asked for longest ago goes, and when nobody asks for a while all do.
+  const rests = [];
+  let addresses = 0;
+  const later = vm.createContext({ window: { MOVES: {} }, OffscreenCanvas: function () {}, URL: { createObjectURL: ({ of }) => `blob:${of}/${++addresses}` }, setTimeout: (does) => rests.push(does), clearTimeout: (nth) => void (rests[nth - 1] = null) });
+  vm.runInContext(`${read('dye.js')}\ntints = () => new Promise(() => {});`, later);
+  const kept_ = () => [...vm.runInContext('vat', later).keys()];
+  const came = (name, size) => vm.runInContext('vatted', later)(name, { of: name, size });
+  assert.deepEqual([came('black-a', 3e6), came('black-b', 3e6)], ['blob:black-a/1', 'blob:black-b/2']);
+  assert.equal(await vm.runInContext("dyed('black', 'tuxedo-a')", later), 'blob:black-a/3');
+  assert.equal(vm.runInContext('dyeings.length', later), 0);
+  came('black-c', 3e6);
+  assert.deepEqual(kept_(), ['black-a', 'black-c']);
+  assert.equal(came('black-d', 9e6), 'blob:black-d/5', 'one that is too large is shown all the same');
+  assert.deepEqual(kept_(), []);
+  came('black-e', 1e6);
+  for (const does of rests) does?.();
+  assert.deepEqual(kept_(), []);
 }
 
 { // A photo: the page draws the cats and the furniture once more, and nothing else. The other side keeps it.

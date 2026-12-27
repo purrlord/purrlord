@@ -200,6 +200,28 @@ function inherits() {
   }
 }
 
+/* What was dyed last is kept as the worker gave it, which is a fraction of what the picture takes once it is read: a cat goes
+   from the one film to the other and back again. For `VAT_RESTS` without anybody asking for one, and then it goes too. */
+const VAT = 8e6; // bytes
+const VAT_RESTS = 600_000; // ms
+const vat = new Map(); // name -> the strip, as a file. The one that was asked for longest ago is the first
+let vatRests = 0;
+
+/* Keeps one, and gives it an address. */
+function vatted(name, blob) {
+  vat.delete(name);
+  vat.set(name, blob);
+  let all = [...vat.values()].reduce((sum, { size }) => sum + size, 0);
+  for (const [old, { size }] of vat) {
+    if (all <= VAT) break;
+    vat.delete(old);
+    all -= size;
+  }
+  clearTimeout(vatRests);
+  vatRests = setTimeout(() => vat.clear(), VAT_RESTS);
+  return URL.createObjectURL(blob);
+}
+
 /* A strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
    done beside the page, by a worker that runs this same file, so that no cat stops for it, and the worker is let go of when
    it has had nothing to do for a while. A strip is large while it is dyed: so they are dyed one after the other. Whoever
@@ -211,6 +233,8 @@ let dyeing = null; // what to do when the strip the worker has is done, and when
 const dyeings = []; // those that were asked for, the one that is being dyed at the head
 
 function dyed(coat, name) {
+  const had = vat.get(its(coat, name));
+  if (had) return Promise.resolve(vatted(its(coat, name), had));
   const made = new Promise((...ways) => dyeings.push({ coat, name, ways }));
   if (dyeings.length === 1) dyesOn();
   return made;
@@ -253,7 +277,7 @@ async function tints(coat, name) {
     const { from, ...scales } = DYES[coat];
     const here = new Promise((...ways) => (dyeing = ways));
     dyer.postMessage({ scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
-    return URL.createObjectURL((await here).blob);
+    return vatted(its(coat, name), (await here).blob);
   } finally {
     dyeing = null;
     clearTimeout(dyerRests);
