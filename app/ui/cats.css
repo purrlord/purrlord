@@ -1160,6 +1160,24 @@ body {
     border: 1px solid;
   }
 
+  .tag::after {
+    box-sizing: border-box;
+    border: solid;
+    border-width: 0 1px 1px 0;
+  }
+
+  .tag.left::after {
+    border-width: 1px 1px 0 0;
+  }
+
+  .tag.right::after {
+    border-width: 0 0 1px 1px;
+  }
+
+  .tag.under::after {
+    border-width: 1px 0 0 1px;
+  }
+
   .tag.wait {
     forced-color-adjust: none;
   }
