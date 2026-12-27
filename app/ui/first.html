@@ -23,31 +23,25 @@
       <h1 tabindex="-1" data-say="first.one"></h1>
       <p data-say="first.one-why"></p>
       <label class="asks">
-        <span data-say="settings.language"></span>
+        <span class="about" data-say="settings.language"></span>
         <span class="one">
           <select data-one="language">
             <option value="system" data-say="settings.system"></option>
           </select>
         </span>
       </label>
-      <label class="asks">
-        <input type="checkbox" data-pick="login" data-is="login">
-        <span class="name" data-say="settings.login"></span>
-      </label>
-      <label class="asks">
-        <input type="checkbox" data-pick="news" data-is="news">
-        <span class="name"><span data-say="settings.news"></span><small data-say="settings.news-why"></small></span>
-      </label>
+      <label class="tick"><input type="checkbox" data-pick="login" data-is="login"><span data-say="settings.login"></span></label>
+      <label class="tick"><input type="checkbox" data-pick="news" data-is="news"><span><span data-say="settings.news"></span><small data-say="settings.news-why"></small></span></label>
     </section>
 
     <section hidden>
       <h1 tabindex="-1" data-say="first.tools"></h1>
       <p id="tools-why" data-say="first.tools-why"></p>
       <div class="tools" role="group" aria-describedby="tools-why">
-        <label><input type="checkbox" data-pick="tool-claude" data-is="claude">Claude Code</label>
-        <label><input type="checkbox" data-pick="tool-codex" data-is="codex">Codex</label>
-        <label><input type="checkbox" data-pick="tool-opencode" data-is="opencode">OpenCode</label>
-        <label><input type="checkbox" data-pick="tool-gemini" data-is="gemini">Gemini CLI</label>
+        <label class="tick"><input type="checkbox" data-pick="tool-claude" data-is="claude"><span>Claude Code</span></label>
+        <label class="tick"><input type="checkbox" data-pick="tool-codex" data-is="codex"><span>Codex</span></label>
+        <label class="tick"><input type="checkbox" data-pick="tool-opencode" data-is="opencode"><span>OpenCode</span></label>
+        <label class="tick"><input type="checkbox" data-pick="tool-gemini" data-is="gemini"><span>Gemini CLI</span></label>
       </div>
     </section>
 

@@ -3,10 +3,10 @@
    nothing themselves.
 
    In a page `data-say` is where the words for an element are, and `data-name` where those for its accessible name are.
-   `data-pick` is what a button or a switch asks for, and `data-is` what of the news says whether it is on. `data-one` is
+   `data-pick` is what a button or a tick asks for, and `data-is` what of the news says whether it is on. `data-one` is
    what a choice of one is about: `tags` asks for `tags-` and the value. `data-when` is there only while that is on.
    `data-newer` says which newer version there is, `data-keys` which keys lead to who waits, and `data-keys-why` what there
-   is to say about them. */
+   is to say about them. A `.word` is bold while it is chosen: `data-word` keeps the room for that. */
 const { core: { invoke }, event: { listen } } = window.__TAURI__;
 const all = (which) => document.querySelectorAll(which);
 const pick = (what) => invoke('choose', { what });
@@ -18,6 +18,7 @@ function speaks(said) {
   words = said.words;
   document.documentElement.lang = said.lang;
   for (const el of all('[data-say]')) el.textContent = say(el.dataset.say);
+  for (const el of all('.word[data-say]')) el.dataset.word = el.textContent;
   for (const el of all('[data-name]')) el.ariaLabel = say(el.dataset.name);
   spoken(said);
 }
@@ -66,6 +67,13 @@ addEventListener('keydown', (event) => {
   const held = ['ctrl', 'alt', 'shift', 'meta'].filter((each) => event[`${each}Key`]);
   pick(event.code === 'Escape' && !held.length ? 'keys-back' : `keys-${[...held, event.code, event.keyCode].join('+')}`);
 });
+
+/* A cat that holds still, out of stills/cats.webp: it sits, sleeps or is a loaf, `by` times as large as on the strip. */
+function poses(el, pose, coat, kit, by) {
+  const { sheet, cut, [`${pose}-${coat}${kit ? 'kit' : ''}`]: [left, top, wide, high] } = window.STILLS;
+  const px = (v) => `${((v * by) / cut[pose]).toFixed(2)}px`;
+  Object.assign(el.style, { width: px(wide), height: px(high), backgroundImage: 'url(stills/cats.webp)', backgroundSize: sheet.map(px).join(' '), backgroundPosition: `${px(-left)} ${px(-top)}` });
+}
 
 /* Films. `data-film` is the move, `data-by` how large it is, and `data-still` the frame of it that is shown while nothing
    is to move. Only those that can be seen go on. */

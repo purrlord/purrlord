@@ -11,7 +11,7 @@
 - `app/ui/keeps`: 털을 물들일 때 건드리면 안 되는 눈과 물건의 자리를 띠마다 적은 작은 그림
 - `tools`: 그림 띠를 만들고 검사하는 파이썬 스크립트
 
-화면 쪽 큰 줄기는 `cats.js`에 있다. 가구는 `things.js`, 가구 모양과 작은 그림은 `sight.js`, 공은 `ball.js`, 캣잎은 `nip.js`, 물뿌리개는 `water.js`, 아기 고양이는 `kits.js`, 아기가 혼자 하는 동작은 `romps.js`, 성격은 `natures.js`, 함께 사는 고양이는 `family.js`, 쓰다듬기와 하트는 `love.js`, 답을 안 할 때 미는 컵은 `cup.js`, 집고양이는 `home.js`, 사진은 `photo.js`, 물들인 털색은 `dye.js`가 맡는다. 설정(`settings.js`), 고양이들(`profiles.js`), 도움말, 첫 안내 창은 `pages.js`를 같이 쓴다. 고양이들 창에서 움직이는 고양이는 `stage.js`가 맡고, 창에 작게 앉아 있는 고양이는 `portraits.webp` 한 장에 들어 있다. 첫 안내 속 고양이는 `try.html`이 진짜 화면을 그대로 띄운 것이다.
+화면 쪽 큰 줄기는 `cats.js`에 있다. 가구는 `things.js`, 가구 모양과 작은 그림은 `sight.js`, 공은 `ball.js`, 캣잎은 `nip.js`, 물뿌리개는 `water.js`, 아기 고양이는 `kits.js`, 아기가 혼자 하는 동작은 `romps.js`, 성격은 `natures.js`, 함께 사는 고양이는 `family.js`, 쓰다듬기와 하트는 `love.js`, 답을 안 할 때 미는 컵은 `cup.js`, 집고양이는 `home.js`, 사진은 `photo.js`, 물들인 털색은 `dye.js`가 맡는다. 설정(`settings.js`), 고양이들(`profiles.js`), 도움말, 첫 안내 창은 `pages.js`를 같이 쓴다. 고양이들 창에서 움직이는 고양이는 `stage.js`가 맡고, 네 창에 가만히 있는 고양이는 `tools/stills.py`가 고양이 그림에서 잘라 `stills/`에 넣어 둔 것이다. 첫 안내 속 고양이는 `try.html`이 진짜 화면을 그대로 띄운 것이다.
 
 ## 세션 읽기
 

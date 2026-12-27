@@ -29,7 +29,7 @@ Some variables change what a started app does. `PURRLORD_DEMO=1` shows four made
 
 ```bash
 node app/ui/test.mjs                # the strip: movement, bubbles, toys, furniture (about five minutes)
-node app/ui/pages.test.mjs          # the windows: settings, help, introduction
+node app/ui/pages.test.mjs          # the windows: settings, your cats, help, introduction
 python3 tools/seeds.py 7 23 42      # the same with other dice, on a copy
 cd app && cargo test                # the scanner and the app
 ```
@@ -76,6 +76,7 @@ The least work is a coat that the app dyes itself. Black, gray and white have no
 - `DYES` in `dye.js`: the cat it is dyed from, and what colour each shade of its fur gets, and `KITS` where that is to be different for the kitten
 - `KINDRED` in `natures.js`: the nature that suits it best
 - `cats.css` and `menu-dyed.webp`: its face in the menu, which `tools/menu_kits.py` dyes too
+- `COATS` in `tools/stills.py`, which cuts out the cats that hold still in the windows, and the coats in `profiles.js`
 - `app/ui/words`: its name in every language
 
 So far only the tuxedo can be dyed. For another cat `tools/keeps.py` first has to write down where its eyes are and what is not its fur, into `app/ui/keeps`.
@@ -86,6 +87,7 @@ A coat with pictures of its own has the strips `<coat>-*` and, for the kitten, `
 - `things.js`: `SEATED`, `STANDS` and `STARTS`
 - `kits.js`, `nip.js` and `natures.js`: `LITTER`, `DRIFTS` and `KINDRED`
 - `cats.css` and `menu.webp`: the face in the menu, `.as-<coat> .icon`
+- `COATS` in `tools/stills.py` and the coats in `profiles.js`: the cats in the windows
 - `app/ui/words`: its name in every language
 - `tools/fur.py` and `tools/lies.py`: the colour of its fur, and its name in the pattern of moves on the back
 

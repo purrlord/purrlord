@@ -4,10 +4,13 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 ## 1.2.2 (2026-12-28)
 
+- The settings, the window of your cats, the help and the introduction look new. In the window of your cats all of them sit or sleep along the wall, and the one you pick is in front and does the move of its personality. The settings have five parts, and you choose the size of the cats, the speech bubbles, the furniture and the place on the screen by pictures of them. The menu of a cat is white now, as these windows are
 - The settings, the window of your cats and the help open without the cats stopping. On a Mac everything stood still for a fifth of a second, sometimes longer. A window also comes up with everything in it, and no longer as an empty sheet first
 - A right-click on a cat is quicker and needs much less memory. It used to read the pictures of every game for every cat that was there. Now those of a game are read when the pointer goes to it, and none are when the pointer only passes over a cat
 - A window you open from the menu of a cat stays in front. The app you were in before could come back over it
 - A name you give a cat is kept also when you close the window right after the last letter
+- A clingy cat that rests comes up to you again. Since 1.2.0 it walked without getting anywhere
+- In the introduction the third step shows a yellow bubble again, the cats follow the pointer, and in the dark there is no white sheet behind them any more
 - A cat that joins a game no longer faces the wrong way for a moment
 
 ## 1.2.1 (2026-12-26)

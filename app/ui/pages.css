@@ -1,25 +1,25 @@
-/* What the app's own windows look like: the settings, the cats that live here, the help and the introduction. What was chosen
-   is in the ink of the tags on the strip and all around it is gray: the colours are left to the cats. */
+/* What the app's own windows look like: the settings, the cats that live here, the help and the introduction.
+
+   There is a wall and a floor, and what can be chosen by looking at it stands on the floor. Of some that stand side by side the
+   chosen one has a stroke of ink under it, the ink of the tags over the cats, and so has a word that is chosen. All around
+   is gray: the colours are left to the cats. */
 :root {
   color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
-  --page: hsl(220 20% 98%);
-  --side: hsl(220 15% 94%); /* where one goes from one thing to the other */
+  --wall: hsl(222 18% 91%); /* dark enough for a white cat, and in the dark light enough for a black one */
+  --page: hsl(222 24% 98%); /* the floor, and what is written on it */
   --field: hsl(0 0% 100%);
   --text: hsl(222 24% 14%);
-  --text-2: hsl(221 10% 40%);
-  --line: hsl(220 13% 87%);
-  --edge: hsl(220 8% 54%); /* of what can be changed */
-  --press: hsl(220 14% 88%);
-  --on: hsl(222 24% 14%); /* what is chosen */
-  --on-text: hsl(220 20% 98%);
-  --pick: hsl(218 46% 84%); /* text that is marked */
-  /* where the cats are */
-  --room: hsl(0 0% 100%);
-  --floor: hsl(220 14% 91%);
-  --shade: hsl(220 30% 8% / 0.26);
-  --heart: hsl(350 74% 58%);
-  --heart-none: hsl(220 12% 84%);
+  --text-2: hsl(222 9% 38%);
+  --line: hsl(222 12% 80%); /* where the wall ends */
+  --edge: hsl(222 8% 50%); /* of a control */
+  --mark: hsl(222 24% 14%); /* what is chosen, what is on, and the one button that leads on */
+  --on-mark: hsl(0 0% 100%);
+  --press: hsl(222 24% 14% / 0.07);
+  --pick: hsl(222 40% 84%); /* text that is marked */
+  --shade: hsl(220 30% 8% / 0.3); /* under what stands there, as on the strip */
+  --heart: hsl(350 76% 62%);
+  --heart-none: hsl(222 12% 82%);
   /* the tags, as on the strip (cats.css) */
   --ink: hsl(222 24% 14%);
   --ink-text: hsl(220 20% 96%);
@@ -33,24 +33,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: hsl(222 13% 13%);
-    --side: hsl(222 14% 10%);
-    --field: hsl(222 12% 18%);
-    --text: hsl(220 20% 93%);
-    --text-2: hsl(220 10% 68%);
-    --line: hsl(222 10% 23%);
-    --edge: hsl(220 8% 48%);
-    --press: hsl(222 11% 21%);
-    --on: hsl(220 20% 93%);
-    --on-text: hsl(222 24% 12%);
-    --pick: hsl(218 34% 34%);
-    /* light enough for a black cat */
-    --room: hsl(222 9% 27%);
-    --floor: hsl(222 9% 32%);
-    --shade: hsl(222 30% 4% / 0.42);
-    --heart: hsl(350 72% 64%);
-    --heart-none: hsl(222 9% 33%);
-    --rim: hsl(220 20% 96% / 0.14);
+    --wall: hsl(222 10% 27%);
+    --page: hsl(222 11% 19%);
+    --field: hsl(222 12% 14%);
+    --text: hsl(220 18% 94%);
+    --text-2: hsl(220 9% 74%);
+    --line: hsl(222 8% 36%);
+    --edge: hsl(222 7% 60%);
+    --mark: hsl(220 20% 95%);
+    --on-mark: hsl(222 24% 14%);
+    --press: hsl(220 20% 95% / 0.1);
+    --pick: hsl(222 24% 42%);
+    --shade: hsl(222 30% 4% / 0.5);
+    --heart: hsl(350 80% 70%);
+    --heart-none: hsl(222 8% 42%);
+    --rim: hsl(220 20% 96% / 0.14); /* round a dark tag, or its edge is lost */
   }
 }
 
@@ -74,6 +71,8 @@ body {
 }
 
 body {
+  position: relative;
+  isolation: isolate;
   background: var(--page);
   color: var(--text);
   font: 14px/20px var(--font);
@@ -83,8 +82,23 @@ body {
   user-select: none;
 }
 
+/* The wall. A page says how far down it goes: what stands there has its paws 10 points in front of it. */
+body::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: var(--high, 0);
+  border-bottom: 1px solid var(--line);
+  background: var(--wall);
+}
+
 :lang(ko) body {
   word-break: keep-all;
+}
+
+:lang(ja) body {
+  word-break: auto-phrase; /* between words, where the engine knows them */
 }
 
 ::selection {
@@ -96,94 +110,87 @@ body {
 }
 
 h1,
-h2 {
+h2,
+p,
+ul,
+dl,
+dd,
+figure {
   margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2 {
   font-weight: 600;
   text-wrap: balance;
 }
 
 h1 {
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 24px;
+  line-height: 32px;
 }
 
 h2 {
-  font-size: 14px;
-}
-
-p {
-  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
 }
 
 small {
   display: block;
+  color: var(--text-2);
   font-size: 12px;
   line-height: 16px;
-  color: var(--text-2);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+img {
+  display: block;
 }
 
-/* On the left what there is, on the right the one that is looked at. */
-.split {
-  display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
-  height: 100vh;
-}
-
-.side {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--side);
-}
-
-/* Buttons. */
+/* Buttons, and one of many in a list that opens. */
 button,
 .one {
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--field);
+  border-radius: 8px;
+  background: transparent;
   color: var(--text);
   font: 14px/20px var(--font);
 }
 
 button {
+  flex: none;
   padding: 3px 12px;
+  white-space: nowrap;
 }
 
-button:active {
+button:hover,
+.one:hover {
   background: var(--press);
 }
 
 button.main {
-  border-color: var(--on);
-  background: var(--on);
-  color: var(--on-text);
+  border-color: var(--mark);
+  background: var(--mark);
+  color: var(--on-mark);
   font-weight: 600;
 }
 
 button.quiet {
   border-color: transparent;
-  background: transparent;
   color: var(--text-2);
-}
-
-button.quiet:hover {
-  color: var(--text);
 }
 
 button:disabled {
   border-color: var(--line);
+  background: transparent;
   color: var(--text-2);
 }
 
-/* One of many, in a list that opens. */
 .one {
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr);
@@ -201,7 +208,7 @@ button:disabled {
   overflow: hidden;
   padding: 3px 32px 3px 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -227,8 +234,15 @@ button:disabled {
   pointer-events: none;
 }
 
-/* Yes or no. */
-input[type="checkbox"] {
+/* Yes or no, and what about. */
+.tick {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.tick input {
   appearance: none;
   flex: none;
   display: grid;
@@ -241,104 +255,184 @@ input[type="checkbox"] {
   background: var(--field);
 }
 
-input[type="checkbox"]:checked {
-  border-color: var(--on);
-  background: var(--on);
+.tick input:checked {
+  border-color: var(--mark);
+  background: var(--mark);
 }
 
-input[type="checkbox"]:checked::after {
+.tick input:checked::after {
   content: "";
   width: 5px;
   height: 9px;
   margin-top: -2px;
-  border: solid var(--on-text);
+  border: solid var(--on-mark);
   border-width: 0 2px 2px 0;
   rotate: 45deg;
 }
 
-.check {
-  display: flex;
-  gap: 8px;
-}
-
-/* One of a few, side by side: under the one it is there is a line in ink. */
-.picks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-}
-
-.picks label {
+/* One of a few that are all there to be seen. */
+.pick {
   position: relative;
-  padding: 2px 0 4px;
-  border-bottom: 2px solid transparent;
-  color: var(--text-2);
+  display: inline-grid;
+  justify-items: center;
 }
 
-.picks label:hover {
-  color: var(--text);
-}
-
-.picks label:has(:checked) {
-  border-color: var(--on);
-  color: var(--text);
-}
-
-.picks label:has(:disabled) {
-  opacity: 0.5;
-}
-
-.picks input {
+.pick input {
   appearance: none;
   position: absolute;
   inset: 0;
   margin: 0;
-  border-radius: 4px;
+  border-radius: 8px;
+}
+
+/* A word that can be chosen is bold then, and no wider: a bold twin keeps the room. */
+.word {
+  position: relative;
+  max-width: 100%;
+  color: var(--text-2);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.word::after {
+  content: attr(data-word);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+}
+
+.pick:hover .word {
+  color: var(--text);
+}
+
+.pick input:checked ~ .word {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pick input:disabled ~ .word {
+  color: var(--text-2);
+}
+
+/* The stroke of ink: under what stands there if something does, and under the word if not. */
+.stroke::after,
+.words .word::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--mark);
+  opacity: 0;
+}
+
+.stroke::after {
+  bottom: -12px;
+  height: 3px;
+}
+
+.pick:hover .stroke::after,
+.words .pick:hover .word::before {
+  opacity: 0.25;
+}
+
+.pick input:disabled ~ .stroke::after,
+.words .pick input:disabled ~ .word::before {
+  opacity: 0;
+}
+
+.pick input:checked ~ .stroke::after,
+.words .pick input:checked ~ .word::before {
+  opacity: 1;
+}
+
+/* Words side by side to choose from. */
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.words .word {
+  padding: 4px 0;
+  text-align: start;
+}
+
+/* What it is about on the left, and what to do about it on the right, where all of that begins on one line. */
+.rows {
+  display: grid;
+  gap: 16px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 32px;
+}
+
+.row > :nth-child(2),
+.row > :only-child {
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* Whatever is there begins with the first line of what it is about. */
+.row > .words,
+.row > button,
+.row > .one,
+.row > .does {
+  margin: -4px 0;
+}
+
+/* With the system's own few colours, as Windows has them for who sees badly, all grounds are of one colour. */
+@media (forced-colors: active) {
+  .stroke::after,
+  .words .word::before,
+  .tick input:checked,
+  button.main {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .tick input:checked::after {
+    forced-color-adjust: none;
+    border-color: HighlightText;
+  }
 }
 
 :focus-visible,
-.keys .picks input:focus { /* WebKit takes an arrow key among them for a click on the next one */
-  outline: 2px solid var(--on);
+.keys .pick input:focus { /* WebKit takes an arrow key among them for a click on the next one */
+  outline: 2px solid var(--mark);
   outline-offset: 2px;
 }
 
-/* A floor with somebody on it. */
-.stage {
+/* What stands on the floor has a shade under its paws. */
+.stands {
   position: relative;
-  overflow: hidden;
-  background: linear-gradient(var(--room) calc(100% - 32px), var(--floor) 0);
+  display: block;
+  pointer-events: none;
 }
 
-.shade {
+.stands::before {
+  content: "";
   position: absolute;
+  left: 50%;
   bottom: -6px;
+  width: 72%;
   height: 12px;
   background: radial-gradient(closest-side, var(--shade), transparent);
+  translate: -50% 0;
 }
 
-/* The cats, small and still: the coats side by side, then their kittens, and in the second row the same asleep.
-   tools/portraits.py makes the picture. */
-.small {
-  --by: 1;
-  flex: none;
+.stands > * {
+  position: relative;
   display: block;
-  width: calc(72px * var(--by));
-  height: calc(56px * var(--by));
-  background: url(portraits.webp) calc((var(--coat) + var(--kit, 0)) * -72px * var(--by)) calc(var(--asleep, 0) * -60px * var(--by)) / calc(1008px * var(--by)) calc(116px * var(--by));
-}
-
-.small.tabby { --coat: 0; }
-.small.calico { --coat: 1; }
-.small.cheese { --coat: 2; }
-.small.tuxedo { --coat: 3; }
-.small.black { --coat: 4; }
-.small.gray { --coat: 5; }
-.small.white { --coat: 6; }
-.small.kitten { --kit: 7; }
-.small.asleep { --asleep: 1; }
-
-@media (prefers-color-scheme: dark) {
-  .small.black { filter: brightness(1.7); } /* or it would be lost */
+  background-repeat: no-repeat;
 }
 
 /* A cat out of one of the films. Script says how large it is and which frame of it shows. */
@@ -390,6 +484,10 @@ input[type="checkbox"]:checked::after {
 .tag i {
   font-size: 12px;
   color: var(--ink-dim);
+}
+
+.tag > i:only-child { /* only whose it is */
+  color: inherit;
 }
 
 .tag.wait {

@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [640.0, 532.0]), (profiles::NAME, "profiles.title", [680.0, 572.0]), ("help", "help.title", [600.0, 672.0]), ("first", "name", [520.0, 632.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [680.0, 528.0]), (profiles::NAME, "profiles.title", [720.0, 600.0]), ("help", "help.title", [680.0, 672.0]), ("first", "name", [520.0, 632.0])];
 /// None gets narrower than that: what is side by side in it would not fit. It may be lower, and goes on when it is scrolled.
 const LOWEST: f64 = 400.0;
 /// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
@@ -354,8 +354,8 @@ const BLANK_MOST: Duration = Duration::from_millis(700);
 /// moment, in the dark as well.
 fn paper(theme: Theme) -> Color {
     match theme {
-        Theme::Dark => Color(29, 31, 37, 255),
-        _ => Color(249, 250, 251, 255),
+        Theme::Dark => Color(43, 46, 54, 255),
+        _ => Color(249, 249, 251, 255),
     }
 }
 
@@ -639,12 +639,9 @@ mod tests {
         for page in [include_str!("../../ui/settings.html"), include_str!("../../ui/help.html"), include_str!("../../ui/first.html")] {
             let mut one = String::new();
             for line in page.lines() {
-                if line.contains("name=\"part\"") {
-                    continue; // which part of the settings is shown is for the page alone
-                }
                 one = quoted(line, "data-one").or(quoted(line, "data-piece")).unwrap_or(one);
                 let picks = quoted(line, "data-pick");
-                let values = (line.contains("<option") || line.contains("type=\"radio\"")).then(|| quoted(line, " value")).flatten().map(|value| if value.is_empty() { one.clone() } else { format!("{one}-{value}") });
+                let values = (line.contains("<option") || line.contains("type=\"radio\"")).then(|| quoted(line, " value")).flatten().map(|value| format!("{one}-{value}"));
                 for what in picks.into_iter().chain(values) {
                     assert!(CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some(), "{what}");
                     asked += 1;

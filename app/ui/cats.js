@@ -3488,7 +3488,7 @@ function point(at) {
   eye(cat);
   if (cat?.coat) greet(cat, performance.now());
   stage.classList.toggle('reach', Boolean(cat));
-  if (cat?.coat) dwells = setTimeout(() => gripped(cat), MOVES[grips(cat.coat)[0]].dye ? 0 : DWELL); // to dye it takes longer than to read it
+  if (cat?.coat) dwells = setTimeout(() => gripped(cat), DWELL);
   invoke('grab', { on: Boolean(cat), carrying: false });
 }
 

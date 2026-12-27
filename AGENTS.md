@@ -79,7 +79,7 @@ Run the tests that belong to what you changed:
 
 ```bash
 node app/ui/test.mjs             # the strip with the cats, about five minutes
-node app/ui/pages.test.mjs       # settings, help and introduction
+node app/ui/pages.test.mjs       # settings, your cats, help and introduction
 python3 tools/seeds.py 7 23 42   # after any change to movement: the same with other dice
 cd app && cargo test             # the scanner and the app
 ```
@@ -88,7 +88,7 @@ Some things here are easy to get wrong:
 
 - The scripts in `app/ui` share one global scope, and a second function of the same name silently replaces the first. Search all of them before you name something.
 - Every word a person reads is in `app/ui/words`, in four languages. A test fails if one of them lacks a word.
-- `app/ui/sprites/moves.js` and the strips beside it are written by `tools/app_sprites.py`. Do not edit them by hand.
+- `app/ui/sprites/moves.js` and the strips beside it are written by `tools/app_sprites.py`, and `app/ui/stills` by `tools/stills.py`. Do not edit them by hand.
 - The Rust code is not formatted with `rustfmt`. Leave the lines alone that you do not change.
 - The app has no network code of its own, and it stays that way. The one thing that asks the internet is `news.rs`: the system's `curl` asks GitHub which release is the newest, and only after the person turned that on. Do not turn it on for them.
 - Whether the app opens at login is kept by the system alone. Its answer takes a tenth of a second, so `login.rs` asks beside the main thread, when the app starts and when a window with that switch comes up, and knows it until then. Do not keep it in a file, and do not turn it on for them.

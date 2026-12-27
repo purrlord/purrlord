@@ -9130,10 +9130,18 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
   }
   assert.equal(seen, 5);
-  // So are the cats in the windows. They sit in one row and sleep in the other, and their feet are not to be seen over those.
-  const css = fs.readFileSync(new URL('pages.css', here), 'utf8');
-  const [, wide, tall] = /url\(portraits\.webp\)[^;]*\/ calc\((\d+)px \* var\(--by\)\) calc\((\d+)px \* var\(--by\)\)/.exec(css);
-  assert.deepEqual(size('portraits.webp'), [2 * wide, 2 * tall]);
+  // So are the cats in the windows: each coat, grown and as a kitten, sits, sleeps and lies there once, within the picture and in no other's way.
+  const own = {};
+  new Function('window', fs.readFileSync(new URL('stills/cats.js', here), 'utf8'))(own);
+  const { sheet, cut, ...places } = own.STILLS;
+  assert.deepEqual(size('stills/cats.webp'), sheet.map((each) => 2 * each));
+  const names = Object.keys(cut).flatMap((pose) => ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'].flatMap((coat) => [`${pose}-${coat}`, `${pose}-${coat}kit`]));
+  assert.deepEqual(Object.keys(places).sort(), names.sort());
+  const all = Object.values(places);
+  for (const [i, [left, top, w, h]] of all.entries()) {
+    assert.ok(left >= 0 && top >= 0 && left + w <= sheet[0] && top + h <= sheet[1], names[i]);
+    assert.ok(all.every(([x, y, wide, tall], nth) => nth === i || x >= left + w || left >= x + wide || y >= top + h || top >= y + tall), `${Object.keys(places)[i]} is alone there`);
+  }
 }
 
 { // The cats that live here: a session does not bring a cat of its own, one of these takes it on, and stays the cat of that session.
@@ -9748,20 +9756,6 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok([...plays].every((name) => warmed.has(name)), 'all it takes to play is here');
     run("quit('escape', now_)", { now_: now });
     settled(cat);
-  }
-
-  // To dye the pictures it is taken up in takes longer than to read them: that begins as soon as the pointer is on it.
-  {
-    const cat = all.get('c');
-    advance(20_000, steady);
-    settled(cat);
-    heard.point({ payload: null });
-    for (const name of run('grips')(cat.coat)) if (run('seen').has(name)) run('discard')(name);
-    heard.point({ payload: { x: cat.where(now), y: floor - 8 - cat.up - 24 } });
-    advance(1);
-    assert.ok(run('near') === cat && run('grips')(cat.coat).every((name) => run('warmed').has(name)));
-    heard.point({ payload: null });
-    advance(5_000, steady);
   }
 
   // Taken up before its picture is here, it hangs there as soon as it is.

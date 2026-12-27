@@ -1,6 +1,6 @@
-/* The cats that live here: on the left all of them, on the right the one that is looked at, doing what is in its nature.
-   The strip keeps them (family.js): it says who there is and how they are, and what is changed in here is asked of it.
-   Nothing is taken for changed before it says so. */
+/* The cats that live here: they sit along the wall, asleep if they are not out, and the one that is looked at is in front,
+   doing what is in its nature. The strip keeps them (family.js): it says who there is and how they are, and what is changed
+   in here is asked of it. Nothing is taken for changed before it says so. */
 const the = (id) => document.getElementById(id);
 const [list, add, one, called, leave, asked] = ['cats', 'add', 'one', 'called', 'leave', 'asked'].map(the);
 const CHOICES = {
@@ -8,7 +8,7 @@ const CHOICES = {
   age: { box: the('ages'), from: [['grown', 'profiles.adult'], ['kitten', 'profiles.kitten']] },
   nature: { box: the('natures'), from: ['tease', 'lovebug', 'lookout', 'rascal', 'lounger', 'neatnik'].map((each) => [each, `menu.${each}`]) },
 };
-const rows = new Map(); // id -> its row in the list
+const seats = new Map(); // id -> its place along the wall
 const floor = stage(the('stage'));
 let news = null; // what the strip said last
 let cat = null; // the one that is looked at, as it was said to be
@@ -18,21 +18,26 @@ let added = false; // one was asked for: its name is to be chosen first
 const amend = (id, what, to = '') => invoke('amend', { change: { id, what, to } });
 const make = (tag, className, more = {}) => Object.assign(document.createElement(tag), { className }, more);
 
-/* One of a few: `shows` is what stands for it. */
-function radio(name, value, does, ...shows) {
-  const input = make('input', '', { type: 'radio', name, value });
+/* One of a few: a word, and a cat over it if one can see by it what is meant. */
+function choice(name, value, does, seen) {
+  const [label, input, word] = [make('label', 'pick'), make('input', '', { type: 'radio', name, value }), make('span', 'word')];
   input.addEventListener('change', () => does(value));
-  const label = make('label', '');
-  label.append(input, ...shows);
-  return { label, input };
+  label.append(input);
+  const looks = seen && make('i', '');
+  if (seen) {
+    const stands = make('span', 'stands stroke');
+    stands.append(looks);
+    label.append(stands);
+  }
+  label.append(word);
+  const reads = (text) => ([word.textContent, word.dataset.word] = [text, text]); // the second keeps the room for it in bold
+  return { label, input, looks, reads };
 }
 
 for (const [what, { box, from }] of Object.entries(CHOICES)) {
   for (const each of from) {
-    const shows = make(what === 'coat' ? 'i' : 'span', what === 'coat' ? `small ${each[0]}` : '');
-    const { label, input } = radio(what, each[0], (to) => amend(cat.id, what, to), shows);
-    each.push(input, shows);
-    box.append(label);
+    each.push(choice(what, each[0], (to) => amend(cat.id, what, to), what === 'coat'));
+    box.append(each[2].label);
   }
 }
 
@@ -40,7 +45,13 @@ for (const [what, { box, from }] of Object.entries(CHOICES)) {
    takes it back. */
 let had = null; // its name before somebody wrote here
 const names = (to) => amend(cat.id, 'name', to);
+/* It is written as large as there is room for. */
+function fits() {
+  called.className = '';
+  for (const size of ['long', 'longer']) if (called.scrollWidth > called.clientWidth) called.className = size;
+}
 called.addEventListener('input', () => {
+  fits();
   had ??= cat.name;
   if (called.value.trim() || !had) names(called.value); // with nothing in the field it keeps the one it has until somebody leaves that
 });
@@ -59,14 +70,14 @@ called.addEventListener('keydown', ({ key, isComposing }) => {
 
 /* One that is fond of somebody is not sent away with one click. */
 function asks(on) {
-  [the('ends').hidden, asked.hidden] = [on, !on];
+  [the('rest').hidden, asked.hidden] = [on, !on];
 }
 function goes() {
-  const all = [...rows.keys()];
+  const all = [...seats.keys()];
   const next = all[all.indexOf(cat.id) + 1] ?? all[all.indexOf(cat.id) - 1];
   amend(cat.id, 'leave');
   if (next) turns(next);
-  (next ? rows.get(next).input : add).focus(); // or the keyboard would be nowhere
+  (next ? seats.get(next).input : add).focus(); // or the keyboard would be nowhere
 }
 leave.addEventListener('click', () => {
   if (!cat.fond) return goes();
@@ -92,14 +103,15 @@ function turns(id) {
 const does = ({ at }) => (at ? say(`profiles.${at}`) : '');
 function fills() {
   const { coat, kit, nature, hearts, days, name, aide } = cat;
-  rows.get(cat.id).input.checked = true;
+  seats.get(cat.id).input.checked = true;
   if (document.activeElement !== called) called.value = name; // somebody is just writing there
+  called.placeholder = say(`menu.${coat}`);
+  fits();
   const is = { coat, nature, age: kit ? 'kitten' : 'grown' };
-  for (const [what, { from }] of Object.entries(CHOICES)) for (const [value, word, input, shows] of from) {
+  for (const [what, { from }] of Object.entries(CHOICES)) for (const [value, word, { input, looks, reads }] of from) {
     input.checked = value === is[what];
-    if (what === 'coat') shows.className = `small ${value}${kit ? ' kitten' : ''}`;
-    else shows.textContent = say(word);
-    if (what === 'coat') input.ariaLabel = shows.title = say(word);
+    reads(say(word));
+    if (looks) poses(looks, 'loaf', value, kit, 0.62);
     if (what === 'age') input.disabled = aide; // whose session is an agent of another one is always small
   }
   the('does').textContent = say(`menu.${nature}-does`);
@@ -110,37 +122,49 @@ function fills() {
   floor.shows(cat);
 }
 
+/* Along the wall they are as large as there is room for, and if they are many they sit in two rows. */
+const WALL = 672; // points: from one end of it to the other
+const [LARGEST, ABREAST, IN_TWO] = [0.72, 10, 0.42];
+const pose = ({ at }) => (at ? 'sit' : 'sleep'); // who is not out sleeps here
+function sits({ cats }) {
+  const wide = cats.reduce((all, each) => all + window.STILLS[`${pose(each)}-${each.coat}${each.kit ? 'kit' : ''}`][2] / window.STILLS.cut[pose(each)], 0);
+  const two = cats.length > ABREAST;
+  document.body.className = two ? 'two' : cats.length > 1 ? '' : 'alone';
+  list.style.setProperty('--half', Math.ceil(cats.length / 2));
+  return two ? IN_TWO : Math.min(LARGEST, (WALL - 28 * cats.length) / wide);
+}
+
 function draws() {
   if (!news?.cats || !say('profiles.name')) return; // the strip has not said anything yet, or there are no words for it
   const here = new Set(news.cats.map(({ id }) => id));
-  for (const [id, { label }] of rows) if (!here.has(id)) [label.remove(), rows.delete(id)];
+  for (const [id, { label }] of seats) if (!here.has(id)) [label.remove(), seats.delete(id)];
+  const by = sits(news);
   let fresh = null;
   for (const each of news.cats) {
-    if (!rows.has(each.id)) {
-      const [face, name] = [make('i', ''), make('span', '')];
-      rows.set(each.id, { ...radio('cat', each.id, turns, face, name), face, name });
-      list.append(rows.get(each.id).label);
+    if (!seats.has(each.id)) {
+      seats.set(each.id, choice('cat', each.id, turns, true));
+      list.append(seats.get(each.id).label);
       fresh = each.id;
     }
-    const { input, face, name } = rows.get(each.id);
-    face.className = `small ${each.coat}${each.kit ? ' kitten' : ''}${each.at ? '' : ' asleep'}`; // who is not out sleeps here
-    name.textContent = each.name;
-    input.ariaLabel = [each.name || say(`menu.${each.coat}`), does(each)].filter(Boolean).join(', ');
+    const { input, looks, reads } = seats.get(each.id);
+    const name = each.name || say(`menu.${each.coat}`);
+    poses(looks, pose(each), each.coat, each.kit, by);
+    reads(name);
+    input.ariaLabel = [name, does(each)].filter(Boolean).join(', ');
   }
-  [one.hidden, list.hidden, the('none').hidden] = [!rows.size, !rows.size, rows.size > 0];
+  [one.hidden, list.hidden, the('none').hidden] = [!seats.size, seats.size < 2, seats.size > 0];
   the('full').hidden = !news.full;
   add.disabled = news.full;
   if (added && fresh) [about, added] = [fresh, false];
-  const [wants, is] = [rows.has(about) && about, rows.has(cat?.id) && cat.id];
+  const [wants, is] = [seats.has(about) && about, seats.has(cat?.id) && cat.id];
   if (wants) about = null;
-  if (!rows.size) return (cat = null), floor.clears();
+  if (!seats.size) return (cat = null), floor.clears();
   if (wants || !is) turns(wants || news.cats[0].id);
   else {
     cat = news.cats.find(({ id }) => id === is);
     fills();
   }
   if (wants) {
-    rows.get(wants).label.scrollIntoView({ block: 'nearest' });
     called.focus();
     called.select();
   }

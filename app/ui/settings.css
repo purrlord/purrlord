@@ -1,150 +1,338 @@
-/* The settings: on the left the parts, on the right what there is to choose. A choice shows what comes of it where that can
-   be seen: cats in three sizes, the tags as they are, the furniture itself, a screen with the cats where they sit. */
-main.split {
-  grid-template-columns: 136px minmax(0, 1fr);
+/* The settings: what can be seen stands on the floor to be chosen, and all else is under it in words. The floor stays where it
+   is from one part to the next. */
+body {
+  --high: 214px;
 }
 
-.side {
-  gap: 2px;
-  padding: 16px 8px;
+body:has(#general:not([hidden])) {
+  --high: 48px;
 }
 
-.side label {
-  position: relative;
-  padding: 4px 12px;
-  border-radius: 6px;
+main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
 }
 
-.side label:has(:checked) {
-  background: var(--press);
-  font-weight: 600;
-}
-
-.side input {
-  appearance: none;
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  border-radius: 6px;
-}
-
-section {
-  overflow-y: auto;
-  padding: 20px 32px 24px;
-}
-
-section > * + * {
-  margin-top: 12px;
-}
-
-section > * + h2 {
-  margin-top: 24px;
-}
-
-section > h2 + * {
-  margin-top: 8px;
-}
-
-h2 small {
-  display: inline;
-  margin-left: 8px;
-  font-weight: 400;
-}
-
-.pair,
-.row {
+header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 24px;
+  height: 48px;
 }
 
-.picks label {
+header .tick {
+  flex: none;
+}
+
+/* The parts. */
+[role="tab"] {
+  padding: 4px 0;
+  border: 0;
+  border-radius: 4px;
+  pointer-events: auto;
+}
+
+[role="tab"]:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+[role="tab"]:hover::before {
+  opacity: 0.25;
+}
+
+[role="tab"][aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+[role="tab"][aria-selected="true"]::before {
+  opacity: 1;
+}
+
+/* What stands there has its paws at the end of the first row, and its word is in the second. */
+.scene {
+  display: grid;
+  grid-template-rows: 176px 40px;
+}
+
+.scene > .pick {
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
+}
+
+.scene > .pick > .stroke {
+  align-self: end;
+}
+
+.scene > .pick > .word {
+  align-self: end;
+}
+
+.rows {
+  margin-top: 32px;
+}
+
+.dim {
+  color: var(--text-2);
+}
+
+/* How large: a cat, and a kitten in its bowl, as they are on the strip with each. */
+.sizes {
+  grid-template-columns: repeat(3, max-content);
+  justify-content: space-between;
+}
+
+.pair {
+  --by: 1;
+  position: relative;
+  display: flex;
+  align-items: end;
+  gap: calc(12px * var(--by));
+  pointer-events: none;
+}
+
+.pair.small {
+  --by: 0.8;
+}
+
+.pair.large {
+  --by: 1.3;
+}
+
+.pair img {
+  width: calc(87px * var(--by));
+}
+
+.pair .bowl {
+  width: calc(58px * var(--by));
+}
+
+/* How much the tags say. */
+.scene.tags {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tags .stands {
   display: grid;
   justify-items: center;
-}
-
-/* Two of them as large as they would be on the strip, on one floor. */
-.sizes {
-  flex-wrap: nowrap;
-  gap: 0 24px;
-  align-items: end;
-}
-
-.sizes label {
-  grid-template-columns: auto auto;
-  align-items: end;
-}
-
-.sizes span {
-  grid-column: 1 / -1;
-}
-
-.sizes .small { --by: 0.8; }
-.sizes [value="medium"] ~ .small { --by: 1; }
-.sizes [value="large"] ~ .small { --by: 1.3; }
-
-.sizes .kitten {
-  margin-left: calc(-24px * var(--by));
-}
-
-.tags {
-  gap: 0 24px;
-}
-
-.tags label {
-  align-items: end;
+  max-width: 100%;
 }
 
 .tags .tag {
+  max-width: 100%;
   margin-bottom: 8px;
 }
 
-.pieces {
-  gap: 0 24px;
-}
-
-.pieces label {
-  align-content: end;
-}
-
-.sight {
-  display: block;
-  background-repeat: no-repeat;
-}
-
-.bowls {
+.does {
   display: flex;
-  gap: 48px;
+  gap: 4px;
 }
 
-.bowls .check {
-  align-items: center;
+/* The furniture: all there is, and in what is up there is a cat. */
+#things .scene {
+  grid-template-columns: repeat(3, max-content);
+  grid-template-rows: 176px auto;
+  justify-content: space-between;
 }
 
-section > .bowls {
+.kind {
+  display: grid;
+  justify-items: start;
+  row-gap: 24px;
+}
+
+.scene > .kind {
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
+}
+
+.scene > .kind > :first-child {
+  align-self: end;
+}
+
+.scene + .kind {
   margin-top: 24px;
 }
 
-.screens {
-  gap: 0 16px;
+.looks {
+  display: flex;
+  align-items: end;
+  gap: 24px;
+}
+
+.sight {
+  opacity: 0.45;
+  transition: opacity 120ms ease-out;
+}
+
+.pick:hover .sight,
+.glass:hover .sight {
+  opacity: 0.8;
+}
+
+.pick input:checked ~ .stands .sight {
+  opacity: 1;
+}
+
+.stands > .guest {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+.pick input:checked ~ .stands .guest,
+.glass:has(:checked) .guest,
+.glass:has(:checked) .stroke::after {
+  opacity: 1;
+}
+
+.glass:has(:checked) .sight { /* the bowl is in the picture of who is in it */
+  opacity: 0;
+}
+
+/* The side: a screen, and the cats at the bottom of it. */
+.side {
+  grid-template-columns: repeat(3, 96px);
+  grid-template-rows: 176px 40px 32px;
+  justify-content: center;
 }
 
 .screen {
-  display: flex;
+  position: relative;
+  grid-area: 1 / 1 / 2 / 4;
+  align-self: end;
+  height: 156px;
+  margin-bottom: 8px;
+  border: 2px solid var(--edge);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: var(--page);
+}
+
+.screen::before { /* its shade */
+  content: "";
+  position: absolute;
+  inset: calc(100% + 2px) -16px auto;
+  height: 12px;
+  background: radial-gradient(closest-side, var(--shade), transparent);
+}
+
+.screen::after { /* what it stands on */
+  content: "";
+  position: absolute;
+  inset: 100% -24px auto;
+  height: 8px;
+  border-radius: 0 0 8px 8px;
+  background: var(--edge);
+}
+
+.side > :nth-child(2) {
+  grid-column: 1;
+}
+
+.side > :nth-child(3) {
+  grid-column: 2;
+}
+
+.side > :nth-child(4) {
+  grid-column: 3;
+}
+
+.sits {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
   align-items: end;
-  width: 96px;
-  height: 60px;
-  margin-bottom: 4px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--room);
+  align-self: end;
+  justify-content: center;
+  column-gap: 4px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
 }
 
-.screen .small {
-  --by: 0.3;
+.sits::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--mark);
 }
 
-.screen.center { justify-content: center; }
-.screen.right { justify-content: end; }
-.screen.wide { justify-content: space-between; }
+.pick:hover .sits {
+  opacity: 0.35;
+}
+
+.pick input:checked ~ .sits {
+  opacity: 1;
+}
+
+.side > .wide {
+  grid-area: 1 / 1 / 4 / 4;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 12px;
+  pointer-events: none;
+}
+
+.wide input {
+  inset: auto 0 0;
+  height: 28px;
+  pointer-events: auto;
+}
+
+.wide .sits {
+  grid-area: 1 / 1 / 2 / 4;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  column-gap: 0;
+}
+
+.wide .word {
+  grid-area: 3 / 2;
+}
+
+.wide::before,
+.wide::after { /* from here to there */
+  content: "";
+  grid-row: 3;
+  align-self: end;
+  width: 100%;
+  height: 7px;
+  margin-bottom: 9px;
+  border: solid var(--edge);
+  border-width: 0 0 1px 1px;
+}
+
+.wide::after {
+  grid-column: 3;
+  border-width: 0 1px 1px 0;
+}
+
+.wide:hover::before,
+.wide:hover::after,
+.wide:has(:checked)::before,
+.wide:has(:checked)::after {
+  border-color: var(--mark);
+}
+
+/* Which agents: two and two. */
+.tools {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 8px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sight,
+  .sits {
+    transition: none;
+  }
+}

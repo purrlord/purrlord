@@ -8,50 +8,83 @@
   <link rel="stylesheet" href="help.css">
 </head>
 <body>
+  <svg hidden>
+    <symbol id="hand" viewBox="0 0 16 20"><path d="M1.5 1.5v14l3.6-3.2 2.3 5.4 2.6-1.1-2.3-5.3h4.8z"/></symbol>
+  </svg>
   <main>
     <section>
-      <div class="stage cast">
-        <figure>
-          <div class="tag wait"><b data-say="strip.ask"></b><i data-say="samples.ask-name"></i></div>
-          <i class="film" data-film="cheese-call-flow"></i>
+      <h1 data-say="help.yellow"></h1>
+      <div class="cast">
+        <figure style="--tall: 124px; --head: 19px">
+          <div class="tag wait"><b><span data-say="strip.ask"></span> · <span data-say="samples.ask"></span></b><i data-say="samples.ask-name"></i></div>
+          <span class="stands"><i class="film" data-film="cheese-call-flow"></i></span>
+          <figcaption data-say="help.ask"></figcaption>
         </figure>
-        <figure>
-          <div class="tag wait"><b data-say="strip.report"></b><i data-say="samples.report-name"></i></div>
-          <i class="film" data-film="calicokit-call-flow"></i>
+        <figure style="--tall: 76px; --head: 2px">
+          <div class="tag wait"><b><span data-say="strip.report"></span> · <span data-say="strip.now"></span></b><i data-say="samples.report-name"></i></div>
+          <span class="stands"><i class="film" data-film="calicokit-call-flow"></i></span>
+          <figcaption data-say="help.report"></figcaption>
         </figure>
-        <figure>
+        <figure style="--tall: 134px; --head: 12px">
           <div class="tag"><b data-say="strip.code"></b><i data-say="samples.work-name"></i></div>
-          <i class="film" data-film="tabbykit-code-flow"></i>
+          <span class="stands"><i class="film" data-film="tabby-code-flow"></i></span>
+          <figcaption data-say="help.work"></figcaption>
         </figure>
-        <figure>
+        <figure style="--tall: 64px; --head: 0px">
           <div class="tag rest"><b data-say="strip.rest"></b><i data-say="samples.rest-name"></i></div>
-          <i class="film" data-film="tuxedo-loaf-flow"></i>
+          <span class="stands"><i class="film" data-film="tuxedokit-loaf-flow"></i></span>
+          <figcaption data-say="help.rest"></figcaption>
         </figure>
       </div>
-      <h1 data-say="help.yellow"></h1>
       <p data-say="help.number"></p>
+    </section>
+
+    <section class="kinds">
+      <div class="two">
+        <div class="tag"><b data-say="strip.think"></b><i data-say="samples.report-name"></i></div>
+        <div class="tag aide"><b data-say="strip.code"></b></div>
+        <span class="stands"><img src="stills/sends.webp" width="125" height="112" alt=""></span>
+        <span class="stands"><img src="stills/kitten-codes.webp" width="75" height="70" alt=""></span>
+      </div>
       <p data-say="help.kitten"></p>
+      <span class="stands"><img src="stills/shoves.webp" width="119" height="100" alt=""></span>
       <p data-say="help.cup"></p>
+      <div class="asleep">
+        <span class="stands"><img src="stills/naps.webp" width="133" height="44" alt=""></span>
+        <span class="stands"><img src="stills/kitten-naps.webp" width="84" height="40" alt=""></span>
+      </div>
       <p data-say="help.house"></p>
     </section>
 
-    <section>
+    <section class="told hands">
       <h2 data-say="help.touch"></h2>
       <dl>
-        <dt data-say="help.click"></dt>
-        <dd data-say="help.click-does"></dd>
-        <dt data-say="help.drag"></dt>
-        <dd data-say="help.drag-does"></dd>
-        <dt data-say="help.right"></dt>
-        <dd data-say="help.right-does"></dd>
-        <dt data-say="help.rub"></dt>
-        <dd data-say="help.rub-does"></dd>
-        <dt data-say="menu.photo"></dt>
-        <dd data-say="help.photo-does"></dd>
+        <div>
+          <dt data-say="help.click"></dt>
+          <dd data-say="help.click-does"></dd>
+        </div>
+        <div>
+          <dt data-say="help.drag"></dt>
+          <dd data-say="help.drag-does"></dd>
+          <dd class="held" aria-hidden="true"><i class="film" data-film="cheesekit-hang-flow"></i><svg viewBox="0 0 16 20"><use href="#hand"/></svg></dd>
+        </div>
+        <div>
+          <dt data-say="help.right"></dt>
+          <dd data-say="help.right-does"></dd>
+        </div>
+        <div>
+          <dt data-say="help.rub"></dt>
+          <dd data-say="help.rub-does"></dd>
+          <dd class="rubbed" aria-hidden="true"><span class="stands"><i class="film" data-film="calico-pet-flow" data-still="30"></i></span><svg viewBox="0 0 16 20"><use href="#hand"/></svg></dd>
+        </div>
+        <div>
+          <dt data-say="menu.photo"></dt>
+          <dd data-say="help.photo-does"></dd>
+        </div>
       </dl>
     </section>
 
-    <section>
+    <section class="told">
       <h2 data-say="help.missing"></h2>
       <ul>
         <li data-say="help.missing-tool"></li>
@@ -61,7 +94,7 @@
       </ul>
     </section>
 
-    <section>
+    <section class="told">
       <h2 data-say="help.reads"></h2>
       <p data-say="help.reads-what"></p>
     </section>

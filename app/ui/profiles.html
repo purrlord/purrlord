@@ -8,40 +8,40 @@
   <link rel="stylesheet" href="profiles.css">
 </head>
 <body>
-  <main class="split" data-name="profiles.title">
-    <div class="side">
-      <div class="home">
-        <div id="cats" role="radiogroup" data-name="profiles.open"></div>
-        <small data-say="profiles.why"></small>
-      </div>
-      <small id="full" data-say="profiles.full" hidden></small>
-      <button type="button" class="quiet" id="add" aria-describedby="full" data-say="profiles.add"></button>
+  <main data-name="profiles.title">
+    <header>
+      <small><span data-say="profiles.why"></span> <b id="full" data-say="profiles.full" hidden></b></small>
+      <button type="button" id="add" aria-describedby="full" data-say="profiles.add"></button>
+    </header>
+    <div id="cats" role="radiogroup" data-name="profiles.open"></div>
+    <div id="none" hidden>
+      <span class="stands"><img src="sprites/prop-tower.webp" alt=""></span>
+      <p data-say="profiles.none"></p>
     </div>
     <section id="one" hidden>
       <div class="stage" id="stage" aria-hidden="true"></div>
-      <div class="about">
-        <div class="who">
-          <input type="text" id="called" maxlength="16" autocomplete="off" spellcheck="false" data-name="profiles.name">
-          <span id="at"></span>
-        </div>
-        <p class="since"><span class="hearts" id="hearts" role="img"><i></i><i></i><i></i><i></i><i></i></span><span id="since"></span></p>
-        <div class="picks coats" id="coats" role="radiogroup" data-name="profiles.coat"></div>
-        <div class="picks" id="ages" role="radiogroup" data-name="profiles.age"></div>
-        <div class="picks" id="natures" role="radiogroup" data-name="profiles.nature" aria-describedby="does"></div>
-        <small id="does"></small>
+      <div class="who">
+        <input type="text" id="called" maxlength="16" autocomplete="off" spellcheck="false" data-name="profiles.name">
+        <p class="facts"><span class="hearts" id="hearts" role="img"><i></i><i></i><i></i><i></i><i></i></span><span id="since"></span><span id="at"></span></p>
       </div>
-      <div class="ends" id="ends">
+      <div id="coats" role="radiogroup" data-name="profiles.coat"></div>
+      <div class="like">
+        <div class="words" id="natures" role="radiogroup" data-name="profiles.nature" aria-describedby="does"></div>
+        <p id="does"></p>
+      </div>
+      <div class="rest" id="rest">
+        <div class="words" id="ages" role="radiogroup" data-name="profiles.age"></div>
         <button type="button" class="quiet" id="leave" data-say="profiles.leave"></button>
       </div>
-      <div class="ends" id="asked" hidden>
-        <span id="sure" data-say="profiles.sure"></span>
-        <button type="button" class="quiet" id="no" data-say="profiles.stay"></button>
+      <div class="rest" id="asked" hidden>
+        <p id="sure" data-say="profiles.sure"></p>
+        <button type="button" id="no" aria-describedby="sure" data-say="profiles.stay"></button>
         <button type="button" id="yes" aria-describedby="sure" data-say="profiles.leave"></button>
       </div>
     </section>
-    <p id="none" data-say="profiles.none" hidden></p>
   </main>
   <script src="sprites/moves.js"></script>
+  <script src="stills/cats.js"></script>
   <script src="dye.js"></script>
   <script src="pages.js"></script>
   <script src="stage.js"></script>

@@ -1,60 +1,78 @@
-/* The introduction: the strip with two cats on top, a few words under it, and the way on at the bottom. */
+/* The introduction: the real strip on top, on its floor a few words about it, and the way on at the bottom. */
 body {
+  --high: 270px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
 }
 
-/* The real strip, on a page of its own: see try.html. */
+/* The real strip, on a page of its own: see try.html. Its cats stand 10 points in front of the wall. */
 #strip {
   display: block;
   width: 100%;
   height: 288px;
   border: 0;
-  background: linear-gradient(var(--room) 262px, var(--floor) 0);
+  color-scheme: normal; /* as in there, or a dark window puts a white sheet under it */
+}
+
+/* In a low window the words need the room more than the wall over the tags does. */
+@media (max-height: 540px) {
+  body {
+    --high: 182px;
+  }
+
+  #strip {
+    margin-top: -88px;
+  }
 }
 
 main {
   overflow-y: auto;
-  padding: 24px 32px 0;
+  padding: 24px 24px 0;
+}
+
+section {
+  display: grid;
+  justify-items: start;
+}
+
+section > p {
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+h1 {
+  margin-bottom: 4px;
 }
 
 h1:focus-visible {
   outline: 0; /* script goes there so that it is read out */
 }
 
-section > * + * {
-  margin-top: 8px;
-}
-
 .asks {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+section > .tick {
+  margin-top: 12px;
 }
 
 .tools {
   display: grid;
   grid-template-columns: repeat(2, max-content);
   gap: 12px 32px;
-  margin-top: 16px;
-}
-
-.tools label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  margin-top: 24px;
 }
 
 /* What there is to try, and a paw print on each that was. */
 ul {
   display: grid;
   grid-template-columns: max-content max-content minmax(0, 1fr);
-  gap: 4px 12px;
-  margin-bottom: 0;
-  padding: 0;
-  list-style: none;
+  gap: 8px 12px;
+  margin: 24px 0;
 }
 
 li {
@@ -65,11 +83,8 @@ li {
 }
 
 li b {
+  padding-right: 12px;
   font-weight: 600;
-}
-
-li span {
-  color: var(--text-2);
 }
 
 svg {
@@ -81,7 +96,7 @@ svg {
 
 li.done svg,
 .steps svg.gone {
-  fill: var(--on);
+  fill: var(--mark);
 }
 
 footer {
@@ -89,7 +104,7 @@ footer {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  padding: 16px 32px 24px;
+  padding: 16px 24px 24px;
 }
 
 /* A button that is not for this step keeps its place, so that the paw prints stay where they are. */
@@ -102,7 +117,7 @@ footer button:disabled {
 }
 
 #skip {
-  margin-left: -12px;
+  margin-left: -13px;
 }
 
 /* How far it is: tracks of a cat, left and right by turns. */

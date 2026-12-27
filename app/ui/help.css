@@ -1,67 +1,167 @@
-/* The help: four cats on one floor with all that their tags can say, and under them in few words what there is to know. */
-section,
-footer {
-  padding: 0 32px;
+/* The help. On the left is what one sees or does, and on the right what it means. First of all come the four tags, over four
+   cats on one floor: two that wait for you, and two that do not. */
+body {
+  --high: 246px;
 }
 
-section:first-child {
-  padding: 0;
+main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 24px 32px;
+  line-height: 22px;
 }
 
-section:first-child > :not(.stage) {
-  margin-right: 32px;
-  margin-left: 32px;
+p,
+li,
+dd {
+  text-wrap: pretty; /* no last line with one word in it */
 }
 
-section + section,
-footer {
-  margin-top: 32px;
+h1 {
+  padding-top: 24px;
 }
 
+/* A tag is as wide as it likes: they are not all at one height, and one may be over the cat beside it. `--tall` is how high the
+   cat is, and `--head` how far its head is right of its middle. */
 .cast {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-  height: 232px;
-  padding: 0 32px 14px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  grid-template-rows: 200px auto;
+  gap: 0 12px;
 }
 
 figure {
   display: grid;
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
   justify-items: center;
-  min-width: 0;
-  margin: 0;
 }
 
-figure .tag {
+figure:nth-child(3) {
+  grid-column: 4;
+}
+
+figure:nth-child(4) {
+  grid-column: 5;
+}
+
+figure > .tag,
+figure > .stands {
+  grid-area: 1 / 1;
+  align-self: end;
+}
+
+figure > .tag {
   z-index: 1;
-  margin-bottom: 8px;
+  width: max-content;
+  max-width: none;
+  margin: 0 -64px var(--tall);
+  translate: var(--head) 0;
 }
 
-h1 {
+figure:last-child > .tag { /* there is nothing beside it to be over */
+  margin-inline: 0;
+}
+
+figcaption {
+  margin-top: 16px;
+}
+
+.cast + p {
   margin-top: 24px;
 }
 
-section > p,
-section > ul,
-section > dl {
-  margin-top: 8px;
+/* What else there is to see. The words end where the cats stand. */
+.kinds {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 32px;
+  align-items: end;
+  margin-top: 48px;
+}
+
+.kinds > .stands {
+  justify-self: start;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  justify-items: center;
+  align-items: end;
+  gap: 8px;
+}
+
+.two > .stands:nth-child(3) {
+  grid-area: 2 / 1;
+}
+
+.two > .stands:nth-child(4) {
+  grid-area: 2 / 2;
+}
+
+.two > .aide {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: end;
+  margin-bottom: 80px;
+}
+
+.asleep {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+/* What the hand does, and what else there is to know. */
+.told {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 32px;
+  margin-top: 48px;
+}
+
+.told h2 {
+  line-height: 22px;
 }
 
 dl {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 24px;
-  margin-bottom: 0;
+  gap: 16px;
+}
+
+dl > div {
+  position: relative;
 }
 
 dt {
   font-weight: 600;
 }
 
-dd {
-  margin: 0;
+.held,
+.rubbed {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 32px);
+  translate: 0 -50%;
+}
+
+.held svg,
+.rubbed svg {
+  position: absolute;
+  left: 32px;
+  top: 0;
+  width: 16px;
+  height: 20px;
+  fill: var(--mark);
+  stroke: var(--on-mark);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.rubbed svg {
+  left: 68px;
+  top: 28px;
 }
 
 li + li {
@@ -72,5 +172,5 @@ footer {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-bottom: 32px;
+  margin-top: 48px;
 }
