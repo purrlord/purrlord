@@ -50,6 +50,6 @@ spoken = (said) => {
 shown = (now) => {
   document.getElementById('tools-why').textContent = say(now.found.length ? 'first.tools-why' : 'first.tools-none');
   if (hello) return void tells('calm', now.calm);
-  hello = { log: true, tags: 'full', spread: 'right', calm: now.calm || null };
+  hello = { log: true, tags: 'full', spread: 'right', calm: now.calm };
   strip.src = 'try.html';
 };

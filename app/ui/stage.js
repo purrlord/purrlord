@@ -61,7 +61,7 @@ function stage(box) {
     clearTimeout(timer);
     const { steps } = on;
     draws(steps[i]);
-    if (still || SYSTEM.matches || document.hidden) return;
+    if (still || document.hidden) return;
     const next = due + steps[i].ms + (i === steps.length - 1 ? PAUSES : 0);
     timer = setTimeout(() => {
       if (i < steps.length - 1) return goes(i + 1, Math.max(next, performance.now() - BEAT));
@@ -75,7 +75,7 @@ function stage(box) {
     clearTimeout(timer);
     if (!on) return;
     const { steps } = on;
-    if (still || SYSTEM.matches) {
+    if (still) {
       const calm = steps.find(({ ms }) => ms > BEAT) ?? steps.find(({ frame }) => frame === CALM[is.split('-')[1]]) ?? steps[0];
       return draws({ ...calm, far: on.all / 2 });
     }
@@ -84,7 +84,6 @@ function stage(box) {
   }
 
   document.addEventListener('visibilitychange', starts);
-  SYSTEM.addEventListener?.('change', starts);
   return {
     starts,
     clears() { // nobody is here any more

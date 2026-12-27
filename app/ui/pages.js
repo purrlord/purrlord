@@ -25,6 +25,7 @@ function speaks(said) {
 
 let shown = () => {}; // and with the news
 function shows(now) {
+  now.calm ??= SYSTEM.matches; // the strip has yet to say it
   for (const box of all('[data-is]')) box.checked = now[box.dataset.is];
   const is = { size: now.size, tags: now.tags, tower: now.shape, wheel: now.ring, spread: now.spread, screen: now.screen, house: now.house, language: now.language };
   const more = { language: now.languages, screen: now.screens ?? [] }; // what there is to choose behind the one that is always there
@@ -81,7 +82,7 @@ function poses(el, pose, coat, kit, by) {
 /* Films. `data-film` is the move, `data-by` how large it is, and `data-still` the frame of it that is shown while nothing
    is to move. Only those that can be seen go on. */
 const SYSTEM = matchMedia('(prefers-reduced-motion: reduce)');
-let still = false; // the cats of the strip hold still, as chosen in the menu
+let still = false; // the cats of the strip hold still, and so do those here: as chosen in the app, or else as the system asks
 const seen = new Set();
 const eyes = new IntersectionObserver((list) => {
   for (const { target, isIntersecting } of list) seen[isIntersecting ? 'add' : 'delete'](target);
@@ -100,7 +101,7 @@ for (const el of all('[data-film]')) {
 }
 let beat = 0;
 if (all('[data-film]').length) setInterval(() => {
-  if (still || SYSTEM.matches || document.hidden) return;
+  if (still || document.hidden) return;
   beat++;
   for (const el of seen) {
     const { order } = window.MOVES[el.dataset.film];

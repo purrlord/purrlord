@@ -229,7 +229,7 @@ pub struct Chosen(pub Box<dyn Fn(&AppHandle, &str) + Send + Sync>);
 pub struct Now {
     shown: bool,
     tags: &'static str,
-    calm: bool,
+    calm: Option<bool>,
     wheel: bool,
     tower: bool,
     bowl: bool,
@@ -291,7 +291,7 @@ fn now(shared: &Shared) -> Now {
     Now {
         shown: !shared.hidden.load(Ordering::Relaxed),
         tags: shared.tags.lock().unwrap().name(),
-        calm: shared.calmed.load(Ordering::Relaxed),
+        calm: *shared.calmed.lock().unwrap(),
         wheel,
         tower,
         bowl,

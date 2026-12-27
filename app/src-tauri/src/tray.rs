@@ -76,7 +76,7 @@ impl Items {
             item.set_checked(each == tags)?;
         }
         self.motion.set_text(words.say("choices.calm"))?;
-        self.motion.set_checked(shared.calmed.load(Ordering::Relaxed))?;
+        self.motion.set_checked(shared.calmed.lock().unwrap().unwrap_or(false))?;
         self.furniture.set_text(words.say("choices.things"))?;
         for ((item, name), up) in self.things.iter().zip(THINGS).zip(things) {
             item.set_text(words.say(&format!("choices.{name}")))?;

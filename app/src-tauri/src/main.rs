@@ -124,8 +124,8 @@ struct Shared {
     /// What the menu was last set to for movement, kept between runs: `true` for less of it. Not set: the page
     /// goes by what the system asks of every app.
     calm: Mutex<Option<bool>>,
-    /// Whether the cats hold still right now, as the page last said.
-    calmed: AtomicBool,
+    /// Whether the cats hold still right now, as the page last said. It has yet to say so when the app has just begun.
+    calmed: Mutex<Option<bool>>,
     /// The computer runs on its battery: the page shows half as many frames a second.
     lean: AtomicBool,
     /// How many sessions cannot go on until they are answered.
@@ -223,7 +223,7 @@ fn hello(window: WebviewWindow, shared: State<Arc<Shared>>) -> Hello {
 /// The page says whether its cats hold still: the menu's choice, or else what the system asks for.
 #[tauri::command]
 fn moving(app: AppHandle, shared: State<Arc<Shared>>, calm: bool) {
-    shared.calmed.store(calm, Ordering::Relaxed);
+    *shared.calmed.lock().unwrap() = Some(calm);
     tray::follow(&app, &shared);
     settings::tell(&app, &shared);
 }
@@ -866,8 +866,8 @@ fn main() {
                         let _ = app.emit("tags", now.name());
                     }
                     "motion" => {
-                        let calm = !state.calmed.load(Ordering::Relaxed);
-                        state.calmed.store(calm, Ordering::Relaxed);
+                        let calm = !state.calmed.lock().unwrap().unwrap_or(false);
+                        *state.calmed.lock().unwrap() = Some(calm);
                         *state.calm.lock().unwrap() = Some(calm);
                         if let Some(file) = &kept {
                             let _ = file.parent().map(std::fs::create_dir_all);

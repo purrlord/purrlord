@@ -95,8 +95,9 @@ function parse(html) {
 
 const settle = () => new Promise((done) => setImmediate(done));
 
-/* Opens a window. `now` is what it hears of the choices; what it asks for is in `asked`. Time goes by with `passes`. */
-async function opens(name, lang, more = {}, lives = null, dyes = true) {
+/* Opens a window. `now` is what it hears of the choices; what it asks for is in `asked`. Time goes by with `passes`. `less`:
+   the whole computer is set to less movement. */
+async function opens(name, lang, more = {}, lives = null, { dyes = true, less = false } = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
     shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', size: 'large', screen: 'main', screens: null, away: false, house: '3', claude: true, codex: false, opencode: true, gemini: false,
@@ -129,7 +130,7 @@ async function opens(name, lang, more = {}, lives = null, dyes = true) {
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
     },
     addEventListener: (...args) => own.addEventListener(...args),
-    matchMedia: () => ({ matches: false }),
+    matchMedia: () => ({ matches: less }),
     IntersectionObserver: class { constructor(sees) { this.sees = sees; } observe(target) { this.sees([{ target, isIntersecting: true }]); } },
     ...(dyes && { OffscreenCanvas: class {} }),
     Option: function (text, value) { return Object.assign(new El('option', { value }), { text }); },
@@ -551,7 +552,7 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
 }
 
 { // An old web view cannot dye: the one that the coat is dyed from stands there, as on the strip.
-  const { $, heard } = await opens('profiles', 'en', {}, HOME(), false);
+  const { $, heard } = await opens('profiles', 'en', {}, HOME(), { dyes: false });
   for (const [coat, kit, src] of [['black', false, 'tuxedo-rump-flow'], ['white', true, 'tuxedokit-rump-flow'], ['calico', false, 'calico-rump-flow']]) {
     heard.family({ cats: [{ ...FIRST, coat, kit }, SECOND], full: false });
     await settle();
@@ -628,7 +629,25 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   assert.deepEqual([set.textContent, off.hidden, why.textContent], ['⌃⌥J', false, settings['keys-taken']], 'another app was there first this time');
 }
 
-{ // The cats of the help move, unless less movement was chosen, here or for the whole computer.
+// Whether a cat in a window moves goes by what was chosen in the app, as on the strip. The computer is asked only before the
+// strip has said it.
+for (const [calm, moves] of [[false, true], [true, false], [null, false]]) {
+  const help = await opens('help', 'en', { calm }, null, { less: true });
+  const at = () => help.$$('[data-film]').map((el) => el.style.backgroundPosition).join();
+  const first = at();
+  for (let i = 0; i < 30; i++) help.ticks[0]();
+  assert.equal(at() !== first, moves, `in the help, with ${calm}`);
+  const cats = await opens('profiles', 'en', { calm }, HOME(), { less: true });
+  await cats.passes(1500);
+  const frame = () => cats.$('#stage').querySelectorAll('img')[0].style.transform;
+  const begins = frame();
+  await cats.passes(1500);
+  assert.equal(frame() !== begins, moves, `in front in the window of the cats, with ${calm}`);
+  const hello = (await opens('first', 'en', { calm }, null, { less: true })).context.introduces.hello();
+  assert.equal(hello.calm, !moves, `in the introduction, with ${calm}`);
+}
+
+{ // The cats of the help move until they are to hold still.
   const { $$, heard, now, ticks } = await opens('help', 'ko');
   const at = () => $$('[data-film]').map((el) => el.style.backgroundPosition);
   const first = at();
