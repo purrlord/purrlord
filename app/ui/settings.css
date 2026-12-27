@@ -330,6 +330,13 @@ header .tick {
   gap: 8px 32px;
 }
 
+@media (forced-colors: active) {
+  .sits::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sight,
   .sits {
