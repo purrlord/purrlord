@@ -2,6 +2,14 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## 1.2.2 (2026-12-28)
+
+- The settings, the window of your cats and the help open without the cats stopping. On a Mac everything stood still for a fifth of a second, sometimes longer. A window also comes up with everything in it, and no longer as an empty sheet first
+- A right-click on a cat is quicker and needs much less memory. It used to read the pictures of every game for every cat that was there. Now those of a game are read when the pointer goes to it, and none are when the pointer only passes over a cat
+- A window you open from the menu of a cat stays in front. The app you were in before could come back over it
+- A name you give a cat is kept also when you close the window right after the last letter
+- A cat that joins a game no longer faces the wrong way for a moment
+
 ## 1.2.1 (2026-12-26)
 
 - Kittens come for sessions of their own too, about as many as grown cats. Until now only a session that another one started, or an agent, had one. The cat of a session you have already stays as it is, and a right-click still changes its age

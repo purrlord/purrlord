@@ -15,7 +15,9 @@ use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow
 
 /// The windows there are: what each is called, where its title is among the words, and how wide and tall it opens, with
 /// the 32 points of its title bar. Its page is the file of the same name.
-const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [480.0, 1240.0]), (profiles::NAME, "profiles.title", [560.0, 752.0]), ("help", "help.title", [600.0, 712.0]), ("first", "name", [480.0, 652.0])];
+const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [640.0, 532.0]), (profiles::NAME, "profiles.title", [680.0, 572.0]), ("help", "help.title", [600.0, 672.0]), ("first", "name", [520.0, 632.0])];
+/// None gets narrower than that: what is side by side in it would not fit. It may be lower, and goes on when it is scrolled.
+const LOWEST: f64 = 400.0;
 /// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
 /// pressed, and the screens. Quitting is left to the menu.
 const CHOICES: [&str; 44] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "size-small", "size-medium", "size-large", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
@@ -352,8 +354,8 @@ const BLANK_MOST: Duration = Duration::from_millis(700);
 /// moment, in the dark as well.
 fn paper(theme: Theme) -> Color {
     match theme {
-        Theme::Dark => Color(33, 30, 28, 255),
-        _ => Color(249, 248, 246, 255),
+        Theme::Dark => Color(29, 31, 37, 255),
+        _ => Color(249, 250, 251, 255),
     }
 }
 
@@ -368,7 +370,9 @@ pub fn open(app: &AppHandle, name: &str) {
         if let Some(window) = app.get_webview_window(name) {
             return comes(&window);
         }
-        BLANK.lock().unwrap().push(name);
+        if !begins(name) {
+            return;
+        }
         match make(&app, name, title, [wide, tall]) {
             Ok(window) => {
                 std::thread::sleep(BLANK_MOST);
@@ -382,12 +386,23 @@ pub fn open(app: &AppHandle, name: &str) {
     });
 }
 
+/// One is about to be made. Not if it is already: on Windows a second click comes through while the first is still at it, and
+/// there is no window by that name before it is done.
+fn begins(name: &'static str) -> bool {
+    let mut blank = BLANK.lock().unwrap();
+    let new = !blank.contains(&name);
+    if new {
+        blank.push(name);
+    }
+    new
+}
+
 /// Makes one, out of sight.
 fn make(app: &AppHandle, name: &str, title: &str, [wide, tall]: [f64; 2]) -> tauri::Result<WebviewWindow> {
     let title = app.state::<Arc<Shared>>().language().say(title);
     let theme = app.webview_windows().values().next().and_then(|other| other.theme().ok()).unwrap_or(Theme::Light);
     let page = WebviewUrl::App(format!("{name}.html").into());
-    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide, tall).min_inner_size(440.0, 400.0).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
+    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide, tall).min_inner_size(wide, LOWEST).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
     #[cfg(windows)]
     crate::win::heed(&window);
     let (its, own) = (app.clone(), window.clone());
@@ -508,6 +523,14 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_is_being_made_is_not_made_twice() {
+        assert!(begins("one"));
+        assert!(!begins("one"), "a second click");
+        assert!(begins("another"));
+        BLANK.lock().unwrap().retain(|each| !["one", "another"].contains(each));
+    }
+
+    #[test]
     fn the_window_may_ask_for_any_number_of_house_cats() {
         assert!(House::ALL.into_iter().all(|each| CHOICES.contains(&each.item())));
         assert_eq!(now(&Shared::default()).house, "2", "what the window hears at first");
@@ -616,9 +639,12 @@ mod tests {
         for page in [include_str!("../../ui/settings.html"), include_str!("../../ui/help.html"), include_str!("../../ui/first.html")] {
             let mut one = String::new();
             for line in page.lines() {
-                one = quoted(line, "data-one").unwrap_or(one);
+                if line.contains("name=\"part\"") {
+                    continue; // which part of the settings is shown is for the page alone
+                }
+                one = quoted(line, "data-one").or(quoted(line, "data-piece")).unwrap_or(one);
                 let picks = quoted(line, "data-pick");
-                let values = (line.contains("<option") || line.contains("type=\"radio\"")).then(|| quoted(line, " value")).flatten().map(|value| format!("{one}-{value}"));
+                let values = (line.contains("<option") || line.contains("type=\"radio\"")).then(|| quoted(line, " value")).flatten().map(|value| if value.is_empty() { one.clone() } else { format!("{one}-{value}") });
                 for what in picks.into_iter().chain(values) {
                     assert!(CHOICES.contains(&what.as_str()) || Tongue::asked(&what).is_some(), "{what}");
                     asked += 1;

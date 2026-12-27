@@ -1,20 +1,25 @@
-/* What the app's own windows look like: the settings, the help and the introduction. */
+/* What the app's own windows look like: the settings, the cats that live here, the help and the introduction. What was chosen
+   is in the ink of the tags on the strip and all around it is gray: the colours are left to the cats. */
 :root {
   color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
-  --page: hsl(40 24% 97%);
-  --sheet: hsl(40 30% 100%);
-  --floor: hsl(38 30% 91%); /* what the cats stand on */
-  --text: hsl(24 14% 14%);
-  --text-2: hsl(24 8% 38%);
-  --line: hsl(34 16% 88%);
-  --off: hsl(30 8% 56%);
-  --accent: hsl(22 74% 42%);
-  --on-accent: hsl(0 0% 100%);
-  --knob: hsl(0 0% 100%);
-  --press: hsl(34 20% 92%);
-  --raise: 0 1px 2px hsl(24 20% 10% / 0.12);
-  --pick: hsl(28 80% 84%); /* text that is marked */
+  --page: hsl(220 20% 98%);
+  --side: hsl(220 15% 94%); /* where one goes from one thing to the other */
+  --field: hsl(0 0% 100%);
+  --text: hsl(222 24% 14%);
+  --text-2: hsl(221 10% 40%);
+  --line: hsl(220 13% 87%);
+  --edge: hsl(220 8% 54%); /* of what can be changed */
+  --press: hsl(220 14% 88%);
+  --on: hsl(222 24% 14%); /* what is chosen */
+  --on-text: hsl(220 20% 98%);
+  --pick: hsl(218 46% 84%); /* text that is marked */
+  /* where the cats are */
+  --room: hsl(0 0% 100%);
+  --floor: hsl(220 14% 91%);
+  --shade: hsl(220 30% 8% / 0.26);
+  --heart: hsl(350 74% 58%);
+  --heart-none: hsl(220 12% 84%);
   /* the tags, as on the strip (cats.css) */
   --ink: hsl(222 24% 14%);
   --ink-text: hsl(220 20% 96%);
@@ -23,25 +28,29 @@
   --call: hsl(44 96% 60%);
   --call-text: hsl(30 60% 10%);
   --call-dim: hsl(32 45% 24%);
+  --rim: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: hsl(24 8% 12%);
-    --sheet: hsl(24 7% 16%);
-    --floor: hsl(24 7% 18%);
-    --text: hsl(36 18% 92%);
-    --text-2: hsl(32 8% 68%);
-    --line: hsl(24 6% 24%);
-    --off: hsl(28 5% 48%);
-    --accent: hsl(26 78% 54%);
-    --on-accent: hsl(24 60% 8%);
-    --press: hsl(24 6% 22%);
-    --raise: 0 1px 2px hsl(24 20% 2% / 0.4);
-    --pick: hsl(24 50% 32%);
-    --ink: hsl(222 20% 28%);
-    --idle: hsl(222 8% 34%);
-    --ink-dim: hsl(220 14% 80%);
+    --page: hsl(222 13% 13%);
+    --side: hsl(222 14% 10%);
+    --field: hsl(222 12% 18%);
+    --text: hsl(220 20% 93%);
+    --text-2: hsl(220 10% 68%);
+    --line: hsl(222 10% 23%);
+    --edge: hsl(220 8% 48%);
+    --press: hsl(222 11% 21%);
+    --on: hsl(220 20% 93%);
+    --on-text: hsl(222 24% 12%);
+    --pick: hsl(218 34% 34%);
+    /* light enough for a black cat */
+    --room: hsl(222 9% 27%);
+    --floor: hsl(222 9% 32%);
+    --shade: hsl(222 30% 4% / 0.42);
+    --heart: hsl(350 72% 64%);
+    --heart-none: hsl(222 9% 33%);
+    --rim: hsl(220 20% 96% / 0.14);
   }
 }
 
@@ -67,7 +76,7 @@ body {
 body {
   background: var(--page);
   color: var(--text);
-  font: 14px/1.5 var(--font);
+  font: 14px/20px var(--font);
   overflow-wrap: break-word;
   cursor: default;
   -webkit-user-select: none;
@@ -90,35 +99,62 @@ h1,
 h2 {
   margin: 0;
   font-weight: 600;
-  line-height: 1.3;
   text-wrap: balance;
 }
 
 h1 {
   font-size: 20px;
+  line-height: 28px;
 }
 
 h2 {
-  font-size: 16px;
+  font-size: 14px;
 }
 
 p {
   margin: 0;
-  color: var(--text-2);
 }
 
-/* One of a few, and on or off. */
+small {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* On the left what there is, on the right the one that is looked at. */
+.split {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  height: 100vh;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--side);
+}
+
+/* Buttons. */
 button,
 .one {
-  border: 1px solid var(--off);
-  border-radius: 8px;
-  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
   color: var(--text);
   font: 14px/20px var(--font);
 }
 
 button {
-  padding: 4px 12px;
+  padding: 3px 12px;
 }
 
 button:active {
@@ -126,9 +162,9 @@ button:active {
 }
 
 button.main {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--on);
+  background: var(--on);
+  color: var(--on-text);
   font-weight: 600;
 }
 
@@ -138,6 +174,16 @@ button.quiet {
   color: var(--text-2);
 }
 
+button.quiet:hover {
+  color: var(--text);
+}
+
+button:disabled {
+  border-color: var(--line);
+  color: var(--text-2);
+}
+
+/* One of many, in a list that opens. */
 .one {
   display: inline-grid;
   grid-template-columns: minmax(0, 1fr);
@@ -153,9 +199,9 @@ button.quiet {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  padding: 4px 32px 4px 12px;
+  padding: 3px 32px 3px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -163,7 +209,7 @@ button.quiet {
 }
 
 .one option {
-  background: var(--sheet);
+  background: var(--field);
   color: var(--text);
 }
 
@@ -172,91 +218,127 @@ button.quiet {
   grid-area: 1 / 1;
   align-self: center;
   justify-self: end;
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   margin: -4px 12px 0 0;
   border: solid var(--text-2);
-  border-width: 0 1px 1px 0;
+  border-width: 0 1.5px 1.5px 0;
   rotate: 45deg;
   pointer-events: none;
 }
 
-/* A switch: the knob moves by transform. */
-input[role="switch"] {
+/* Yes or no. */
+input[type="checkbox"] {
   appearance: none;
   flex: none;
-  position: relative;
-  width: 40px;
-  height: 24px;
-  margin: 0;
-  border-radius: 12px;
-  background: var(--off);
-  transition: background-color 150ms ease-out;
-}
-
-input[role="switch"]::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  top: 4px;
+  display: grid;
+  place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
-  background: var(--knob);
-  transition: transform 150ms ease-out;
+  margin: 2px 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--field);
 }
 
-input[role="switch"]:checked {
-  background: var(--accent);
+input[type="checkbox"]:checked {
+  border-color: var(--on);
+  background: var(--on);
 }
 
-input[role="switch"]:checked::after {
-  transform: translateX(16px);
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--on-text);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
+.check {
+  display: flex;
+  gap: 8px;
+}
+
+/* One of a few, side by side: under the one it is there is a line in ink. */
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.picks label {
+  position: relative;
+  padding: 2px 0 4px;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+}
+
+.picks label:hover {
+  color: var(--text);
+}
+
+.picks label:has(:checked) {
+  border-color: var(--on);
+  color: var(--text);
+}
+
+.picks label:has(:disabled) {
+  opacity: 0.5;
+}
+
+.picks input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: 4px;
+}
+
+:focus-visible,
+.keys .picks input:focus { /* WebKit takes an arrow key among them for a click on the next one */
+  outline: 2px solid var(--on);
   outline-offset: 2px;
 }
 
-/* Rows on a sheet: what it is on the left, how it is on the right. */
-.sheet {
-  border-radius: 8px;
-  background: var(--sheet);
-  box-shadow: var(--raise);
+/* A floor with somebody on it. */
+.stage {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(var(--room) calc(100% - 32px), var(--floor) 0);
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px 12px;
-  min-height: 48px;
-  padding: 8px 16px;
+.shade {
+  position: absolute;
+  bottom: -6px;
+  height: 12px;
+  background: radial-gradient(closest-side, var(--shade), transparent);
 }
 
-.row + .row {
-  border-top: 1px solid var(--line);
-}
-
-.row button {
+/* The cats, small and still: the coats side by side, then their kittens, and in the second row the same asleep.
+   tools/portraits.py makes the picture. */
+.small {
+  --by: 1;
   flex: none;
-  white-space: nowrap;
-}
-
-.row .one { /* a screen may have a long name */
-  max-width: 70%;
-}
-
-.name {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.name small {
   display: block;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-2);
+  width: calc(72px * var(--by));
+  height: calc(56px * var(--by));
+  background: url(portraits.webp) calc((var(--coat) + var(--kit, 0)) * -72px * var(--by)) calc(var(--asleep, 0) * -60px * var(--by)) / calc(1008px * var(--by)) calc(116px * var(--by));
+}
+
+.small.tabby { --coat: 0; }
+.small.calico { --coat: 1; }
+.small.cheese { --coat: 2; }
+.small.tuxedo { --coat: 3; }
+.small.black { --coat: 4; }
+.small.gray { --coat: 5; }
+.small.white { --coat: 6; }
+.small.kitten { --kit: 7; }
+.small.asleep { --asleep: 1; }
+
+@media (prefers-color-scheme: dark) {
+  .small.black { filter: brightness(1.7); } /* or it would be lost */
 }
 
 /* A cat out of one of the films. Script says how large it is and which frame of it shows. */
@@ -274,8 +356,8 @@ input[role="switch"]:checked::after {
   border-radius: 8px;
   background: var(--ink);
   color: var(--ink-text);
+  box-shadow: 0 0 0 1px var(--rim);
   line-height: 1.3;
-  text-align: center;
   white-space: nowrap;
 }
 
@@ -290,6 +372,7 @@ input[role="switch"]:checked::after {
   rotate: 45deg;
   border-radius: 2px;
   background: inherit;
+  box-shadow: 1px 1px 0 var(--rim);
 }
 
 .tag b,
@@ -310,6 +393,7 @@ input[role="switch"]:checked::after {
 }
 
 .tag.wait {
+  --rim: transparent;
   background: var(--call);
   color: var(--call-text);
 }
@@ -321,11 +405,4 @@ input[role="switch"]:checked::after {
 .tag.rest {
   background: var(--idle);
   color: var(--ink-dim);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  input[role="switch"],
-  input[role="switch"]::after {
-    transition: none;
-  }
 }

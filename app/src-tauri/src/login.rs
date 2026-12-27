@@ -4,46 +4,80 @@
 //! asked where a window or the cats would wait for it: what is `known` is shown at once, and put right when the answer is
 //! there.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use system::{again, on, turn};
 
-/// What the system said last.
-static KNOWN: AtomicBool = AtomicBool::new(false);
-/// One at a time, or an old answer could come after a new one.
+/// What the system said last, or what somebody has chosen since.
+struct Known {
+    on: bool,
+    /// So many times the switch was used that the system has not been told of yet.
+    untold: usize,
+}
+
+impl Known {
+    /// Somebody used the switch. Returns what the system is to be told.
+    fn used(&mut self) -> bool {
+        self.untold += 1;
+        self.on = !self.on;
+        self.on
+    }
+
+    /// The system has answered. Returns whether that is news. While it has not been told of a use of the switch its answer is
+    /// from before that, and the switch would jump back: whoever tells it asks again.
+    fn heard(&mut self, on: bool) -> bool {
+        let news = self.untold == 0 && self.on != on;
+        self.on ^= news;
+        news
+    }
+}
+
+static KNOWN: Mutex<Known> = Mutex::new(Known { on: false, untold: 0 });
+/// The system hears one thing at a time, or an old answer could come after a new one.
 static TURN: Mutex<()> = Mutex::new(());
 
 pub fn known() -> bool {
-    KNOWN.load(Ordering::Relaxed)
+    KNOWN.lock().unwrap().on
 }
 
 /// Asks the system, however long that takes. Returns whether it is another way than was known.
 pub fn asks() -> bool {
     let _turn = TURN.lock().unwrap();
     let is = on();
-    KNOWN.swap(is, Ordering::Relaxed) != is
+    KNOWN.lock().unwrap().heard(is)
 }
 
-/// The app has started.
-pub fn starts() {
+/// The app has started. Returns the same.
+pub fn starts() -> bool {
     {
         let _turn = TURN.lock().unwrap();
         again();
     }
-    asks();
+    asks()
 }
 
 /// Somebody used the switch: it is taken to be so at once, and `then` hears whether the system thinks otherwise.
 pub fn switch(then: impl FnOnce(bool) + Send + 'static) {
-    let to = !KNOWN.fetch_xor(true, Ordering::Relaxed);
+    let to = KNOWN.lock().unwrap().used();
     std::thread::spawn(move || {
         {
             let _turn = TURN.lock().unwrap();
             turn(to);
+            KNOWN.lock().unwrap().untold -= 1;
         }
         then(asks());
     });
+}
+
+/// The app is about to end. The system may still have to be told what the switch was used for: that comes first, unless it
+/// takes too long.
+pub fn settles() {
+    const MOST: Duration = Duration::from_secs(3);
+    let asked = Instant::now();
+    while KNOWN.lock().unwrap().untold > 0 && asked.elapsed() < MOST {
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// The login items of a Mac, with the app itself as one of them. The Mac tells apps apart by the name in their signature.
@@ -227,6 +261,22 @@ mod system {
 
 #[cfg(test)]
 mod tests {
+    use super::Known;
+
+    #[test]
+    fn an_answer_from_before_the_switch_was_used_does_not_turn_it_back() {
+        let mut known = Known { on: false, untold: 0 };
+        assert!(!known.heard(false));
+        assert!(known.used(), "it is to be on");
+        assert!(!known.heard(false) && known.on, "somebody asked before that");
+        assert!(!known.used(), "and off again");
+        known.untold -= 1; // the system was told of the first
+        assert!(!known.heard(true) && !known.on);
+        known.untold -= 1;
+        assert!(!known.heard(false) && !known.on);
+        assert!(known.heard(true) && known.on, "it was turned on in the settings of the system");
+    }
+
     /// Only asked, not told: a test has no business among the login items. It is no app, so it is not there.
     #[cfg(target_os = "macos")]
     #[test]

@@ -394,6 +394,7 @@ function beckon(r, now) {
     if (b || cat.busy || cat.arc) continue;
     const off = Math.abs(x - r.nx);
     if (fond && off < LURED && x === within(x) && pack.size < PACK) {
+      if (!limber(cat)) continue;
       r.did.join++;
       cat.join(now, rand(...playful(cat).looks) * 0.6);
     } else if (!fond && off < SPOOKS && !cat.up && !cat.on?.thing.glass && !r.met.get(cat)?.fled) shies(cat, r, now);
@@ -615,6 +616,8 @@ function drain(r) {
   stage.classList.remove('sprays');
   for (const el of [...r.drops, ...r.plays].map((each) => each.el).concat(r.spare, ...r.idle_.values())) el.remove();
   r.pools.forEach(shrinks);
+  for (const img of read_.values()) img.src = ''; // or the web view would keep them; a puddle that still dries has its own
+  read_.clear();
 }
 
 /* Whether there is still water in the air, or somebody shakes some off. */

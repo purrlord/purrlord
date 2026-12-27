@@ -8,172 +8,124 @@
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <main data-name="settings.title">
-    <section class="sheet" data-name="name">
+  <main class="split" data-name="settings.title">
+    <div class="side" role="radiogroup" data-name="settings.title">
+      <label><input type="radio" name="part" value="cats" checked><span data-say="settings.cats"></span></label>
+      <label><input type="radio" name="part" value="things"><span data-say="settings.things"></span></label>
+      <label><input type="radio" name="part" value="seats"><span data-say="settings.places"></span></label>
+      <label><input type="radio" name="part" value="tools"><span data-say="settings.agents"></span></label>
+      <label><input type="radio" name="part" value="app"><span data-say="settings.general"></span></label>
+    </div>
+
+    <section id="cats" data-name="settings.cats">
+      <div class="pair">
+        <label class="check"><input type="checkbox" data-pick="toggle" data-is="shown"><span data-say="choices.show"></span></label>
+        <button type="button" data-pick="profiles" data-say="settings.family"></button>
+      </div>
+      <h2 id="size" data-say="settings.size"></h2>
+      <div class="picks sizes" role="radiogroup" aria-labelledby="size">
+        <label><input type="radio" name="size" data-one="size" value="small"><i class="small cheese"></i><i class="small tabby kitten"></i><span data-say="settings.size-small"></span></label>
+        <label><input type="radio" name="size" data-one="size" value="medium"><i class="small cheese"></i><i class="small tabby kitten"></i><span data-say="settings.size-medium"></span></label>
+        <label><input type="radio" name="size" data-one="size" value="large"><i class="small cheese"></i><i class="small tabby kitten"></i><span data-say="settings.size-large"></span></label>
+      </div>
+      <h2 id="tags" data-say="choices.tags"></h2>
+      <div class="picks tags" role="radiogroup" aria-labelledby="tags">
+        <label><input type="radio" name="tags" data-one="tags" value="full"><span class="tag" aria-hidden="true"><b data-say="strip.code"></b><i data-say="samples.work-name"></i></span><span data-say="choices.tags-full"></span></label>
+        <label><input type="radio" name="tags" data-one="tags" value="brief"><span class="tag" aria-hidden="true"><i data-say="samples.work-name"></i></span><span data-say="choices.tags-brief"></span></label>
+        <label><input type="radio" name="tags" data-one="tags" value="mine"><span class="tag wait" aria-hidden="true"><b data-say="strip.ask"></b><i data-say="samples.ask-name"></i></span><span data-say="choices.tags-mine"></span></label>
+        <label><input type="radio" name="tags" data-one="tags" value="none"><span data-say="choices.tags-none"></span></label>
+      </div>
+      <h2 id="house"><span data-say="settings.house"></span> <small data-say="settings.house-why"></small></h2>
+      <div class="picks" role="radiogroup" aria-labelledby="house">
+        <label><input type="radio" name="house" data-one="house" value="none"><span data-say="settings.house-none"></span></label>
+        <label><input type="radio" name="house" data-one="house" value="1"><span data-say="settings.house-1"></span></label>
+        <label><input type="radio" name="house" data-one="house" value="2"><span data-say="settings.house-2"></span></label>
+        <label><input type="radio" name="house" data-one="house" value="3"><span data-say="settings.house-3"></span></label>
+      </div>
+      <label class="check"><input type="checkbox" data-pick="motion" data-is="calm"><span><span data-say="choices.calm"></span><small data-say="settings.calm-why"></small></span></label>
+    </section>
+
+    <section id="things" data-name="settings.things" hidden>
+      <h2 id="wheel" data-say="choices.wheel"></h2>
+      <div class="picks pieces" role="radiogroup" aria-labelledby="wheel">
+        <label><input type="radio" name="wheel" data-piece="wheel" value=""><span data-say="settings.house-none"></span></label>
+        <label><input type="radio" name="wheel" data-piece="wheel" value="new" data-name="menu.wheel-new"><span data-sight="wheel-new"></span></label>
+        <label><input type="radio" name="wheel" data-piece="wheel" value="ears" data-name="menu.wheel-ears"><span data-sight="wheel-ears"></span></label>
+        <label><input type="radio" name="wheel" data-piece="wheel" value="rope" data-name="menu.wheel-rope"><span data-sight="wheel-rope"></span></label>
+        <label><input type="radio" name="wheel" data-piece="wheel" value="old" data-name="menu.wheel-old"><span data-sight="wheel-old"></span></label>
+      </div>
+      <h2 id="tower" data-say="choices.tower"></h2>
+      <div class="picks pieces" role="radiogroup" aria-labelledby="tower">
+        <label><input type="radio" name="tower" data-piece="tower" value=""><span data-say="settings.house-none"></span></label>
+        <label><input type="radio" name="tower" data-piece="tower" value="new" data-name="menu.tower-new"><span data-sight="tower-new"></span></label>
+        <label><input type="radio" name="tower" data-piece="tower" value="old" data-name="menu.tower-old"><span data-sight="tower-old"></span></label>
+      </div>
+      <div class="bowls">
+        <label class="check"><input type="checkbox" data-pick="bowl" data-is="bowl"><span data-say="choices.bowl"></span><span data-sight="bowl-new"></span></label>
+        <label class="check"><input type="checkbox" data-pick="basin" data-is="basin"><span><span data-say="choices.basin"></span><small data-say="settings.basin-why"></small></span><span data-sight="basin-new"></span></label>
+      </div>
+    </section>
+
+    <section id="seats" data-name="settings.places" hidden>
+      <h2 id="side" data-say="settings.seats"></h2>
+      <div class="picks screens" role="radiogroup" aria-labelledby="side">
+        <label><input type="radio" name="spread" data-one="spread" value="left"><i class="screen left"><i class="small cheese"></i><i class="small tabby kitten"></i><i class="small tuxedo"></i></i><span data-say="settings.left"></span></label>
+        <label><input type="radio" name="spread" data-one="spread" value="center"><i class="screen center"><i class="small cheese"></i><i class="small tabby kitten"></i><i class="small tuxedo"></i></i><span data-say="settings.center"></span></label>
+        <label><input type="radio" name="spread" data-one="spread" value="right"><i class="screen right"><i class="small cheese"></i><i class="small tabby kitten"></i><i class="small tuxedo"></i></i><span data-say="settings.right"></span></label>
+        <label><input type="radio" name="spread" data-one="spread" value="wide"><i class="screen wide"><i class="small cheese"></i><i class="small tabby kitten"></i><i class="small tuxedo"></i></i><span data-say="settings.wide"></span></label>
+      </div>
+      <label class="row" data-when="screens">
+        <span><span data-say="settings.screen"></span><small data-when="away" data-say="settings.screen-away"></small></span>
+        <span class="one">
+          <select data-one="screen">
+            <option value="main" data-say="settings.screen-main"></option>
+          </select>
+        </span>
+      </label>
+      <div class="row">
+        <span id="moved" data-say="settings.moved"></span>
+        <button type="button" data-pick="seats" aria-describedby="moved" data-say="settings.put-back"></button>
+      </div>
+    </section>
+
+    <section id="tools" data-name="settings.agents" hidden>
+      <h2 data-say="settings.tools"></h2>
+      <label class="check"><input type="checkbox" data-pick="tool-claude" data-is="claude"><span>Claude Code<small data-unless="claude" data-say="settings.no-records"></small></span></label>
+      <label class="check"><input type="checkbox" data-pick="tool-codex" data-is="codex"><span>Codex<small data-unless="codex" data-say="settings.no-records"></small></span></label>
+      <label class="check"><input type="checkbox" data-pick="tool-opencode" data-is="opencode"><span>OpenCode<small data-unless="opencode" data-say="settings.no-records"></small></span></label>
+      <label class="check"><input type="checkbox" data-pick="tool-gemini" data-is="gemini"><span>Gemini CLI<small data-unless="gemini" data-say="settings.no-records"></small></span></label>
+      <label class="check apart" data-when="linux"><input type="checkbox" data-pick="wsl" data-is="wsl"><span><span data-say="settings.wsl"></span><small data-say="settings.wsl-why"></small></span></label>
+    </section>
+
+    <section id="app" data-name="settings.general" hidden>
       <label class="row">
-        <span class="name" data-say="settings.language"></span>
+        <span data-say="settings.language"></span>
         <span class="one">
           <select data-one="language">
             <option value="system" data-say="settings.system"></option>
           </select>
         </span>
       </label>
-      <label class="row">
-        <span class="name" data-say="settings.login"></span>
-        <input type="checkbox" role="switch" data-pick="login" data-is="login">
-      </label>
-      <label class="row">
-        <span class="name" data-say="choices.show"></span>
-        <input type="checkbox" role="switch" data-pick="toggle" data-is="shown">
-      </label>
-      <label class="row">
-        <span class="name"><span data-say="settings.house"></span><small data-say="settings.house-why"></small></span>
-        <span class="one">
-          <select data-one="house">
-            <option value="none" data-say="settings.house-none"></option>
-            <option value="1" data-say="settings.house-1"></option>
-            <option value="2" data-say="settings.house-2"></option>
-            <option value="3" data-say="settings.house-3"></option>
-          </select>
-        </span>
-      </label>
-      <div class="row">
-        <span class="name" id="cats" data-say="profiles.open"></span>
-        <button type="button" data-pick="profiles" aria-describedby="cats" data-say="profiles.manage"></button>
-      </div>
-      <label class="row">
-        <span class="name"><span data-say="settings.size"></span><small data-say="settings.size-why"></small></span>
-        <span class="one">
-          <select data-one="size">
-            <option value="small" data-say="settings.size-small"></option>
-            <option value="medium" data-say="settings.size-medium"></option>
-            <option value="large" data-say="settings.size-large"></option>
-          </select>
-        </span>
-      </label>
-      <label class="row">
-        <span class="name" data-say="choices.tags"></span>
-        <span class="one">
-          <select data-one="tags">
-            <option value="full" data-say="choices.tags-full"></option>
-            <option value="brief" data-say="choices.tags-brief"></option>
-            <option value="mine" data-say="choices.tags-mine"></option>
-            <option value="none" data-say="choices.tags-none"></option>
-          </select>
-        </span>
-      </label>
-      <label class="row">
-        <span class="name"><span data-say="choices.calm"></span><small data-say="settings.calm-why"></small></span>
-        <input type="checkbox" role="switch" data-pick="motion" data-is="calm">
-      </label>
-      <div class="row">
-        <span class="name"><span id="keys" data-say="settings.keys"></span><small id="keys-why" role="status" data-keys-why></small></span>
+      <label class="check"><input type="checkbox" data-pick="login" data-is="login"><span data-say="settings.login"></span></label>
+      <div class="row keys">
+        <span><span id="keys" data-say="settings.keys"></span><small id="keys-why" role="status" data-keys-why></small></span>
         <button type="button" class="quiet" data-pick="keys-off" data-when="keys" aria-describedby="keys" data-say="settings.keys-off"></button>
         <button type="button" data-pick="keys-wait" aria-describedby="keys keys-why" data-keys></button>
       </div>
-    </section>
-
-    <section aria-labelledby="things">
-      <h2 id="things" data-say="choices.things"></h2>
-      <div class="sheet">
-        <label class="row">
-          <span class="name" data-say="choices.wheel"></span>
-          <input type="checkbox" role="switch" data-pick="wheel" data-is="wheel">
-        </label>
-        <div class="looks" role="radiogroup" data-name="choices.wheel" data-when="wheel">
-          <label><input type="radio" name="wheel" data-one="wheel" value="new" data-name="menu.wheel-new"><span data-sight="wheel-new"></span></label>
-          <label><input type="radio" name="wheel" data-one="wheel" value="ears" data-name="menu.wheel-ears"><span data-sight="wheel-ears"></span></label>
-          <label><input type="radio" name="wheel" data-one="wheel" value="rope" data-name="menu.wheel-rope"><span data-sight="wheel-rope"></span></label>
-          <label><input type="radio" name="wheel" data-one="wheel" value="old" data-name="menu.wheel-old"><span data-sight="wheel-old"></span></label>
-        </div>
-        <label class="row">
-          <span class="name" data-say="choices.tower"></span>
-          <input type="checkbox" role="switch" data-pick="tower" data-is="tower">
-        </label>
-        <div class="looks" role="radiogroup" data-name="choices.tower" data-when="tower">
-          <label><input type="radio" name="tower" data-one="tower" value="new" data-name="menu.tower-new"><span data-sight="tower-new"></span></label>
-          <label><input type="radio" name="tower" data-one="tower" value="old" data-name="menu.tower-old"><span data-sight="tower-old"></span></label>
-        </div>
-        <label class="row">
-          <span class="name" data-say="choices.bowl"></span>
-          <input type="checkbox" role="switch" data-pick="bowl" data-is="bowl">
-        </label>
-        <label class="row">
-          <span class="name"><span data-say="choices.basin"></span><small data-say="settings.basin-why"></small></span>
-          <input type="checkbox" role="switch" data-pick="basin" data-is="basin">
-        </label>
-      </div>
-    </section>
-
-    <section aria-labelledby="seats">
-      <h2 id="seats" data-say="settings.seats"></h2>
-      <div class="sheet">
-        <div class="row sides" role="radiogroup" aria-labelledby="seats">
-          <label><input type="radio" name="spread" data-one="spread" value="left"><span data-say="settings.left"></span></label>
-          <label><input type="radio" name="spread" data-one="spread" value="center"><span data-say="settings.center"></span></label>
-          <label><input type="radio" name="spread" data-one="spread" value="right"><span data-say="settings.right"></span></label>
-          <label><input type="radio" name="spread" data-one="spread" value="wide"><span data-say="settings.wide"></span></label>
-        </div>
-        <label class="row" data-when="screens">
-          <span class="name"><span data-say="settings.screen"></span><small data-when="away" data-say="settings.screen-away"></small></span>
-          <span class="one">
-            <select data-one="screen">
-              <option value="main" data-say="settings.screen-main"></option>
-            </select>
-          </span>
-        </label>
-        <div class="row">
-          <span class="name" id="moved" data-say="settings.moved"></span>
-          <button type="button" data-pick="seats" aria-describedby="moved" data-say="settings.put-back"></button>
-        </div>
-      </div>
-    </section>
-
-    <section aria-labelledby="tools">
-      <h2 id="tools" data-say="settings.tools"></h2>
-      <div class="sheet tools">
-        <label class="row">
-          <span class="name">Claude Code<small data-unless="claude" data-say="settings.no-records"></small></span>
-          <input type="checkbox" role="switch" data-pick="tool-claude" data-is="claude">
-        </label>
-        <label class="row">
-          <span class="name">Codex<small data-unless="codex" data-say="settings.no-records"></small></span>
-          <input type="checkbox" role="switch" data-pick="tool-codex" data-is="codex">
-        </label>
-        <label class="row">
-          <span class="name">OpenCode<small data-unless="opencode" data-say="settings.no-records"></small></span>
-          <input type="checkbox" role="switch" data-pick="tool-opencode" data-is="opencode">
-        </label>
-        <label class="row">
-          <span class="name">Gemini CLI<small data-unless="gemini" data-say="settings.no-records"></small></span>
-          <input type="checkbox" role="switch" data-pick="tool-gemini" data-is="gemini">
-        </label>
-        <label class="row" data-when="linux">
-          <span class="name"><span data-say="settings.wsl"></span><small data-say="settings.wsl-why"></small></span>
-          <input type="checkbox" role="switch" data-pick="wsl" data-is="wsl">
-        </label>
-      </div>
-    </section>
-
-    <section class="sheet" data-name="settings.version">
-      <label class="row">
-        <span class="name"><span data-say="settings.news"></span><small data-say="settings.news-why"></small></span>
-        <input type="checkbox" role="switch" data-pick="news" data-is="news">
-      </label>
+      <label class="check"><input type="checkbox" data-pick="news" data-is="news"><span><span data-say="settings.news"></span><small data-say="settings.news-why"></small></span></label>
       <div class="row" data-when="newer">
-        <span class="name" id="newer" data-newer></span>
+        <span id="newer" data-newer></span>
         <button type="button" data-pick="newer" aria-describedby="newer" data-say="settings.newer-get"></button>
       </div>
+      <div class="row last">
+        <small><span data-say="settings.version"></span> <span data-version></span></small>
+        <button type="button" data-pick="help" data-say="tray.help"></button>
+      </div>
     </section>
-
-    <footer>
-      <button type="button" data-pick="help" data-say="tray.help"></button>
-      <span><span data-say="settings.version"></span> <span data-version></span></span>
-    </footer>
   </main>
   <script src="sprites/moves.js"></script>
   <script src="sight.js"></script>
-  <script src="looks.js"></script>
   <script src="pages.js"></script>
+  <script src="settings.js"></script>
 </body>
 </html>

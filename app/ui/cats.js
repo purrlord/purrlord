@@ -1973,6 +1973,14 @@ function grasp(r) {
   }
 }
 
+/* Whether the first picture it is in when it comes along is here. If not, all of them are asked for, and with the next frame
+   so is it: it would leave its seat in the old one, with its laptop or the bowl still in that. */
+function limber(cat) {
+  if (ready(cat.on ? best(`${cat.coat}-leap`) : acts(cat.coat, 'look').move)) return true;
+  for (const name of kit(cat.coat)) warm(name);
+  return false;
+}
+
 /* The cats near the toy that are not after it yet see it and join in: each looks first, and comes a little later.
    A toy that goes by fast is seen from further off. A cat at work comes too. One that is in hand, in the air,
    being petted, on its way in or out, or off the strip does not. */
@@ -1988,6 +1996,7 @@ function enlist(r, now) {
     if (cat.sport || !cat.state || cat.state === 'gone' || cat.held || cat.hung || cat.arc || cat.busy || pressed?.cat === cat || cat.body.classList.contains('out')) continue; // one that jumps joins in when it has landed
     const x = cat.where(now);
     if (Math.abs(x - r.bx) > (young(cat.coat) && cat.up ? strides(cat.coat) : reach) || x !== within(x)) continue; // for one far off a kitten does not come down
+    if (!limber(cat)) continue;
     r.did.join++;
     cat.join(now, rand(...playful(cat).looks));
   }
@@ -2997,6 +3006,10 @@ class Cat {
       this.frame = -1;
       dress(this.pic, move, across);
       room(0); // the one it was in may go
+      if (this.fades) { // it has another coat now, see `swap`
+        this.fades = false;
+        this.body.classList.remove('out');
+      }
       this.face();
       const inGlass = glazed(move);
       this.el.classList.toggle('dipped', inGlass);
@@ -3475,7 +3488,7 @@ function point(at) {
   eye(cat);
   if (cat?.coat) greet(cat, performance.now());
   stage.classList.toggle('reach', Boolean(cat));
-  if (cat?.coat) dwells = setTimeout(() => gripped(cat), DWELL);
+  if (cat?.coat) dwells = setTimeout(() => gripped(cat), MOVES[grips(cat.coat)[0]].dye ? 0 : DWELL); // to dye it takes longer than to read it
   invoke('grab', { on: Boolean(cat), carrying: false });
 }
 
@@ -3570,9 +3583,9 @@ function ask(x, y, now) {
   el.className = 'menu';
   el.role = 'menu';
   const rows = thing ? showcase(thing, el) : offered(cat, el);
-  if (cat) warm(drawn(`${cat.coat}-pet`) ? finest(`${cat.coat}-pet`) : TAKES[`${cat.coat}-pet`][0]); // by the time it is chosen this has been read
   stage.append(el);
   const [w, h] = [el.offsetWidth, el.offsetHeight];
+  if (cat) warm(take(`${cat.coat}-pet`) || finest(`${cat.coat}-pet`)); // by the time it is chosen this has been read; after the pictures on the choices, which it is laid out with
   const left = clamp(x + 4 + w > width() - 4 ? x - 4 - w : x + 4, 4, Math.max(4, width() - 4 - w)); // right of the pointer, or left of it at the edge of the screen
   const top = Math.max(4, y - 4 - h);
   el.style.left = `${left}px`;
@@ -3588,6 +3601,7 @@ function ask(x, y, now) {
   stage.classList.remove('reach');
   stage.classList.remove('sprays');
   if (spraying()) eases(rod);
+  invoke('toy', { on: true }); // the mark on its choices goes with the hand, as a toy does
   invoke('grab', { on: true, carrying: false });
   sobered(cat, now);
 }
@@ -3643,6 +3657,7 @@ function shut(why) {
   menu.el.remove();
   menu = null;
   say({ menu: why });
+  if (!rod || rod.kind === 'ball') invoke('toy', { on: false }); // or the toy that was chosen needs it on
   if (!spraying()) invoke('back'); // with the bottle out the strip keeps the keyboard, for Escape
   near = undefined;
   point(last);
@@ -3981,6 +3996,7 @@ stage.addEventListener('pointermove', (event) => {
   if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK[1]) lift();
   const ball = rod && rod.inhand;
   const pours = spraying() && rod.on;
+  if (menu) return browse((last = { x: event.clientX, y: event.clientY }), performance.now()); // where the web view hears this it is there before the other side says it
   if (!carried && !hauled && !ball && !pours) return;
   if (event.buttons === 0) return drop(); // the button came up somewhere the strip did not hear it
   if (hauled) return haulThing(event.clientX);

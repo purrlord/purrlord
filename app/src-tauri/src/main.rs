@@ -48,9 +48,10 @@ const STRIP: f64 = 480.0;
 const STRIP_NAME: &str = "strip";
 /// How often the sessions are looked at.
 const EVERY: Duration = Duration::from_secs(2);
-/// How often the pointer is looked at: while a cat is in hand or a toy is out, while it is where it could reach a
-/// cat, and otherwise.
-const POINTER: [Duration; 3] = [Duration::from_millis(40), Duration::from_millis(80), Duration::from_millis(250)];
+/// How often the pointer is looked at: while a toy hangs from it or a menu is up, which go with the hand; while it is on a
+/// cat or has one in hand; while it is over the strip, however high, or a hand that comes down to a cat and presses at once
+/// would press on what is under it; and otherwise.
+const POINTER: [Duration; 4] = [Duration::from_millis(16), Duration::from_millis(40), Duration::from_millis(80), Duration::from_millis(250)];
 /// A cat on the ground, its tag and all, is no taller than this, in screen points. Over that the strip is only
 /// room for a cat in the hand or in the air, and the pointer is not followed there unless it holds one or dangles
 /// a toy: most of the time it is somewhere over the lower part of the screen, and the page would be woken for
@@ -61,8 +62,9 @@ const REACH: f64 = 200.0;
 const CARRY_MOST: Duration = Duration::from_secs(60);
 /// And where it can be asked, when the button has been up for this long.
 const LET_GO: Duration = Duration::from_secs(1);
-/// So many turns in between the page is not told that the pointer is still where it was.
-const AGAIN: u32 = 2;
+/// How often the page is told that the pointer is still where it was: with somebody in hand, a toy out or a menu up, and else
+/// while it is on a cat.
+const AGAIN: [Duration; 2] = [Duration::from_millis(40), Duration::from_millis(120)];
 /// How often it is noted again who is in front, while the pointer stays on a cat.
 const IN_FRONT: Duration = Duration::from_millis(500);
 
@@ -114,7 +116,7 @@ struct Shared {
     fresh: AtomicBool,
     /// A cat is being carried.
     carrying: AtomicBool,
-    /// A cat is being played with: a toy hangs from the pointer, and the page hears where the pointer is all over
+    /// A cat is being played with or its menu is up: that goes with the pointer, and the page hears where it is all over
     /// the strip.
     playing: AtomicBool,
     /// Where the strip is: its left, top, width and height, and how many of those units make a point of the page.
@@ -274,9 +276,9 @@ fn back(window: WebviewWindow, shared: State<Arc<Shared>>) {
     }
 }
 
-/// The page says a toy was hung out for a cat to go after (on), or put away (off). While it is out the page takes
-/// clicks wherever on the strip the pointer is, as it says with `grab`, and lets them through when the pointer
-/// leaves the strip.
+/// The page says a toy was hung out for a cat to go after or a menu came up (on), or that it was put away (off). While it is
+/// out the page takes clicks wherever on the strip the pointer is, as it says with `grab`, and lets them through when the
+/// pointer leaves the strip.
 #[tauri::command]
 fn toy(shared: State<Arc<Shared>>, on: bool) {
     shared.playing.store(on, Ordering::Relaxed);
@@ -658,17 +660,17 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
         let mut told: Option<Spot> = None;
         let mut carried: Option<Instant> = None;
         let mut noted = Instant::now();
-        let mut silent = 0; // how many turns ago the page last heard
+        let mut said = Instant::now(); // when the page last heard
         loop {
             let Some(window) = app.get_webview_window(STRIP_NAME) else {
-                thread::sleep(POINTER[2]); // it is being made anew, see `mend`
+                thread::sleep(POINTER[3]); // it is being made anew, see `mend`
                 continue;
             };
             let held = shared.held.load(Ordering::Relaxed);
             let carrying = shared.carrying.load(Ordering::Relaxed);
             let playing = shared.playing.load(Ordering::Relaxed);
-            let at = if shared.up.load(Ordering::Relaxed) { fixed.or_else(|| pointer(&window, &shared)) } else { None };
-            let at = at.filter(|spot| held || playing || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
+            let over = if shared.up.load(Ordering::Relaxed) { fixed.or_else(|| pointer(&window, &shared)) } else { None };
+            let at = over.filter(|spot| held || playing || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
             // Since when it is carried, or since the button came up.
             let down = if fixed.is_some() { None } else { button() };
             carried = if carrying && down != Some(true) { carried.or_else(|| Some(Instant::now())) } else { None };
@@ -686,18 +688,16 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
                 noted = Instant::now();
                 keyboard(&app, Keyboard::Again);
             }
-            // While the pointer holds still on a cat the page hears that again and again: the cat may walk out from under it. With
-            // one in hand or a toy out it hears every time. A page that has just loaded has missed what was said before.
+            // While the pointer holds still on a cat the page hears that again and again: the cat may walk out from under it. A
+            // page that has just loaded has missed what was said before.
             let fresh = shared.fresh.swap(false, Ordering::Relaxed);
-            let again = held && at.is_some() && (carrying || playing || silent >= AGAIN);
+            let again = held && at.is_some() && said.elapsed() >= AGAIN[usize::from(!carrying && !playing)];
             if at != told || fresh || again || lost {
                 let _ = window.emit("point", if lost { None } else { at });
                 told = at;
-                silent = 0;
-            } else {
-                silent += 1;
+                said = Instant::now();
             }
-            thread::sleep(POINTER[if held || playing { 0 } else if at.is_some() { 1 } else { 2 }]);
+            thread::sleep(POINTER[if playing { 0 } else if held { 1 } else if over.is_some() { 2 } else { 3 }]);
         }
     });
 }
@@ -1028,8 +1028,11 @@ fn main() {
                 settings::open(app.handle(), "first");
             }
             if !pretend {
-                thread::spawn(login::starts);
                 let (app, state) = (app.handle().clone(), shared.clone());
+                thread::spawn({
+                    let (app, state) = (app.clone(), state.clone());
+                    move || login::starts().then(|| settings::tell(&app, &state))
+                });
                 thread::spawn(move || news::watch(app, state, woken));
             }
             let state = shared.clone();
@@ -1105,6 +1108,9 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Purrlord could not start")
         .run(|_app, _event| {
+            if let tauri::RunEvent::Exit = _event {
+                login::settles();
+            }
             // It was opened again while it runs. Whoever does that cannot find it, or its icon has no room in the menu bar.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {

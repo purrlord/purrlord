@@ -715,7 +715,7 @@ stage.heard.pointerdown(press(mx, my));
 stage.heard.pointerup({});
 assert.equal(menus().length, 0, 'chosen, the menu is gone');
 assert.equal(calls.back.length, 1, 'and the keyboard goes back to whoever had it');
-assert.deepEqual(calls.toy.map((said) => said.on), [true], 'the other side hears that a toy is out');
+assert.ok(calls.toy.length === 2 && calls.toy.every(({ on }) => on), 'the other side hears that the pointer is to be followed: first the menu went with it, and now the toy');
 assert.equal(grabbed(), 'takes clicks empty-handed', 'and the strip takes clicks wherever the pointer is');
 assert.ok(!pressed.held && !pressed.hung, 'a press on the menu takes nobody');
 assert.equal(pressed.busy, 'play');
@@ -2001,10 +2001,9 @@ for (const [x, vx] of [[1500, 900], [1500, 300], [100, -900], [1584, 0], [800, 1
 // The ball: tossed from the pointer to where there is room. It rolls and bounces within the screen, a few cats go
 // after it and bat it on, and clicks go through beside it.
 heard.point({ payload: { x: asked.x - 40, y: floor - 60 } });
-const toyed = calls.toy.length;
 offer(asked, now, 'ball');
 heard.point({ payload: { x: 40, y: floor - 150 } });
-assert.equal(calls.toy.length, toyed, 'the other side does not follow the pointer all over the strip for it');
+assert.equal(calls.toy.at(-1).on, false, 'the other side does not follow the pointer all over the strip for it');
 assert.equal(grabbed(), 'lets clicks through empty-handed');
 assert.ok(shapes('ball').length === 1 && shapes('spot').length === 1);
 let [most, turned_, farthest] = [0, 0, 0];
@@ -2547,9 +2546,9 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   troupe(fans.slice(0, 4), (i) => ['rest', 'work', 'wait', 'rest'][i]);
   advance(25_000, check);
   const first = cats.get(fans[0]);
-  const [backs, toys_] = [calls.back.length, calls.toy.length];
+  const backs = calls.back.length;
   choose_(first, first.home - 200, 110);
-  assert.deepEqual([calls.toy.length, { ...calls.toy.at(-1) }, calls.back.length], [toys_ + 1, { on: true }, backs], 'the pointer is followed everywhere, and the strip keeps the keyboard');
+  assert.deepEqual([{ ...calls.toy.at(-1) }, calls.back.length], [{ on: true }, backs], 'the pointer is followed everywhere, and the strip keeps the keyboard');
   assert.equal(grabbed(), 'takes clicks empty-handed');
   assert.ok(stage.classList.contains('sprays') && wetness().length === 1, 'the pointer is a bottle');
   const { x: sprayX } = { x: first.home - 200 };
@@ -8652,7 +8651,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const AIR = new RegExp(`-(${[...new Set([...Object.values(own_).flat(), ...Object.values(smalls)])].join('|')})-flow(-end)?$`);
   const all36 = Array.from({ length: 36 }, (_, i) => i);
   const goes = new Set(['greet', 'crab']); // two steps
-  const made = (move) => ({ w: 130, h: 80, n: 36, cols: 12, px: 1.5, per: 0.041667, loop: false, tall: all36.map(() => 60), order: all36, holds: all36.map(() => 1), ...(goes.has(move) ? { phases: { walk: all36.slice(10, 30) }, paces: { walk: 40 } } : { stay: 24 }) });
+  const made = (move) => ({ w: 130, h: 80, n: 36, cols: 12, px: 1.5, per: 0.041667, loop: false, tall: all36.map(() => 60), order: all36, holds: all36.map(() => 1), ...(goes.has(move) ? { phases: { up: all36.slice(0, 31), walk: all36.slice(10, 30) }, paces: { walk: 40 } } : { stay: 24 }) }); // the steps are part of a longer one
   const forgets = () => { for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each]; };
   const filmed = (own, name) => { // a hop is in two strips, and so is lying flat, which goes round and round in the second
     own.MOVES[name] = made(name.split('-')[1]);
@@ -8964,6 +8963,29 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       assert.ok(Math.abs(one.x - home) <= 3 && !one.flip);
     }
   }
+  // One that is glad to see you comes nearer: as far as its paws say, and then it goes back to its seat.
+  for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
+    const one = await alone('lovebug', { coat, films: 'real' });
+    advance(20_000);
+    const { home } = one;
+    const { phases, paces } = run('MOVES')[`${coat}-greet-flow`];
+    const [spots, ends] = [new Map(), []];
+    enacts(one, 'greet')(() => {
+      if (one.move !== `${coat}-greet-flow`) return;
+      const gone = Math.abs(one.where(now) - home);
+      if (phases.steps.includes(one.frame)) spots.set(one.frame, gone);
+      ends.push(gone);
+    });
+    const ways = [...spots.values()];
+    assert.ok(ways.length >= 18 && ways.every((gone, i) => !i || gone - ways[i - 1] > 0), `${coat}: it gets on with every frame`);
+    const far = Math.max(...ends);
+    assert.ok(far > 55 && far < 85 && Math.abs(far - (phases.steps.length * paces.steps) / 24) < 8, `${coat}: ${far}`);
+    assert.ok(Math.abs(one.x - home) <= 3);
+  }
+  // Whatever goes somewhere in a film has the frames for that.
+  for (const [name, film] of Object.entries(run('MOVES'))) for (const part of Object.keys(film.paces || {})) {
+    assert.ok(film.phases[part].length && film.phases[part].every((frame) => run('goesAt')(film, frame) === film.paces[part]), `${name}: ${part}`);
+  }
   // One that lies flat does so for a while, breathing, and gets up into a loaf. It wants room on both sides for that.
   for (const [move, name, part, least, most] of [['splat', 'splat-flow-end', 'loop', 13, 42], ['phone', 'phone-flow', 'listen', 2, 13], ['leg', 'leg-flow', 'stare', 1.9, 6]]) {
     for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) {
@@ -9100,14 +9122,18 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     return [data.readUInt16LE(26) & 0x3fff, data.readUInt16LE(28) & 0x3fff];
   };
   let seen = 0;
-  for (const file of ['cats.css', 'help.css', 'profiles.css', '../../site/site.css']) {
+  for (const file of ['cats.css', '../../site/site.css']) {
     for (const [, name, many] of fs.readFileSync(new URL(file, here), 'utf8').matchAll(/url\((menu[\w-]*\.webp)\)[^;]*\/ calc\((\d+) \* var\(--size\)\)/g)) {
       const [w, h] = size(name);
       assert.equal(Number(many), w / h, `${file}: ${name}`);
       seen++;
     }
   }
-  assert.equal(seen, 10);
+  assert.equal(seen, 5);
+  // So are the cats in the windows. They sit in one row and sleep in the other, and their feet are not to be seen over those.
+  const css = fs.readFileSync(new URL('pages.css', here), 'utf8');
+  const [, wide, tall] = /url\(portraits\.webp\)[^;]*\/ calc\((\d+)px \* var\(--by\)\) calc\((\d+)px \* var\(--by\)\)/.exec(css);
+  assert.deepEqual(size('portraits.webp'), [2 * wide, 2 * tall]);
 }
 
 { // The cats that live here: a session does not bring a cat of its own, one of these takes it on, and stays the cat of that session.
@@ -9636,6 +9662,43 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     }
   }
 
+  // The mark in a menu goes with the hand where the web view hears of that, and does not wait for the other side to say it.
+  {
+    const cat = all.get('a');
+    settled(cat);
+    const rows_ = menuOf(cat);
+    const { left, top } = run('menu');
+    for (const kind of ['laser', 'gray', 'pet']) {
+      const [x, y, w, h] = rows_.find((one) => one.kind === kind).box;
+      stage.heard.pointermove({ clientX: left + x + w / 2, clientY: top + y + h / 2, buttons: 0 });
+      assert.equal(run('menu').rows[run('menu').on].kind, kind);
+    }
+    assert.ok(run('warmed').has(run('take')(`${cat.coat}-pet`) || run('finest')(`${cat.coat}-pet`)), 'to pet it is one click from here');
+    run('shut')('press');
+  }
+
+  // Another coat whose picture is not here yet: the old one fades from the click on, and the cat comes back with the new one.
+  {
+    const cat = all.get('b');
+    let waited = 0;
+    for (const coat of ['white', 'gray', 'black', 'gray', 'white', 'gray']) {
+      advance(8_000, steady);
+      settled(cat);
+      for (const name of [...run('seen')]) if (name.startsWith(`${coat}-`) && !run('kept')().has(name)) run('discard')(name);
+      const was = cat.move;
+      dyer.takes = 700;
+      run('swap')(cat, coat, now);
+      run('poke')();
+      const waits = Boolean(cat.queued);
+      assert.deepEqual([cat.move === was, cat.body.classList.contains('out')], [waits, waits], `${coat}: the click is answered at once`);
+      for (let t = 0; t < 3_000 && cat.move === was; t += 20) advance(20);
+      assert.ok(cat.move.startsWith(`${coat}-`) && !cat.body.classList.contains('out'), `${coat}: it is back`);
+      dyer.takes = 60;
+      waited += waits;
+    }
+    assert.ok(waited > 1, `${waited} times it had to wait`);
+  }
+
   // To open a menu is no reason to read what the games are drawn in. That is read when the pointer comes to a toy, only for the cat
   // that is asked, and for each of the others when it joins in.
   for (const id of ['c', 'f']) {
@@ -9687,6 +9750,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     settled(cat);
   }
 
+  // To dye the pictures it is taken up in takes longer than to read them: that begins as soon as the pointer is on it.
+  {
+    const cat = all.get('c');
+    advance(20_000, steady);
+    settled(cat);
+    heard.point({ payload: null });
+    for (const name of run('grips')(cat.coat)) if (run('seen').has(name)) run('discard')(name);
+    heard.point({ payload: { x: cat.where(now), y: floor - 8 - cat.up - 24 } });
+    advance(1);
+    assert.ok(run('near') === cat && run('grips')(cat.coat).every((name) => run('warmed').has(name)));
+    heard.point({ payload: null });
+    advance(5_000, steady);
+  }
+
   // Taken up before its picture is here, it hangs there as soon as it is.
   for (const id of ['a', 'd']) {
     const cat = all.get(id);
@@ -9714,12 +9791,15 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   dyer.takes = 700;
   run('bait')(all.get('a'), now, 'laser');
   const dressed = new Set();
+  const joined = new Set([all.get('a')]);
   let waits = 0;
   for (let i = 0; i < 160; i++) {
     heard.point({ payload: { x: 1500 + 1200 * Math.sin(i / 20), y: floor - 40 } });
     advance(50, steady);
     for (const cat of all.values()) {
       if (!cat.sport) continue;
+      if (!joined.has(cat)) assert.ok([run('best')(`${cat.coat}-leap`), run('acts')(cat.coat, 'look').move].some((name) => run('ready')(name)), `${cat.coat} leaves what it does for the game, and there is no picture of it yet`);
+      joined.add(cat);
       if (cat.pic.film?.src) dressed.add(cat);
       assert.ok(cat.pic.film?.src || !dressed.has(cat), `${cat.coat} is gone from its game, ${cat.move} is not there`);
       if (run('warmed').size > run('seen').size) waits++;

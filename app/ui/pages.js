@@ -51,6 +51,11 @@ function shows(now) {
 for (const el of all('[data-pick]')) el.addEventListener(el.matches('button') ? 'click' : 'change', () => pick(el.dataset.pick));
 for (const el of all('[data-one]')) el.addEventListener('change', () => pick(`${el.dataset.one}-${el.value}`));
 
+/* WebKit takes an arrow key among a few choices for a click on the next one, and would not show where the keyboard is: see
+   `.keys` in pages.css. */
+addEventListener('keydown', () => document.documentElement.classList.add('keys'), true);
+addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'), true);
+
 /* While the other side waits for keys, all that are pressed go there: which are held, the place of the one that is pressed
    with them, and the number of the sign on it. Escape alone leaves it as it was. */
 let listens = false;

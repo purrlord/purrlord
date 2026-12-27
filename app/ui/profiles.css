@@ -1,141 +1,139 @@
-/* The cats that live here: a row for each, its face on the left and beside that what can be changed. */
-:root {
-  --heart: hsl(350 72% 56%);
-  --heart-none: hsl(34 14% 82%);
-  --plate: hsl(38 30% 94%);
+/* The cats that live here: all of them on the left, asleep if they are not out, and one of them properly on the right. */
+.home {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --heart: hsl(350 70% 64%);
-    --heart-none: hsl(24 6% 32%);
-    --plate: hsl(32 12% 46%);
-  }
+.home small {
+  padding: 12px 8px;
 }
 
-main {
-  display: grid;
-  gap: 16px;
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 24px;
-}
-
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cat {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 8px 16px;
-  padding: 16px;
-}
-
-.cat + .cat {
-  border-top: 1px solid var(--line);
-}
-
-/* On a plate that is lighter than the page when that is dark, or a black cat would be lost. */
-.face {
-  grid-row: 1 / span 4;
-  width: 64px;
-  height: 64px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--plate);
-}
-
-.face::before {
-  --size: 56px;
-  content: "";
-  display: block;
-  width: var(--size);
-  height: var(--size);
-  background: url(menu.webp) calc(var(--nth) * -1 * var(--size)) 0 / calc(11 * var(--size)) var(--size);
-}
-
-.face.tabby {
-  --nth: 7;
-}
-
-.face.calico {
-  --nth: 8;
-}
-
-.face.cheese {
-  --nth: 9;
-}
-
-.face.tuxedo {
-  --nth: 10;
-}
-
-.face.black {
-  --nth: 0;
-}
-
-.face.gray {
-  --nth: 1;
-}
-
-.face.white {
-  --nth: 2;
-}
-
-/* As in the menu on the strip: the faces of the kittens are in a picture of their own, and those of the dyed coats, both
-   ages, in a third. */
-.face.kitten::before {
-  background: url(menu-kit.webp) calc((var(--nth) - 7) * -1 * var(--size)) 0 / calc(7 * var(--size)) var(--size);
-}
-
-.face.black::before,
-.face.gray::before,
-.face.white::before {
-  background: url(menu-dyed.webp) calc((var(--nth) + var(--age, 0)) * -1 * var(--size)) 0 / calc(6 * var(--size)) var(--size);
-}
-
-.face.kitten {
-  --age: 3;
-}
-
-.line,
-.does {
-  grid-column: 2;
-}
-
-.does {
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.line {
+/* The names stand on the ground the cats stand on. */
+#cats label {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
-  min-width: 0;
+  height: 44px;
+  padding: 0 8px 7px;
+  border-radius: 6px;
 }
 
-.called {
-  flex: 0 1 200px;
+#cats label:has(:checked) {
+  background: var(--press);
+  font-weight: 600;
+}
+
+#cats input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: 6px;
+}
+
+#cats span {
+  margin-bottom: -4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#cats .small {
+  --by: 0.625;
+}
+
+#add {
+  margin: 8px;
+  text-align: left;
+}
+
+#full {
+  padding: 8px 20px 0;
+}
+
+#one {
+  position: relative;
   min-width: 0;
-  padding: 4px 12px;
-  border: 1px solid var(--off);
-  border-radius: 8px;
-  background: var(--sheet);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The cat on its floor. Script moves it. */
+.stage {
+  height: 200px;
+}
+
+.actor {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  width: 0;
+  height: 0;
+}
+
+.actor .shade {
+  left: -46px;
+  width: 92px;
+}
+
+.stage.kit .shade {
+  left: -28px;
+  width: 56px;
+}
+
+.pic {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.pic img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+}
+
+.about {
+  padding: 16px 32px 0;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+#called {
+  flex: 0 1 240px;
+  min-width: 0;
+  margin-left: -1px;
+  padding: 3px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--field);
   color: var(--text);
-  font: 600 16px/20px var(--font);
+  font: 600 20px/28px var(--font);
   -webkit-user-select: text;
   user-select: text;
 }
 
-.at,
+#at,
 .since {
   font-size: 12px;
   color: var(--text-2);
+}
+
+.since {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
 }
 
 .hearts {
@@ -154,29 +152,47 @@ ul {
   background: var(--heart);
 }
 
-.leave {
-  margin: 0 -12px 0 auto;
+.about .picks {
+  margin-top: 16px;
 }
 
-.sure {
-  flex: 1 1 100%;
-  color: var(--text);
+.coats {
+  justify-content: space-between;
+  gap: 0;
 }
 
-footer {
+.coats .small {
+  --by: 0.75;
+}
+
+#does {
+  margin-top: 8px;
+}
+
+.ends {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  font-size: 12px;
-  color: var(--text-2);
+  justify-content: flex-end;
+  gap: 8px;
+  position: absolute;
+  right: 20px;
+  bottom: 8px;
+  left: 32px;
 }
 
-button:disabled {
-  color: var(--text-2);
-  border-color: var(--line);
+#asked {
+  right: 32px;
 }
 
-select:disabled {
+#sure {
+  flex: 1;
+  min-width: 0;
+}
+
+#none {
+  align-self: center;
+  justify-self: center;
+  max-width: 280px;
+  padding: 24px;
   color: var(--text-2);
 }

@@ -158,9 +158,9 @@ function airing() {
 
 /* How far a film takes it, in points to the side it faces. */
 function goesBy(film) {
-  const { order, phases = {}, paces = {}, marks, then } = MOVES[film];
+  const { order, marks, then } = MOVES[film];
   if (marks) return marks.at(-1) + (then ? goesBy(then) : 0);
-  return order.reduce((sum, frame) => sum + ((paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0) * REEL) / 1000, 0);
+  return order.reduce((sum, frame) => sum + (goesAt(MOVES[film], frame) * REEL) / 1000, 0);
 }
 
 /* So far it can go on that side, and no farther than it wants: up to the next one, and not beyond the edge of the screen. */

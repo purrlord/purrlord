@@ -13,7 +13,8 @@
 
   const { hello, sessions, tried, shut: leaves } = parent.introduces;
   const heard = {};
-  window.tells = (name, payload) => heard[name]?.({ payload });
+  // For the page around this one, and kept there: here the scripts of the strip share all names, and one of them could take it.
+  const tells = (parent.introduces.tells = (name, payload) => heard[name]?.({ payload }));
   const does = {
     hello,
     cats: sessions,

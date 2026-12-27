@@ -14,24 +14,24 @@
   --call-dim: hsl(32 45% 24%);
   --lift: 0 1px 2px hsl(220 30% 8% / 0.35);
   --rim: hsl(220 20% 96% / 0.14); /* around a dark tag, or its edge is lost on a dark screen */
-  /* a cat's menu */
+  /* a cat's menu: white, so that the colours in it are those of its pictures, as in the windows (pages.css) */
   --float: 0 1px 2px hsl(220 30% 8% / 0.35), 0 4px 8px hsl(220 30% 8% / 0.3);
-  --paper: hsl(38 52% 95%);
-  --paper-text: hsl(24 30% 20%);
-  --pick: hsl(36 58% 86%); /* the choice the pointer is on */
-  --hair: hsl(34 32% 82%); /* between what does not belong together */
-  --turns: hsl(26 34% 48%); /* the arrow from one age to the other */
+  --paper: hsl(0 0% 100%);
+  --paper-text: hsl(222 24% 14%);
+  --pick: hsl(220 14% 90%); /* the choice the pointer is on */
+  --hair: hsl(220 13% 88%); /* between what does not belong together */
+  --turns: hsl(221 10% 44%); /* the arrow from one age to the other */
   /* the toy a cat is played with, until one is drawn */
   --string: hsl(220 14% 46%);
   --feather: hsl(12 78% 58%);
   --quill: hsl(30 60% 24%);
   --glow: hsl(46 100% 78% / 0.7); /* where a cat in hand would sit down */
+  --now: hsl(222 24% 14%); /* the line under what it is */
   /* how fond a cat is of you */
-  --ring: hsl(28 45% 50%); /* round the cat it is, among the four in its menu */
   --heart: hsl(352 84% 67%);
   --heart-edge: hsl(350 50% 32%);
   --heart-shine: hsl(350 100% 90%);
-  --heart-none: hsl(28 24% 80%);
+  --heart-none: hsl(220 12% 84%);
 }
 
 /* Chinese signs are drawn differently in each of the languages that use them. */
@@ -673,7 +673,17 @@ body {
 }
 
 .choice.now {
-  box-shadow: inset 0 0 0 2px var(--ring);
+  position: relative;
+}
+
+.choice.now::after {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  left: 6px;
+  height: 2px;
+  background: var(--now);
 }
 
 /* One that lives here has no session to open, and there is nothing to the left of these. */

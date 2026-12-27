@@ -252,12 +252,13 @@ def gear():
     return cell.resize((SIDE, SIDE), Image.LANCZOS)
 
 
-cells = ([lined(head(name), 2) for name in HEADS] if ART else kept("menu-kit.webp")[:len(HEADS)]) + [boxed(), camera(), gear()]
-dyes = [face(coat) for coat in coats()]
-dyes += [lined(head("tuxedokit", coat), 2) for coat in coats()] if ART else kept("menu-dyed.webp")[len(dyes):]
-for name, each in [("menu-kit.webp", cells), ("menu-dyed.webp", dyes)]:
-    sheet = Image.new("RGBA", (SIDE * len(each), SIDE))
-    for i, cell in enumerate(each):
-        sheet.paste(cell, (i * SIDE, 0))
-    sheet.save(UI / name, quality=92, method=6)
-    print(name, sheet.size, (UI / name).stat().st_size)
+if __name__ == "__main__":
+    cells = ([lined(head(name), 2) for name in HEADS] if ART else kept("menu-kit.webp")[:len(HEADS)]) + [boxed(), camera(), gear()]
+    dyes = [face(coat) for coat in coats()]
+    dyes += [lined(head("tuxedokit", coat), 2) for coat in coats()] if ART else kept("menu-dyed.webp")[len(dyes):]
+    for name, each in [("menu-kit.webp", cells), ("menu-dyed.webp", dyes)]:
+        sheet = Image.new("RGBA", (SIDE * len(each), SIDE))
+        for i, cell in enumerate(each):
+            sheet.paste(cell, (i * SIDE, 0))
+        sheet.save(UI / name, quality=92, method=6)
+        print(name, sheet.size, (UI / name).stat().st_size)

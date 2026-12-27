@@ -22,7 +22,7 @@ window.introduces = {
     if (step === steps.length - 1) document.querySelector(`[data-try="${what}"]`).classList.add('done');
   },
 };
-const tells = (name, payload) => strip.contentWindow.tells?.(name, payload);
+const tells = (name, payload) => window.introduces.tells?.(name, payload); // once it is there
 
 function goes(to) {
   step = to;

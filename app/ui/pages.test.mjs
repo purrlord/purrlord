@@ -7,28 +7,41 @@ import assert from 'node:assert/strict';
 
 const read = (name) => fs.readFileSync(new URL(name, import.meta.url), 'utf8');
 const said = (lang) => ({ lang, words: JSON.parse(read(`words/${lang}.json`)) });
+const LANGUAGES = ['ko', 'en', 'ja', 'zh-Hans'];
 
 /* As much of a page as the scripts of the windows ask for: elements with attributes, and a few kinds of selectors. */
 class El {
   constructor(tag, attrs = {}, up = null) {
-    Object.assign(this, { tag, attrs, up, kids: [], heard: {}, style: {}, text: '', hidden: 'hidden' in attrs, checked: false, disabled: false });
+    Object.assign(this, { tag, attrs, up, kids: [], heard: {}, style: {}, text: '', hidden: 'hidden' in attrs, disabled: 'disabled' in attrs, on: 'checked' in attrs });
     this.classes = new Set((attrs.class || '').split(' ').filter(Boolean));
-    this.classList = { add: (name) => this.classes.add(name), toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)), contains: (name) => this.classes.has(name) };
+    this.classList = { add: (name) => this.classes.add(name), remove: (name) => this.classes.delete(name), toggle: (name, on) => (on ? this.classes.add(name) : this.classes.delete(name)), contains: (name) => this.classes.has(name) };
     this.dataset = Object.fromEntries(Object.entries(attrs).filter(([key]) => key.startsWith('data-')).map(([key, value]) => [key.slice(5), value]));
     this.value = attrs.value ?? '';
   }
   get textContent() { return this.text + this.kids.map((kid) => kid.textContent).join(''); }
   set textContent(text) { [this.text, this.kids] = [text, []]; }
   get options() { return this.kids; }
-  append(...kids) { for (const kid of kids) this.kids.push(Object.assign(kid, { up: this })); }
   get children() { return this.kids; }
+  append(...kids) { for (const kid of kids) this.kids.push(Object.assign(kid, { up: this })); }
+  replaceChildren(...kids) { this.kids = []; this.append(...kids); }
+  remove() { this.up.kids = this.up.kids.filter((kid) => kid !== this); }
   get className() { return [...this.classes].join(' '); }
   set className(names) { this.classes = new Set(names.split(' ').filter(Boolean)); }
+  get id() { return this.attrs.id ?? ''; }
+  get type() { return this.attrs.type; }
+  set type(type) { this.attrs.type = type; }
+  get name() { return this.attrs.name; }
+  set name(name) { this.attrs.name = name; }
+  get top() { return this.up ? this.up.top : this; }
+  // Of the radio buttons of one name one is on.
+  get checked() { return this.on; }
+  set checked(on) {
+    if (on && this.type === 'radio') for (const each of this.top.all) if (each.type === 'radio' && each.name === this.name) each.on = false;
+    this.on = on;
+  }
   setAttribute(name, value) { this.attrs[name] = value; }
-  scrollIntoView() { El.scrolled = this; }
+  scrollIntoView() { El.scrolled = [this, this.top.textContent]; }
   select() { El.selected = this; }
-  blur() { if (El.focused === this) El.focused = null; }
-  remove() { this.up.kids = this.up.kids.filter((kid) => kid !== this); }
   get all() { return this.kids.flatMap((kid) => [kid, ...kid.all]); }
   fits(one) {
     const [, tag, id, name, attr, value] = one.match(/^(\w+)?(?:#([\w-]+))?(?:\.([\w-]+))?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/);
@@ -50,7 +63,16 @@ class El {
   addEventListener(type, does) { (this.heard[type] ||= []).push(does); }
   fire(type, event = {}) { for (const does of this.heard[type] || []) does(event); }
   click() { if (!this.disabled) this.fire('click'); }
-  focus() { El.focused = this; this.fire('focus'); }
+  focus() { if (El.focused !== this) El.focused?.blur(); El.focused = this; this.was = this.value; this.fire('focus'); }
+  // A field that was written in says so when it is left.
+  blur() {
+    if (El.focused !== this) return;
+    El.focused = null;
+    if (this.was !== this.value) this.fire('change');
+  }
+  /* What somebody does with it: writes in it, or takes it out of a few. */
+  writes(value) { this.value = value; this.fire('input'); }
+  takes() { assert.ok(!this.disabled); this.checked = true; this.fire('change'); }
 }
 
 function parse(html) {
@@ -58,8 +80,10 @@ function parse(html) {
   let up = root;
   for (const [, close, tag, attrs, own, text] of html.replace(/<!.*?>/g, '').matchAll(/<(\/)?(\w+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/)?>|([^<]+)/g)) {
     if (text !== undefined) up.text += text.trim();
-    else if (close) up = up.up;
-    else {
+    else if (close) {
+      assert.equal(up.tag, tag, 'what was opened last is closed first');
+      up = up.up;
+    } else {
       const el = new El(tag, Object.fromEntries([...attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(([, key, value]) => [key, value ?? ''])), up);
       up.kids.push(el);
       if (!own && !['meta', 'link', 'input', 'br', 'img'].includes(tag)) up = el;
@@ -76,15 +100,30 @@ async function opens(name, lang, more = {}, lives = null) {
   const root = parse(read(`${name}.html`));
   const now = {
     shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', size: 'large', screen: 'main', screens: null, away: false, house: '3', claude: true, codex: false, opencode: true, gemini: false,
-    found: ['claude', 'opencode'], wsl: false, linux: false, language: 'system', languages: ['ko', 'en', 'ja', 'zh-Hans'].map((each) => [each, said(each).words.language]), version: '9.9.9', login: false, keys: null, listens: false, refused: null, news: false, newer: null, ...more,
+    found: ['claude', 'opencode'], wsl: false, linux: false, language: 'system', languages: LANGUAGES.map((each) => [each, said(each).words.language]), version: '9.9.9', login: false, keys: null, listens: false, refused: null, news: false, newer: null, ...more,
   };
-  const [heard, asked, own, ticks, timers, shown] = [{}, [], Object.assign(new El('window'), { lives }), [], [], []];
-  const passes = () => {
-    for (const [i, does] of timers.entries()) [timers[i] = null, does?.()];
+  const [heard, asked, own, page, ticks, shown, strip, let_go] = [{}, [], Object.assign(new El('window'), { lives }), new El('document'), [], [], [], []];
+  const clock = { at: 0, timers: new Map(), nth: 0 };
+  /* Lets `ms` go by, and everything is done that is due in them. */
+  const passes = async (ms) => {
+    for (const end = clock.at + ms; ;) {
+      const [next] = [...clock.timers].filter(([, { due }]) => due <= end).sort(([, a], [, b]) => a.due - b.due);
+      if (!next) {
+        clock.at = end;
+        return settle();
+      }
+      clock.timers.delete(next[0]);
+      clock.at = Math.max(clock.at, next[1].due);
+      next[1].does();
+      await settle();
+    }
   };
-  const strip = [];
+  const doc = {
+    documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), createElement: (tag) => new El(tag), get activeElement() { return El.focused; }, getElementById: (id) => root.querySelector(`#${id}`),
+    addEventListener: (...args) => page.addEventListener(...args),
+  };
   const context = vm.createContext({
-    document: { documentElement: root, hidden: false, querySelector: (which) => root.querySelector(which), querySelectorAll: (which) => root.querySelectorAll(which), createElement: (tag) => new El(tag), get activeElement() { return El.focused; }, getElementById: (id) => root.querySelector(`#${id}`), createElement: (tag) => new El(tag) },
+    document: doc,
     __TAURI__: {
       core: { invoke: async (what, args) => (what === 'words' ? said(lang) : what === 'settings' ? now : what === 'household' ? own.lives?.() : what === 'ready' ? void shown.push(root.textContent) : void asked.push(args?.change ? { ...args.change } : args?.what ?? what)) },
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
@@ -92,165 +131,356 @@ async function opens(name, lang, more = {}, lives = null) {
     addEventListener: (...args) => own.addEventListener(...args),
     matchMedia: () => ({ matches: false }),
     IntersectionObserver: class { constructor(sees) { this.sees = sees; } observe(target) { this.sees([{ target, isIntersecting: true }]); } },
+    OffscreenCanvas: class {},
     Option: function (text, value) { return Object.assign(new El('option', { value }), { text }); },
+    Image: function () { return Object.assign(new El('img'), { src: '', decode: () => (own.reads?.() ?? Promise.resolve()) }); },
+    URL: { revokeObjectURL: (at) => void let_go.push(at) },
+    performance: { now: () => clock.at },
     setInterval: (does) => ticks.push(does),
-    setTimeout: (does) => timers.push(does),
-    clearTimeout: (nth) => void (timers[nth - 1] = null),
+    setTimeout: (does, ms = 0) => void clock.timers.set(++clock.nth, { does, due: clock.at + ms }) ?? clock.nth,
+    clearTimeout: (nth) => void clock.timers.delete(nth),
   });
   context.window = context;
-  for (const el of root.querySelectorAll('iframe')) el.contentWindow = { tells: (what, payload) => strip.push([what, payload]) };
   for (const el of root.querySelectorAll('script')) vm.runInContext(read(el.attrs.src), context, { filename: el.attrs.src });
+  if ('dyed' in context) context.dyed = async (coat, from) => `blob:${coat} ${from}`; // which takes a real page
+  if (context.introduces) context.introduces.tells = (what, payload) => strip.push([what, payload]); // as try.js puts it there
   own.fire('DOMContentLoaded');
   await settle();
+  await settle();
   assert.ok(shown.length === 1 && shown[0].length > 40, 'it is shown once, with all its words');
-  return { root, heard, asked, now, context, strip, own, ticks, passes, shown, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
+  return { root, heard, asked, now, context, strip, own, ticks, passes, shown, let_go, page, doc, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
 }
 
-for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings', 'help', 'first', 'profiles']) {
+const FIRST = { id: 'c1', name: 'Mochi', coat: 'tabby', kit: false, nature: 'tease', hearts: 2, fond: true, days: 12, at: 'work', aide: false };
+const SECOND = { id: 'c4', name: 'Snowy', coat: 'white', kit: true, nature: 'neatnik', hearts: 0, fond: false, days: 1, at: '', aide: false };
+const HOME = (about = null) => () => ({ news: { cats: [FIRST, SECOND], full: false }, about });
+
+for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', 'profiles']) {
   // Nothing in a window is without words, and nothing that can be used is without a name.
-  const page = await opens(name, lang);
+  const page = await opens(name, lang, {}, HOME());
   assert.equal(page.root.lang, lang);
   for (const el of page.$$('[data-say]')) assert.ok(el.textContent, `${name} in ${lang}: ${el.dataset.say}`);
   for (const el of [...page.$$('button'), ...page.$$('input'), ...page.$$('select')]) {
-    const [label, own] = [page.root.all.find((each) => each.tag === 'label' && (each.attrs.for ? each.attrs.for === el.attrs.id : each.all.includes(el))), el.tag === 'button' ? el.textContent : ''];
+    const [label, own] = [page.root.all.find((each) => each.tag === 'label' && each.all.includes(el)), el.tag === 'button' ? el.textContent : ''];
     assert.ok(label?.textContent || el.ariaLabel || own, `${name} in ${lang}: ${JSON.stringify(el.attrs)} has a name`);
+  }
+  for (const el of [...page.$$('[role="radiogroup"]'), ...page.$$('[aria-labelledby]')]) {
+    const [by] = [el.attrs['aria-labelledby']];
+    assert.ok(by ? page.$(`#${by}`).textContent : el.ariaLabel, `${name} in ${lang}: ${JSON.stringify(el.attrs)} says what it is about`);
+  }
+  for (const el of page.$$('[aria-describedby]')) for (const id of el.attrs['aria-describedby'].split(' ')) assert.ok(page.$(`#${id}`), `${name}: ${id}`);
+}
+
+{ // The scripts of a page share all their names, and a second function of one name silently takes the place of the first.
+  const names = (code) => [...code.matchAll(/^(?:async )?(?:function\*?|class) (\w+)|^(?:const|let|var) (?:(\w+)|[[{](.+?)[\]}] =)/gm)].flatMap(([, of, one, some]) => of ?? one ?? some.split(/[,:{}\s]+/).filter(Boolean));
+  const scripts = (name) => [...read(`${name}.html`).matchAll(/src="([\w/]+)\.js"/g)].map(([, each]) => each).filter((each) => !each.startsWith('sprites/'));
+  for (const name of ['index', 'settings', 'help', 'first', 'profiles']) {
+    const taken = new Map();
+    for (const script of scripts(name)) for (const each of names(read(`${script}.js`))) {
+      assert.ok(!taken.has(each) || (name === 'index' && taken.get(each) === script), `${name}: ${each} is in ${taken.get(each)}.js and in ${script}.js`);
+      taken.set(each, script);
+    }
+    assert.ok(taken.size > 5);
   }
 }
 
 { // The settings show what is so, ask for what they are made to, and speak another language as soon as it is chosen.
   const { $, $$, asked, heard, now, own, root } = await opens('settings', 'en');
   const on = () => $$('[data-is]').filter((box) => box.checked).map((box) => box.dataset.is);
-  assert.deepEqual(on(), ['shown', 'wheel', 'bowl', 'claude', 'opencode']);
-  assert.deepEqual($$('select').map((one) => one.value), ['system', '3', 'large', 'mine', 'main']);
-  assert.deepEqual($$('input[data-one]').filter((one) => one.checked).map((one) => `${one.attrs['data-one']} ${one.value}`), ['wheel rope', 'tower old', 'spread wide']);
-  assert.deepEqual($$('[data-when]').map((el) => el.hidden), [true, false, true, true, true, true, true], 'what a piece can look like is there while it is up');
+  const chosen = (of = 'data-one') => $$(`input[${of}]`).filter((one) => one.checked).map((one) => `${one.attrs[of]} ${one.value}`.trim());
+  const there = () => $$('[data-when]').filter((el) => !el.hidden).map((el) => el.dataset.when);
+  assert.deepEqual(on(), ['shown', 'bowl', 'claude', 'opencode']);
+  assert.deepEqual($$('select').map((one) => one.value), ['main', 'system']);
+  assert.deepEqual(chosen(), ['size large', 'tags mine', 'house 3', 'spread wide']);
+  assert.deepEqual(chosen('data-piece'), ['wheel rope', 'tower'], 'the wheel is one of rope, and there is no tree');
+  assert.deepEqual(there(), []);
   heard.settings({ ...now, linux: true });
-  assert.ok(!$('[data-when="linux"]').hidden, 'there is a WSL');
+  assert.deepEqual(there(), ['linux'], 'there is a WSL');
   assert.deepEqual($$('[data-unless]').filter((el) => !el.hidden).map((el) => el.dataset.unless), ['codex', 'gemini'], 'whose records were not found');
   assert.equal($('[data-version]').textContent, '9.9.9');
-  assert.ok($$('[data-sight]').length === 6 && $$('[data-sight]').every((el) => /url\(sprites\/prop-(wheel|tower)/.test(el.kids[0].style.backgroundImage)), 'there is a picture of each');
+  assert.ok($$('[data-sight]').length === 8 && $$('[data-sight]').every((el) => /url\(sprites\/prop-/.test(el.kids[0].style.backgroundImage)), 'there is a picture of each piece');
   const languages = $('[data-one="language"]');
   assert.deepEqual(languages.options.map((each) => [each.value, each.textContent]), [['system', 'Same as system'], ['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文']]);
 
+  // One part of them at a time.
+  const parts = () => $$('main section').filter((part) => !part.hidden).map((part) => part.attrs.id);
+  assert.deepEqual([parts(), $$('[name="part"]').map((each) => each.value)], [['cats'], $$('main section').map((part) => part.attrs.id)], 'each of them can be gone to');
+  for (const each of $$('[name="part"]')) {
+    each.takes();
+    assert.deepEqual(parts(), [each.value]);
+  }
+
   for (const el of $$('[data-pick]')) el.fire(el.tag === 'button' ? 'click' : 'change');
-  assert.deepEqual(asked.splice(0), ['login', 'toggle', 'profiles', 'motion', 'keys-off', 'keys-wait', 'wheel', 'tower', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'wsl', 'news', 'newer', 'help']);
+  assert.deepEqual(asked.splice(0).sort(), ['toggle', 'profiles', 'motion', 'bowl', 'basin', 'seats', 'tool-claude', 'tool-codex', 'tool-opencode', 'tool-gemini', 'wsl', 'login', 'keys-off', 'keys-wait', 'news', 'newer', 'help'].sort());
   languages.value = 'ja';
   for (const one of $$('[data-one]')) one.fire('change');
-  assert.deepEqual(asked, ['language-ja', 'house-3', 'size-large', 'tags-mine', 'wheel-new', 'wheel-ears', 'wheel-rope', 'wheel-old', 'tower-new', 'tower-old', 'spread-left', 'spread-center', 'spread-right', 'spread-wide', 'screen-main']);
+  assert.deepEqual(asked.splice(0).sort(), ['size-small', 'size-medium', 'size-large', 'tags-full', 'tags-brief', 'tags-mine', 'tags-none', 'house-none', 'house-1', 'house-2', 'house-3', 'spread-left', 'spread-center', 'spread-right', 'spread-wide', 'screen-main', 'language-ja'].sort());
+
+  // A piece of furniture and what it looks like are one choice here, and two for the other side.
+  const piece = (kind, look) => $$(`[data-piece="${kind}"]`).find((each) => each.value === look);
+  piece('wheel', 'new').takes();
+  assert.deepEqual(asked.splice(0), ['wheel-new'], 'it is there and gets another look');
+  piece('tower', 'old').takes();
+  assert.deepEqual(asked.splice(0), ['tower-old', 'tower'], 'it is away: first its look, then the piece itself');
+  piece('tower', '').takes();
+  assert.deepEqual(asked.splice(0), [], 'it is away already');
+  heard.settings({ ...now, wheel: true, tower: true, shape: 'new' });
+  assert.deepEqual(chosen('data-piece'), ['wheel rope', 'tower new']);
+  piece('wheel', '').takes();
+  assert.deepEqual(asked.splice(0), ['wheel'], 'it is put away and keeps its look');
+  heard.settings({ ...now, wheel: false, ring: 'ears' });
+  assert.deepEqual(chosen('data-piece'), ['wheel', 'tower']);
 
   heard.words(said('ja'));
   heard.settings({ ...now, language: 'ja', calm: true });
-  assert.deepEqual([root.lang, languages.value, languages.options.length, $('h2').textContent], ['ja', 'ja', 5, said('ja').words.choices.things]);
+  assert.deepEqual([root.lang, languages.value, languages.options.length, $('h2').textContent], ['ja', 'ja', 5, said('ja').words.settings.size]);
   assert.ok(on().includes('calm'));
 
   heard.settings({ ...now, news: true, newer: '10.0.1' });
-  assert.ok(on().includes('news') && !$('[data-when="newer"]').hidden, 'there is a newer version');
+  assert.ok(on().includes('news') && there().includes('newer'), 'there is a newer version');
   assert.equal($('[data-newer]').textContent, said('ja').words.settings.newer.replace('{n}', '10.0.1'));
   heard.settings(now);
-  assert.ok(!on().includes('news') && $('[data-when="newer"]').hidden);
+  assert.ok(!on().includes('news') && !there().includes('newer'));
 
   now.login = true;
   assert.ok(!on().includes('login'), 'it was turned on in the settings of the system');
   own.fire('focus');
   await settle();
   assert.ok(on().includes('login'), 'which shows when somebody comes back');
+
+  // Where the keyboard is shows as long as that is what is used.
+  own.fire('keydown', { key: 'ArrowRight' });
+  assert.ok(root.classes.has('keys'));
+  own.fire('pointerdown');
+  assert.ok(!root.classes.has('keys'));
 }
 
-{ // Who lives here: a row for each, and what is changed in it is asked of the strip. It says who there is and how they are.
-  const first = { id: 'c1', name: 'Mochi', coat: 'tabby', kit: false, nature: 'tease', hearts: 2, fond: true, days: 12, at: 'work', aide: false };
-  const second = { id: 'c4', name: '', coat: 'white', kit: true, nature: 'neatnik', hearts: 0, fond: false, days: 1, at: '', aide: false };
-  const { $, $$, asked, heard, own, passes } = await opens('profiles', 'en');
-  assert.ok($$('.cat').length === 0 && $('#none').hidden, 'nothing is said before the strip has said something');
+{ // Who lives here: all of them side by side, and one of them properly. What is changed about it is asked of the strip, which says who there is and how they are.
+  const { $, $$, asked, heard, own, page } = await opens('profiles', 'en');
+  const words = said('en').words;
+  const names = () => $$('#cats label').map((el) => el.textContent);
+  const faces = () => $$('#cats i').map((el) => el.className);
+  const chosen = () => ['cat', 'coat', 'age', 'nature'].map((what) => $$(`input[name="${what}"]`).find((each) => each.checked)?.value);
+  const pick = (what, value) => $$(`input[name="${what}"]`).find((each) => each.value === value);
+  assert.ok($('#one').hidden && $('#none').hidden && names().length === 0, 'nothing is said before the strip has said something');
   heard.family({ cats: [], full: false });
-  assert.ok(!$('#none').hidden && $('#cats').hidden, 'nobody lives here yet');
-  heard.family({ cats: [first, second], full: false });
-  assert.ok($('#none').hidden && !$('#cats').hidden);
-  const texts = (which) => $$(which).map((el) => el.textContent);
-  const picks = () => $$('.cat').map((el) => el.querySelectorAll('select').map((one) => one.value));
-  assert.deepEqual([$$('.called').map((el) => el.value), picks()], [['Mochi', ''], [['tabby', 'tease', 'grown'], ['white', 'neatnik', 'kitten']]]);
-  assert.deepEqual([texts('.at'), texts('.since'), $$('.face').map((el) => el.className)], [['Working', ''], ['Days together: 12', 'Days together: 1'], ['face tabby', 'face white kitten']]);
-  assert.deepEqual($$('.hearts').map((el) => [el.ariaLabel, el.querySelectorAll('.full').length]), [['Hearts: 2', 2], ['Hearts: 0', 0]]);
-  assert.deepEqual(texts('.does'), ['tease', 'neatnik'].map((nature) => said('en').words.menu[`${nature}-does`]), 'what comes of its nature');
-  for (const el of [...$$('select'), ...$$('.called')]) assert.ok(el.ariaLabel, 'each has a name');
+  assert.ok(!$('#none').hidden && $('#one').hidden, 'nobody lives here yet');
+  heard.family({ cats: [FIRST, SECOND], full: false });
+  assert.ok($('#none').hidden && !$('#one').hidden);
+  assert.deepEqual([names(), faces()], [['Mochi', 'Snowy'], ['small tabby', 'small white kitten asleep']], 'who is not out sleeps');
+  assert.deepEqual($$('#cats input').map((el) => el.ariaLabel), ['Mochi, Working', 'Snowy']);
+  assert.deepEqual(chosen(), ['c1', 'tabby', 'grown', 'tease']);
+  const looks = () => [$('#called').value, $('#at').textContent, $('#since').textContent, $('#hearts').ariaLabel, $$('#hearts .full').length, $('#does').textContent];
+  assert.deepEqual(looks(), ['Mochi', 'Working', 'Days together: 12', 'Hearts: 2', 2, words.menu['tease-does']]);
+  assert.deepEqual($$('#coats i').map((el) => el.className), ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'].map((coat) => `small ${coat}`));
+  assert.ok($$('#coats input').every((el) => el.ariaLabel) && $$('#coats i').every((el) => el.title), 'a coat says its name to who cannot see it, and to who asks');
 
-  const [name, coat, nature, age] = [$('.called'), ...$('.cat').querySelectorAll('select')];
-  for (const [el, value] of [[name, 'Toast'], [coat, 'gray'], [nature, 'rascal'], [age, 'kitten']]) Object.assign(el, { value }).fire('change');
-  assert.deepEqual(asked.splice(0), [['name', 'Toast'], ['coat', 'gray'], ['nature', 'rascal'], ['age', 'kitten']].map(([what, to]) => ({ id: 'c1', what, to })));
-  // What the strip says is what is shown, but for a name somebody is just writing.
-  name.focus();
-  name.value = 'Toa';
-  heard.family({ cats: [{ ...first, coat: 'gray' }, second], full: false });
-  assert.deepEqual([name.value, picks()[0]], ['Toa', ['gray', 'tease', 'grown']]);
-  name.fire('keydown', { key: 'Enter', isComposing: true });
-  assert.equal(El.focused, name, 'that was the end of a syllable');
-  name.fire('keydown', { key: 'Escape' });
-  assert.deepEqual([name.value, El.focused], ['Mochi', null]);
-  heard.family({ cats: [{ ...first, aide: true }, second], full: false });
-  assert.deepEqual([age.disabled, coat.disabled], [true, false]);
-  // It is told while it is written: the window may be closed before anybody leaves the field. Escape takes that back.
-  const names = () => asked.splice(0).map(({ id, what, to }) => `${id} ${what} ${to}`);
-  const writes = (value) => Object.assign(name, { value }).fire('input');
-  name.focus();
-  writes('Be');
-  writes('Bean');
-  assert.deepEqual(names(), [], 'not every letter');
-  passes();
-  assert.deepEqual(names(), ['c1 name Bean']);
-  heard.family({ cats: [{ ...first, name: 'Bean' }, second], full: false });
-  writes('');
-  passes();
-  assert.deepEqual(names(), [], 'with nothing in it it is about to get another one');
-  writes('Bo');
-  own.fire('blur');
-  passes();
-  assert.deepEqual(names(), ['c1 name Bo'], 'somebody went elsewhere, and it is told once');
-  writes('Boo');
-  name.fire('keydown', { key: 'Escape' });
-  passes();
-  assert.deepEqual([name.value, El.focused, names()], ['Mochi', null, ['c1 name Mochi']]);
-  heard.family({ cats: [first, second], full: false });
-  name.focus();
-  writes('Boo');
-  name.fire('keydown', { key: 'Escape' });
-  passes();
-  assert.deepEqual([name.value, names()], ['Mochi', []], 'nothing was told yet');
+  // Another one.
+  pick('cat', 'c4').takes();
+  assert.deepEqual([looks(), chosen()], [['Snowy', '', 'Days together: 1', 'Hearts: 0', 0, words.menu['neatnik-does']], ['c4', 'white', 'kitten', 'neatnik']]);
+  assert.ok($$('#coats i').every((el) => el.classes.has('kitten')), 'the coats are those of kittens');
+  pick('coat', 'gray').takes();
+  pick('nature', 'rascal').takes();
+  pick('age', 'grown').takes();
+  assert.deepEqual(asked.splice(0), [['coat', 'gray'], ['nature', 'rascal'], ['age', 'grown']].map(([what, to]) => ({ id: 'c4', what, to })));
+  heard.family({ cats: [FIRST, { ...SECOND, coat: 'gray', nature: 'rascal', kit: false, at: 'out' }], full: false });
+  assert.deepEqual([chosen(), looks()[1], faces()[1]], [['c4', 'gray', 'grown', 'rascal'], 'On screen', 'small gray']);
+  heard.family({ cats: [FIRST, SECOND], full: false });
+  heard.family({ cats: [FIRST, { ...SECOND, aide: true }], full: false });
+  assert.ok($$('#ages input').every((el) => el.disabled) && $$('#coats input').every((el) => !el.disabled), 'an agent of another one is always small');
+  heard.family({ cats: [FIRST, SECOND], full: false });
+  pick('cat', 'c1').takes();
+
+  // A name. What the strip says is what is shown, but for a name somebody is just writing.
+  const called = $('#called');
+  const told = () => asked.splice(0).map(({ id, what, to }) => `${id} ${what} ${to}`);
+  const key = (name, more) => called.fire('keydown', { key: name, ...more });
+  called.focus();
+  called.writes('Be');
+  called.writes('Bean');
+  assert.deepEqual(told(), ['c1 name Be', 'c1 name Bean'], 'with every letter: the window may be closed before anybody leaves the field');
+  heard.family({ cats: [{ ...FIRST, name: 'Bean', hearts: 3 }, SECOND], full: false });
+  assert.deepEqual([called.value, names()[0], $('#hearts').ariaLabel], ['Bean', 'Bean', 'Hearts: 3']);
+  called.writes('Bea');
+  heard.family({ cats: [{ ...FIRST, name: 'Bean' }, SECOND], full: false });
+  assert.equal(called.value, 'Bea', 'it is not taken out of the hand of who writes');
+  key('Enter', { isComposing: true });
+  assert.equal(El.focused, called, 'that was the end of a syllable');
+  key('Escape');
+  assert.deepEqual([called.value, El.focused, told().at(-1)], ['Mochi', null, 'c1 name Mochi'], 'the one it had before');
+  heard.family({ cats: [FIRST, SECOND], full: false });
+  called.focus();
+  key('Escape');
+  assert.deepEqual([called.value, told()], ['Mochi', []], 'nothing was written');
+  called.focus();
+  called.writes('');
+  assert.deepEqual(told(), [], 'with nothing in it it is about to get another one');
+  called.blur();
+  assert.deepEqual(told(), ['c1 name '], 'it is left so, and the strip finds one');
+  heard.family({ cats: [{ ...FIRST, name: 'Bo' }, SECOND], full: false });
+  assert.equal(called.value, 'Bo');
+  called.focus();
+  called.writes('Boo');
+  pick('cat', 'c4').takes();
+  assert.deepEqual([told().every((each) => each === 'c1 name Boo'), called.value], [true, 'Snowy'], 'somebody goes to another one, and it is told of the one it was written for');
+  heard.family({ cats: [{ ...FIRST, name: '' }, SECOND], full: false });
+  assert.equal($$('#cats input')[0].ariaLabel, 'Tabby, Working', 'one without a name is called by its coat for who cannot see it');
+  pick('cat', 'c1').takes();
+  called.focus();
+  called.writes('T');
+  called.writes('');
+  assert.deepEqual(told(), ['c1 name T', 'c1 name '], 'it had none, and that is told too');
+  key('Escape');
+  assert.deepEqual([called.value, told()], ['', ['c1 name ']]);
+  heard.family({ cats: [FIRST, SECOND], full: false });
 
   // One that is fond of you leaves only when that is said twice, any other at once. The keyboard goes to the next one.
-  const [ends, asks] = $('.cat').querySelectorAll('.line').slice(2);
-  const [yes, no] = asks.querySelectorAll('button');
-  $('.leave').click();
-  assert.ok(ends.hidden && !asks.hidden && El.focused === no && asked.length === 0 && asks.textContent.includes('hearts will be gone'));
-  no.click();
-  assert.ok(!ends.hidden && asks.hidden && El.focused === $('.leave'));
-  $('.leave').click();
-  asks.fire('keydown', { key: 'Escape' });
-  assert.ok(asks.hidden && asked.length === 0);
-  $('.leave').click();
-  yes.click();
-  assert.deepEqual(asked.splice(0), [{ id: 'c1', what: 'leave', to: '' }]);
-  assert.equal(El.focused, $$('.called')[1]);
-  heard.family({ cats: [second], full: false });
-  assert.equal($$('.cat').length, 1);
-  $('.leave').click();
+  const [ends, sure] = [$('#ends'), $('#asked')];
+  $('#leave').click();
+  assert.ok(ends.hidden && !sure.hidden && El.focused === $('#no') && asked.length === 0 && sure.textContent.includes('hearts will be gone'));
+  $('#no').click();
+  assert.ok(!ends.hidden && sure.hidden && El.focused === $('#leave'));
+  $('#leave').click();
+  sure.fire('keydown', { key: 'Escape' });
+  assert.ok(sure.hidden && asked.length === 0);
+  $('#leave').click();
+  pick('cat', 'c4').takes();
+  assert.ok(sure.hidden && !ends.hidden, 'that was about the other one');
+  pick('cat', 'c1').takes();
+  $('#leave').click();
+  $('#yes').click();
+  assert.deepEqual([asked.splice(0), chosen()[0], sure.hidden, ends.hidden], [[{ id: 'c1', what: 'leave', to: '' }], 'c4', true, false]);
+  assert.equal(El.focused, pick('cat', 'c4'));
+  heard.family({ cats: [SECOND], full: false });
+  assert.deepEqual([names(), called.value], [['Snowy'], 'Snowy']);
+  $('#leave').click();
   assert.deepEqual(asked.splice(0), [{ id: 'c4', what: 'leave', to: '' }]);
   assert.equal(El.focused, $('#add'));
+  heard.family({ cats: [], full: false });
+  assert.ok($('#one').hidden && !$('#none').hidden && $('#stage').kids.length === 0, 'and nobody is left');
 
   // One more: it is named first. With as many as can live here there is no asking.
   $('#add').click();
   assert.deepEqual(asked.splice(0), [{ id: '', what: 'add', to: '' }]);
-  heard.family({ cats: [second, { ...first, id: 'c5' }], full: true });
-  assert.ok(El.focused === $$('.called')[1] && El.selected === El.focused && $('#add').disabled && !$('#full').hidden);
+  heard.family({ cats: [SECOND, { ...FIRST, id: 'c5' }], full: true });
+  assert.ok(El.focused === called && El.selected === called && called.value === 'Mochi' && chosen()[0] === 'c5' && $('#add').disabled && !$('#full').hidden);
+
   // Asked for in a cat's menu while the window is there: it shows that one, once.
-  own.lives = () => ({ news: { cats: [second, first], full: false }, about: 'c4' });
-  const early = await opens('profiles', 'en', {}, own.lives);
-  assert.ok(early.shown[0].includes('Days together: 12') && El.focused === early.$$('.called')[0], 'they are there before the window is');
+  own.lives = HOME('c4');
   heard.about();
   await settle();
-  assert.equal(El.focused, $$('.called')[0]);
+  assert.deepEqual([chosen()[0], El.focused], ['c4', called]);
   El.focused = null;
+  own.lives = HOME();
   heard.words(said('ko'));
   assert.equal(El.focused, null);
-  assert.deepEqual([texts('.since').at(-1), $('select').options[0].textContent], ['함께한 지 12일', '고등어']);
+  assert.deepEqual([$('#since').textContent, $('#natures').kids[0].textContent, $$('#coats input')[0].ariaLabel], ['함께한 지 1일', '요망이', '고등어']);
+  assert.ok(page.heard.visibilitychange, 'nothing moves in a window that cannot be seen');
+}
+
+{ // Asked for in a cat's menu while the window is not there: it opens with that one, all there is to say about it, and in sight.
+  El.scrolled = null;
+  const early = await opens('profiles', 'en', {}, HOME('c4'));
+  assert.ok(early.shown[0].includes('Days together: 1') && early.$('#called').value === 'Snowy' && El.focused === early.$('#called'), 'it is there before the window is');
+  assert.ok(El.scrolled[0].textContent === 'Snowy' && El.scrolled[1].includes(said('en').words.menu['neatnik-does']), 'where it is in the list is worked out with the words in their places');
+  El.focused = null;
+}
+
+{ // The one that is looked at does what is in its nature, and only its films are kept.
+  const { $, heard, now, passes, let_go, context, own, page, doc } = await opens('profiles', 'en', {}, HOME());
+  const box = $('#stage');
+  const pics = () => box.querySelectorAll('img').map((img) => img.src);
+  const [actor, frame] = [() => box.kids[0].style.transform, () => box.querySelectorAll('.pic').find((el) => !el.hidden).kids[0].style.transform];
+  const cat = (more) => heard.family({ cats: [{ ...FIRST, ...more }, SECOND], full: false });
+  assert.deepEqual(pics(), ['sprites/tabby-rump-flow.webp']);
+  assert.ok(!box.classes.has('kit'));
+  const first = frame();
+  await passes(500);
+  assert.equal(frame(), first, 'it sits there for a moment');
+  const seen = new Set();
+  for (let t = 0; t < 4000; t += 50) {
+    await passes(50);
+    seen.add(frame());
+  }
+  assert.ok(seen.size > 40, `${seen.size} pictures of it were shown`);
+
+  // Another nature, another film. It comes only with its picture, and the one before stays until then.
+  const waits = [];
+  own.reads = () => new Promise((done) => waits.push(done));
+  const arrive = async () => {
+    for (const done of waits.splice(0).reverse()) {
+      done();
+      await settle();
+    }
+  };
+  cat({ nature: 'rascal' });
+  await settle();
+  assert.deepEqual(pics(), ['sprites/tabby-rump-flow.webp'], 'it is not read yet');
+  await arrive();
+  assert.equal(pics()[0], 'sprites/tabby-crab-flow.webp');
+  // Whoever goes through them quickly sees the last one.
+  cat({ nature: 'lookout' });
+  cat({ nature: 'neatnik' });
+  await settle();
+  await arrive();
+  assert.equal(pics()[0], 'sprites/tabby-leg-flow.webp');
+  own.reads = null;
+
+  // It hops to the side, and turns round before it comes back.
+  cat({ nature: 'rascal' });
+  await settle();
+  const sides = new Set();
+  let far = 0;
+  for (let t = 0; t < 20_000; t += 50) {
+    await passes(50);
+    const [, x, side] = /translateX\((-?[\d.]+)px\) scaleX\((-?1)\)/.exec(actor());
+    sides.add(side);
+    far = Math.max(far, Math.abs(x));
+  }
+  assert.ok(sides.size === 2 && far > 10 && far < 160, `both ways, and ${far} points from the middle at most`);
+
+  // A dyed one: what was made for it is let go of when somebody else is there.
+  cat({ coat: 'black', nature: 'rascal' });
+  await settle();
+  assert.deepEqual([pics()[0], let_go], ['blob:black tuxedo-crab-flow', []]);
+  const black = pics();
+  cat({ coat: 'gray', nature: 'rascal' });
+  await settle();
+  assert.deepEqual([pics()[0], let_go], ['blob:gray tuxedo-crab-flow', black]);
+  cat({ kit: true, nature: 'tease' });
+  await settle();
+  assert.ok(box.classes.has('kit') && pics()[0] === 'sprites/tabbykit-rump-flow.webp' && let_go.length === 2 * black.length);
+
+  // Every nature has a film for every coat and age.
+  for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white']) for (const kit of [false, true]) for (const nature of ['tease', 'lovebug', 'lookout', 'rascal', 'lounger', 'neatnik']) {
+    cat({ coat, kit, nature });
+    await settle();
+    const [{ src }] = box.querySelectorAll('img');
+    assert.ok(src.startsWith('blob:') || fs.existsSync(new URL(src, import.meta.url)), `${coat} ${kit} ${nature}: ${src}`);
+    await passes(3000);
+    assert.ok(box.querySelectorAll('.pic').filter((el) => !el.hidden).length === 1);
+  }
+
+  // Less movement: it holds still in the frame that says what it is like. So it does while nobody can see the window.
+  cat({ nature: 'tease' });
+  await settle();
+  heard.settings({ ...now, calm: true });
+  const held = frame();
+  await passes(10_000);
+  assert.ok(frame() === held && held !== first, 'as it looks round');
+  heard.settings(now);
+  await passes(1500);
+  assert.notEqual(frame(), held);
+  doc.hidden = true;
+  page.fire('visibilitychange');
+  const left = frame();
+  await passes(10_000);
+  assert.equal(frame(), left);
+  doc.hidden = false;
+  page.fire('visibilitychange');
+  await passes(1500);
+  assert.notEqual(frame(), left, 'and goes on');
+  assert.ok(context.acts('cheese-greet-flow').at(-1).far > 0, 'one that is fond of you comes nearer');
 }
 
 { // Which screen: nothing is asked with one, and with more there are those that are there, whenever one comes or goes.
@@ -311,10 +541,10 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   const { $$, heard, now, ticks } = await opens('help', 'ko');
   const at = () => $$('[data-film]').map((el) => el.style.backgroundPosition);
   const first = at();
-  assert.ok(first.length >= 6);
+  assert.equal(first.length, 4);
   for (let i = 0; i < 30; i++) ticks[0]();
   const moved = at();
-  assert.ok(moved.filter((each, i) => each !== first[i]).length >= 5);
+  assert.ok(moved.filter((each, i) => each !== first[i]).length >= 3);
   heard.settings({ ...now, calm: true });
   for (let i = 0; i < 30; i++) ticks[0]();
   assert.deepEqual(at(), moved);
@@ -371,18 +601,21 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   const theirs = { getItem: () => assert.fail('that is what the strip on the desktop kept'), setItem: () => assert.fail('that is what the strip on the desktop keeps') };
   const tried = [];
   const [own, root] = [new El('window'), new El('html')];
+  const introduces = { hello: () => 'hello', sessions: () => [], tried: (what) => tried.push(what), shut: () => tried.push('shut') };
   const context = vm.createContext({
     document: { body: { append: (el) => added.push(el) }, createElement: () => ({}), documentElement: root },
-    parent: { introduces: { hello: () => 'hello', sessions: () => [], tried: (what) => tried.push(what), shut: () => tried.push('shut') } },
+    parent: { introduces },
     menu: null,
     rod: null,
     addEventListener: (...args) => own.addEventListener(...args),
     localStorage: theirs,
   });
   context.window = context;
+  const before = Object.keys(context);
   vm.runInContext(read('try.js'), context);
   assert.deepEqual(added.map((el) => el.src), scripts.map((name) => `${name}.js`), 'the same scripts in the same order as in index.html');
   assert.ok(added.every((el) => el.async === false));
+  assert.deepEqual(Object.keys(context).filter((name) => !before.includes(name)), ['PURRLORD'], 'any other name here could be one of the strip, which would take its place');
   const kept = context.window.localStorage;
   assert.deepEqual(JSON.parse(kept.getItem('family')).who, { a: 'c1', b: 'c2' });
   kept.setItem('fond', '{}');
@@ -396,8 +629,12 @@ for (const lang of ['ko', 'en', 'ja', 'zh-Hans']) for (const name of ['settings'
   await invoke('grab', { on: true, carrying: true });
   await invoke('note', { text: JSON.stringify({ ask: 'a', on: true }) });
   assert.deepEqual(tried, ['click', 'drag', 'right']);
-  const points = [];
+  const [points, cats] = [[], []];
+  introduces.tells('cats', ['too early']);
   await context.PURRLORD.event.listen('point', ({ payload }) => points.push(payload));
+  await context.PURRLORD.event.listen('cats', ({ payload }) => cats.push(payload));
+  introduces.tells('cats', ['a', 'b']);
+  assert.deepEqual(cats, [['a', 'b']], 'the page around it says what the sessions do, and the strip hears it');
   own.fire('pointermove', { clientX: 3, clientY: 4 });
   root.fire('pointerleave', {});
   assert.deepEqual(points.map((at) => at && [at.x, at.y]), [[3, 4], null], 'the pointer went out');

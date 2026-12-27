@@ -11,8 +11,7 @@ body {
   width: 100%;
   height: 288px;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(var(--sheet) 268px, var(--floor) 268px);
+  background: linear-gradient(var(--room) 262px, var(--floor) 0);
 }
 
 main {
@@ -76,13 +75,13 @@ li span {
 svg {
   width: 16px;
   height: 16px;
-  fill: var(--line);
+  fill: var(--heart-none);
   transition: fill 200ms ease-out;
 }
 
 li.done svg,
 .steps svg.gone {
-  fill: var(--accent);
+  fill: var(--on);
 }
 
 footer {

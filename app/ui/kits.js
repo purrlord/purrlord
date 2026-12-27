@@ -71,10 +71,11 @@ function swap(cat, coat, now, baby = young(cat.coat)) {
   if (coat !== grown(was)) cat.self.coat = coat; // one that cannot be dyed here is still what it is
   cat.self.kit = baby;
   saves();
-  cat.body.classList.add('out');
-  void cat.body.offsetWidth; // so that the other fades in from clear
-  cat.body.classList.remove('out');
   again(cat, now);
+  if (cat.queued) { // its picture is not here yet: the old one fades until it is, and with it the cat comes back
+    cat.fades = true;
+    cat.body.classList.add('out');
+  }
   crowded = true;
   say({ cat: cat.id, coat: cat.coat, swapped: true });
 }
@@ -117,8 +118,9 @@ function nestles(cat) {
   cat.home = cat.byHand && moved[cat.slot] != null ? lodged(cat, there) : burrow(cat);
 }
 
-/* The place for its seat, wherever it is now. */
-function burrow(cat) {
+/* The place for its seat, wherever it is now. One that only `asks` whether there is room beside its parent hears of no place
+   further off, or the whole strip would be gone through for it. */
+function burrow(cat, asks) {
   const there = [...cats.values()].filter((each) => each !== cat && each.home != null && !leaves(each) && (cat.aide || !each.aide));
   const mates = new Set(kin(cat));
   const out = taken();
@@ -134,11 +136,11 @@ function burrow(cat) {
   for (const [mate, own, other] of SNUG) {
     const apt = (x) => there.every((each) => Math.abs(each.home - x) >= tight * (mates.has(each) ? (young(each.coat) ? mate : own) : other) - 0.5);
     const near = [...there.flatMap((each) => [mate, own, other].flatMap((by) => [each.home - tight * by, each.home + tight * by])).filter((x) => x >= low && x <= high && !blocks(out, x)), ...spots]
-      .filter((x) => apt(x) && (!cat.aide || hugs(cat, x))).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0];
+      .filter((x) => (!cat.aide || Math.abs(x - to) <= LEASH) && apt(x) && (!cat.aide || hugs(cat, x))).sort((a, b) => Math.abs(a - to) - Math.abs(b - to))[0];
     if (near != null && (best == null || Math.abs(near - to) < Math.abs(best - to) - 60)) best = near;
     if (best != null && Math.abs(best - to) <= LEASH) break;
   }
-  return best ?? roomy();
+  return best ?? (asks && !hugs(cat, high) ? high : roomy());
 }
 
 /* Those that chose first may have taken all the room there was beside the cat of another one, where furniture leaves little:
@@ -183,7 +185,7 @@ function lodges(s) {
   if (here && (here.byHand || here.sport || here.held || here.hung)) return true; // put there by hand, or in a game
   const cat = here || { ...s, coat: 'tabbykit', home: null };
   if (here && hugs(here, here.home)) return true;
-  const x = burrow(cat);
+  const x = burrow(cat, true);
   if (!hugs(cat, x)) return false;
   if (here) {
     here.home = x;
@@ -384,6 +386,9 @@ function leeway(cat, side) {
 /* The side on which there is more of it: true is the left. */
 const roomier = (cat) => (leeway(cat, -1) === leeway(cat, 1) ? Math.random() < 0.5 : leeway(cat, -1) > leeway(cat, 1));
 
+/* How fast it goes in that frame of a film, in points a second. A part of it that has a pace may lie within a longer one. */
+const goesAt = ({ phases = {}, paces = {} }, frame) => paces[Object.keys(paces).find((each) => phases[each].includes(frame))] || 0;
+
 /* A film once through, in which it goes on or back in some of the phases, as fast as is written with them, or stays. Or in the
    film it is written how far it has gone by the end of each frame, `marks`: of that it goes `share`, as there is room. Where
    it goes about as fast in one frame as in the one before, that is one step. */
@@ -392,9 +397,8 @@ function* acting(cat, move, flip, stays, share = 1) {
   const film = take(move);
   if (!film) return;
   if (MOVES[film].marks) return yield* skips(cat, film, flip, stays ? 0 : share);
-  const { phases = {}, paces = {} } = MOVES[film];
   const { seq, per } = reel(film);
-  const pace = (frame) => paces[Object.keys(phases).find((each) => phases[each].includes(frame))] || 0;
+  const pace = (frame) => goesAt(MOVES[film], frame);
   for (let i = 0; i < seq.length; ) {
     if (calm) return; // that was chosen in the middle of it
     let n = i;
