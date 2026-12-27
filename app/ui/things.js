@@ -408,7 +408,10 @@ function refit(kind, to) {
    followed. */
 function furnish(kind) {
   const [, piece, shape] = /^(wheel|tower)-(\w+)$/.exec(kind || '') || [];
-  if (shape) return refit(piece, shape);
+  if (shape === 'up') { // a look was chosen for it in the settings: it is there then, however often that is asked
+    if (things.has(piece)) return tell();
+    kind = piece;
+  } else if (shape) return refit(piece, shape);
   if (kind === 'bowl') put.basin = { ...put.basin, up: things.has('basin'), asked: true }; // from now on that one goes by itself
   if (kind) {
     (things.has(kind) ? clear : raise)(kind);

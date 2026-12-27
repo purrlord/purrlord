@@ -36,7 +36,7 @@ const up = {}; // piece -> what it looks like, or nothing while it is away
 for (const each of all('[data-piece]')) each.addEventListener('change', () => {
   const { piece } = each.dataset;
   pick(`${piece}-${each.value}`);
-  if (!up[piece]) pick(piece);
+  if (!up[piece]) pick(`${piece}-up`); // and not only `piece`: with a second look chosen before the answer is here it would go away again
 });
 shown = (now) => {
   Object.assign(up, { wheel: now.wheel && now.ring, tower: now.tower && now.shape });

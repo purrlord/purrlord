@@ -20,7 +20,7 @@ const WINDOWS: [(&str, &str, [f64; 2]); 4] = [("settings", "settings.title", [68
 const LOWEST: f64 = 400.0;
 /// What the windows may ask for, by the names of the menu items; the languages come on top, the keys that somebody
 /// pressed, and the screens. Quitting is left to the menu.
-const CHOICES: [&str; 44] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-new", "tower-old", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "size-small", "size-medium", "size-large", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
+const CHOICES: [&str; 46] = ["settings", "help", "first", profiles::NAME, "toggle", "tags-full", "tags-brief", "tags-mine", "tags-none", "motion", "wheel", "tower", "tower-up", "tower-new", "tower-old", "wheel-up", "wheel-new", "wheel-ears", "wheel-rope", "wheel-old", "bowl", "basin", "seats", "spread-left", "spread-center", "spread-right", "spread-wide", "size-small", "size-medium", "size-large", "tool-claude", "tool-codex", "tool-opencode", "tool-gemini", "wsl", "house-none", "house-1", "house-2", "house-3", "login", "news", "newer", "keys-wait", "keys-back", "keys-off", "screen-main"];
 
 /// What the wheel can look like, by the names the page has for that: `GUISES` in sight.js.
 pub const RINGS: [&str; 4] = ["new", "ears", "rope", "old"];
@@ -657,6 +657,8 @@ mod tests {
             }
         }
         assert!(asked > 25, "{asked}");
+        // `settings.js` asks for the piece as well when somebody chooses a look for one that is away.
+        assert!(["wheel-up", "tower-up"].iter().all(|each| CHOICES.contains(each)));
     }
 
     #[test]

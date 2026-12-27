@@ -984,7 +984,7 @@ fn main() {
                         let _ = app.emit("seats", ());
                     }
                     // The page puts it up or takes it away, and says what is up then.
-                    kind @ ("wheel" | "tower" | "bowl" | "basin" | "tower-new" | "tower-old" | "wheel-new" | "wheel-ears" | "wheel-rope" | "wheel-old") => {
+                    kind @ ("wheel" | "tower" | "bowl" | "basin" | "tower-up" | "tower-new" | "tower-old" | "wheel-up" | "wheel-new" | "wheel-ears" | "wheel-rope" | "wheel-old") => {
                         let _ = app.emit("thing", kind);
                     }
                     "settings" | "help" | "first" | profiles::NAME => settings::open(app, item),

@@ -240,7 +240,8 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   piece('wheel', 'new').takes();
   assert.deepEqual(asked.splice(0), ['wheel-new'], 'it is there and gets another look');
   piece('tower', 'old').takes();
-  assert.deepEqual(asked.splice(0), ['tower-old', 'tower'], 'it is away: first its look, then the piece itself');
+  piece('tower', 'new').takes();
+  assert.deepEqual(asked.splice(0), ['tower-old', 'tower-up', 'tower-new', 'tower-up'], 'it is away: first its look, then that it is to be there, and so twice before there is an answer');
   heard.settings({ ...now, wheel: true, tower: true, shape: 'new' });
   assert.deepEqual(chosen('data-piece'), ['tower new', 'wheel rope']);
   piece('tower', 'old').takes();

@@ -7194,8 +7194,12 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.thing({ payload: 'tower' });
   heard.thing({ payload: 'tower-new' });
   assert.ok(!pieces.has('tower') && kept().old === false && kept().up === false && news().old === false && !news().tower);
-  heard.thing({ payload: 'tower' });
-  assert.equal(pieces.get('tower').w, big.w);
+  heard.thing({ payload: 'tower-up' });
+  assert.deepEqual([pieces.get('tower').w, kept().up, news().tower], [big.w, true, true]);
+  // The settings ask for it to be there, and may do so once more before they have heard that it is.
+  const same = pieces.get('tower');
+  heard.thing({ payload: 'tower-up' });
+  assert.deepEqual([pieces.get('tower'), kept().up, news().tower], [same, true, true]);
   advance(60_000, check);
   // One that was dragged somewhere: the other one stands there too.
   const there = pieces.get('tower');
