@@ -370,6 +370,10 @@ function clear(kind) {
   for (const { cat } of thing.places) {
     if (!cat) continue;
     vacate(cat);
+    if (cat.busy) { // petted up there, it goes on with that on the ground: until it is done it would hang in the air
+      cat.level();
+      cat.put(cat.x);
+    }
     again(cat, performance.now()); // it comes down to the ground first
   }
   if (at && !thing.places.some(({ cat }) => cat === at)) again(at, performance.now());

@@ -6807,6 +6807,30 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   advance(20_000);
   for (const [cat, x] of below) assert.deepEqual([cat.where(now), cat.up], [x, 0], `${cat.coat} does not go up because somebody left`);
   heard.thing({ payload: 'tower' });
+  // What a cat is on is put away while it is petted there: it is on the ground at once, and after that goes about its day.
+  for (const [calm, kind] of [[true, 'tower'], [false, 'tower'], [false, 'wheel'], [false, 'bowl']]) {
+    nobody();
+    heard.calm({ payload: calm });
+    heard.thing({ payload: kind });
+    send(...Array(4).fill(kind === 'wheel' ? 'work' : 'rest'));
+    advance(20_000, check);
+    const place = pieces.get(kind).places.at(-1);
+    const cat = place.cat || [...cats.values()].find((each) => each.state !== 'gone' && !each.place && (kind !== 'bowl' || run('pours')(each.coat)));
+    cat.perched = place; // as if it had been put there
+    if (cat.place !== place) run('again')(cat, now);
+    for (let i = 0; i < 300 && (cat.on !== place || cat.arc || cat.pours); i++) advance(100, check);
+    assert.equal(cat.on, place, `${cat.coat} is on the ${kind}`);
+    cat.treat('pet', now);
+    advance(500);
+    assert.deepEqual([cat.busy, cat.on], ['pet', place]);
+    heard.thing({ payload: kind });
+    assert.deepEqual([cat.busy, cat.on, cat.up], ['pet', null, 0], `the ${kind} is gone, and ${cat.coat} is on the ground`);
+    assert.match(cat.el.style.transform, /,-?0px,0\)$/, 'and drawn there');
+    advance(60_000, check);
+    assert.ok(cat.busy !== 'pet' && !cat.up, 'and has been petted enough');
+  }
+  heard.calm({ payload: true });
+  nobody();
   // It is turned on while they go about, and the screen gets narrower then.
   for (let i = 0; i < 20; i++) {
     heard.calm({ payload: false });
@@ -6897,15 +6921,15 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   // a pointer that holds still.
   let turns = 0;
   const still = (cat, x, up, ms) => { // the other side says where the pointer is again and again
-    let [was, changes, tall, passed] = [cat.peeks, 0, cat.lifted, false];
+    let [was, changes, tall, lies, passed] = [cat.peeks, 0, cat.lifted, cat.move, false];
     for (let t = 0; t < ms; t += 40) {
       heard.point({ payload: { x: Math.round(cat.where(now) + x), y: Math.round(floor - 8 - cat.up - up) } });
       advance(40, check);
       const by = run('near');
       if (by?.coat && by !== cat) passed = true; // somebody walks by in front of it, and the pointer is on that one meanwhile
       if (cat.peeks === was) continue;
-      [was, changes] = [cat.peeks, changes + (tall === cat.lifted && !cat.arc && !passed)]; // it may sit up, and its tag go with its head, or jump down
-      tall = cat.lifted;
+      [was, changes] = [cat.peeks, changes + (tall === cat.lifted && lies === cat.move && !cat.arc && !passed)]; // it may sit up, and its tag go with its head, or curl up beside the pointer, or jump down
+      [tall, lies] = [cat.lifted, cat.move];
       if (cat.peeks) passed = false;
     }
     turns += changes;
