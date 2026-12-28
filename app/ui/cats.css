@@ -408,7 +408,12 @@ body {
   max-width: 92px;
 }
 
-/* What it needs of you is said to the end, in two lines where one is too short. */
+/* What it needs of you is said to the end, in two lines where one is too short. The box around a tag has no width, so
+   the tag has to say that it takes the room it may have: a short name below would make it as narrow as that name. */
+.tag.small {
+  width: max-content;
+}
+
 .tag.small .what {
   line-height: 1.2;
   text-wrap: balance;
