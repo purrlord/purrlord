@@ -357,7 +357,8 @@ impl Claude {
         let Ok(changed) = fs::metadata(&folder).and_then(|info| info.modified()) else { return Vec::new() };
         let Crew { listed, known, open, seats } = self.crews.entry(entry.session.clone()).or_default();
         if *listed != Some(changed) {
-            *listed = Some(changed);
+            // Files that come in one moment leave the folder with one time, on Windows for some milliseconds. So one that changed just now is listed again.
+            *listed = changed.elapsed().is_ok_and(|ago| ago.as_secs() >= 1).then_some(changed);
             for file in fs::read_dir(&folder).into_iter().flatten().flatten() {
                 let file = file.file_name().to_string_lossy().into_owned();
                 let Some(name) = file.strip_suffix(".meta.json").filter(|name| name.starts_with("agent-")) else { continue };
@@ -1036,6 +1037,29 @@ mod tests {
         assert_eq!(shows("scheduled", &[error("rate_limit")]), is("Rest rest", 0));
         assert_eq!(shows("human", &[error("rate_limit"), opens("human", &iso(now - 122_000)), says("됐습니다.")]), is("Wait report", 0), "that was the turn before");
         fs::remove_dir_all(&folder.root).unwrap();
+    }
+
+    #[cfg(unix)] // elsewhere the time of a folder cannot be set like this
+    #[test]
+    fn an_agent_that_comes_in_the_same_moment_as_another_is_found() {
+        let folder = Folder::new("twins");
+        let at = folder.root.join("projects/-tmp-my-proj/s/subagents");
+        fs::create_dir_all(&at).unwrap();
+        folder.session("s", "busy", 0, 0, r#","version":"2.1.304""#);
+        folder.transcript("s", &[opens("human", &iso(folder.now)), call("t", "Agent")]);
+        let comes = |name: &str| {
+            fs::write(at.join(format!("agent-{name}.jsonl")), format!(r#"{{"isSidechain":true,"type":"user","message":{{"content":"x"}},"timestamp":"{}"}}"#, iso(folder.now + 1000))).unwrap();
+            fs::write(at.join(format!("agent-{name}.meta.json")), format!(r#"{{"agentType":"general-purpose","description":"Check {name}","toolUseId":"t"}}"#)).unwrap();
+        };
+        let mut claude = Claude::at(folder.root.clone());
+        let mut looks = |secs: u64| claude.look(folder.now + secs * 1000).cats.iter().filter(|cat| cat.aide).count();
+
+        comes("one");
+        assert_eq!(looks(25), 1);
+        let time = fs::metadata(&at).unwrap().modified().unwrap();
+        comes("two");
+        fs::File::open(&at).unwrap().set_modified(time).unwrap();
+        assert_eq!(looks(27), 2, "the folder says that nothing has changed");
     }
 
     #[test]

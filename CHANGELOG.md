@@ -12,6 +12,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - When you make the window of the introduction larger, the cats, the words and the buttons stay together in the middle
 - A cat you pet on the tower or in the wheel is on the ground at once when you put that away. It used to hang in the air until you were done with it
 - The bubble of a kitten that waits for you is no longer as narrow as the name of its session. With Speech bubbles set to Short or Your turn only, the letters of a word stood one below the other when the name was short
+- An agent that Claude Code sends off in the same moment as another gets its kitten as well. On Windows it could, very rarely, be missed until the next one came
 - In the demo on the web, furniture, toys and faces come after all when their pictures did not arrive on a bad connection. They used to be missing until you loaded the page again
 
 ## 1.2.2 (2026-12-28)
