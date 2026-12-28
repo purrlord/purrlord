@@ -64,8 +64,9 @@ A move is one picture strip, `app/ui/sprites/<coat>-<move>.webp`, and its line i
 3. Run `python3 tools/app_sprites.py --only <coat>-<move>-flow`. It cuts that strip and touches nothing else.
 4. Run `python3 tools/smooth.py <coat>-<move>-flow` and look at the frames it calls the worst. If the cat lies on its back or side, run `python3 tools/lies.py` too.
 5. Name the move where it is to be used: `WORKS`, `WAITS` or `RESTS` in `cats.js`.
+6. The cat in front in the window with your cats is larger than on the strip and has films with more pixels, in `app/ui/large`. If the strip is one of those that `SHOWS` in `stage.js` names, run `python3 tools/large.py <coat>-<move>-flow` too, now and whenever you cut the strip again.
 
-The strips add up to more than 80 MB already. A strip of a film weighs about 240 KB, 500 KB is a lot, and it must not take more than 8 MB once it is read; the tool prints both.
+The strips add up to almost 80 MB already. A strip of a film weighs about 240 KB, 500 KB is a lot, and it must not take more than 8 MB once it is read; the tool prints both.
 
 Say in the pull request how the pictures were made. They have to be yours to give away under [CC BY 4.0](LICENSE-art). Cats look and move like real cats: no eyebrows, no human faces, no sweat drops.
 
@@ -90,6 +91,7 @@ A coat with pictures of its own has the strips `<coat>-*` and, for the kitten, `
 - `COATS` in `tools/stills.py` and the coats in `profiles.js`: the cats in the windows
 - `app/ui/words`: its name in every language
 - `tools/fur.py` and `tools/lies.py`: the colour of its fur, and its name in the pattern of moves on the back
+- `app/ui/large`: what it does in front in the window with your cats, which `python3 tools/large.py <coat> <coat>kit` cuts from the frames of its strips
 
 `node app/ui/test.mjs` finds most of what was forgotten, because it lets every coat do everything. Ask in an issue before you start; a coat with its kitten is about ninety strips.
 

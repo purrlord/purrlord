@@ -96,8 +96,8 @@ function parse(html) {
 const settle = () => new Promise((done) => setImmediate(done));
 
 /* Opens a window. `now` is what it hears of the choices; what it asks for is in `asked`. Time goes by with `passes`. `less`:
-   the whole computer is set to less movement. */
-async function opens(name, lang, more = {}, lives = null, { dyes = true, less = false } = {}) {
+   the whole computer is set to less movement. `fine`: the screen has two pixels to the point, until `sight` says otherwise. */
+async function opens(name, lang, more = {}, lives = null, { dyes = true, less = false, fine = false } = {}) {
   const root = parse(read(`${name}.html`));
   const now = {
     shown: true, tags: 'mine', calm: false, wheel: true, tower: false, bowl: true, basin: false, ring: 'rope', shape: 'old', spread: 'wide', size: 'large', screen: 'main', screens: null, away: false, house: '3', claude: true, codex: false, opencode: true, gemini: false,
@@ -105,6 +105,7 @@ async function opens(name, lang, more = {}, lives = null, { dyes = true, less = 
   };
   const [heard, asked, own, page, ticks, shown, strip, let_go] = [{}, [], Object.assign(new El('window'), { lives }), new El('document'), [], [], [], []];
   const clock = { at: 0, timers: new Map(), nth: 0 };
+  const sight = { fine, changes: [] };
   /* Lets `ms` go by, and everything is done that is due in them. */
   const passes = async (ms) => {
     for (const end = clock.at + ms; ;) {
@@ -130,11 +131,11 @@ async function opens(name, lang, more = {}, lives = null, { dyes = true, less = 
       event: { listen: async (what, hears) => void (heard[what] = (payload) => hears({ payload })) },
     },
     addEventListener: (...args) => own.addEventListener(...args),
-    matchMedia: () => ({ matches: less }),
+    matchMedia: (asks) => (asks.includes('resolution') ? { get matches() { return sight.fine; }, addEventListener: (_, does) => sight.changes.push(does) } : { matches: less }),
     IntersectionObserver: class { constructor(sees) { this.sees = sees; } observe(target) { this.sees([{ target, isIntersecting: true }]); } },
     ...(dyes && { OffscreenCanvas: class {} }),
     Option: function (text, value) { return Object.assign(new El('option', { value }), { text }); },
-    Image: function () { return Object.assign(new El('img'), { src: '', decode: () => (own.reads?.() ?? Promise.resolve()) }); },
+    Image: function () { return Object.assign(new El('img'), { src: '', decode() { return own.reads?.(this.src) ?? Promise.resolve(); } }); },
     URL: { revokeObjectURL: (at) => void let_go.push(at) },
     performance: { now: () => clock.at },
     setInterval: (does) => ticks.push(does),
@@ -143,13 +144,13 @@ async function opens(name, lang, more = {}, lives = null, { dyes = true, less = 
   });
   context.window = context;
   for (const el of root.querySelectorAll('script')) vm.runInContext(read(el.attrs.src), context, { filename: el.attrs.src });
-  if ('dyed' in context) context.dyed = async (coat, from) => `blob:${coat} ${from}`; // which takes a real page
+  if ('dyed' in context) context.dyed = async (coat, from, folder = 'sprites') => `blob:${coat} ${folder === 'sprites' ? '' : `${folder}/`}${from}`; // which takes a real page
   if (context.introduces) context.introduces.tells = (what, payload) => strip.push([what, payload]); // as try.js puts it there
   own.fire('DOMContentLoaded');
   await settle();
   await settle();
   assert.ok(shown.length === 1 && shown[0].length > 40, 'it is shown once, with all its words');
-  return { root, heard, asked, now, context, strip, own, ticks, passes, shown, let_go, page, doc, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
+  return { root, heard, asked, now, context, strip, own, ticks, passes, shown, let_go, page, doc, sight, $: (which) => root.querySelector(which), $$: (which) => root.querySelectorAll(which) };
 }
 
 /* Which cat out of stills/cats.webp an element shows, as `sit-tabby` or `sleep-whitekit`. */
@@ -557,6 +558,62 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   await passes(1500);
   assert.notEqual(frame(), left, 'and goes on');
   assert.ok(context.acts('cheese-greet-flow').at(-1).far > 0, 'one that is fond of you comes nearer');
+}
+
+{ // On a screen with more pixels to the point it stands there in films that have more of them, and all else is as moves.js says of those of the strip.
+  const { $, heard, context, let_go, own, sight } = await opens('profiles', 'en', {}, HOME(), { fine: true });
+  const pics = () => $('#stage').querySelectorAll('img').map((img) => img.src);
+  const cat = async (more) => {
+    heard.family({ cats: [{ ...FIRST, ...more }, SECOND], full: false });
+    await settle();
+  };
+  const goes = async (fine) => {
+    sight.fine = fine;
+    for (const does of sight.changes) does();
+    await settle();
+  };
+  assert.deepEqual(pics(), ['large/tabby-rump-flow.webp']);
+  const films = new Set();
+  for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white']) for (const kit of [false, true]) for (const nature of ['tease', 'lovebug', 'lookout', 'rascal', 'lounger', 'neatnik']) {
+    await cat({ coat, kit, nature });
+    for (const src of pics()) {
+      const [, dye, film] = /^(?:blob:(\w+) large\/|large\/(?=.+\.webp$))([\w-]+)(?:\.webp)?$/.exec(src);
+      assert.ok(dye ? dye === coat && film.startsWith('tuxedo') : film.startsWith(`${coat}${kit ? 'kit' : ''}-`), `${coat} ${kit} ${nature}: ${src}`);
+      films.add(film);
+    }
+  }
+  assert.ok(films.size > 50 && [...films].some((film) => film.endsWith('-end')), 'and what follows on a film too');
+  for (const film of films) {
+    const data = fs.readFileSync(new URL(`large/${film}.webp`, import.meta.url)); // made by tools/large.py
+    const { w, h, cols, n } = context.MOVES[film];
+    assert.deepEqual([data.toString('latin1', 12, 16), data.readUIntLE(24, 3) + 1, data.readUIntLE(27, 3) + 1], ['VP8X', 2 * w * cols, 2 * h * Math.ceil(n / cols)], film);
+  }
+  assert.deepEqual(fs.readdirSync(new URL('large', import.meta.url)).filter((name) => name.endsWith('.webp')).sort(), [...films].map((film) => `${film}.webp`).sort(), 'and no other is carried along');
+
+  // One that cannot be read: the one of the strip stands there, and nothing is held for the other.
+  own.reads = (src) => (src.includes('large/') ? Promise.reject(new Error('not there')) : Promise.resolve());
+  await cat({ nature: 'rascal' });
+  assert.deepEqual(pics(), ['sprites/tabby-crab-flow.webp', 'sprites/tabby-crab-flow-end.webp']);
+  let_go.length = 0;
+  await cat({ coat: 'black', nature: 'tease' });
+  assert.deepEqual([pics(), let_go], [['blob:black tuxedo-rump-flow'], ['blob:black large/tuxedo-rump-flow']]);
+  own.reads = null;
+
+  // Whoever is chosen is dyed next, and not after all those that were only gone past.
+  const next = [];
+  context.hurries = (film) => next.push(film);
+  await cat({ coat: 'gray', nature: 'rascal' });
+  assert.deepEqual(next, ['gray-crab-flow', 'gray-crab-flow-end']);
+
+  // The window goes to another screen and back.
+  await cat({ nature: 'tease' });
+  await goes(false);
+  assert.deepEqual(pics(), ['sprites/tabby-rump-flow.webp']);
+  await goes(true);
+  assert.deepEqual(pics(), ['large/tabby-rump-flow.webp']);
+  heard.family({ cats: [], full: false });
+  await goes(false);
+  assert.deepEqual(pics(), [], 'nobody is here');
 }
 
 { // A strip with more pixels is dyed as the one of the strip is: what is counted in pixels there is counted in more of them. A whisker in dark fur is

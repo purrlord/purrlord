@@ -1,8 +1,12 @@
 /* One of the cats on a floor of its own, a little larger than on the strip and with the films of the strip: it does what is in
    its nature, stays where that has taken it for a moment, and does it again after a while. Only what is shown is kept: the
-   films of the one before go as soon as those of the next are there, so the floor is never empty. */
+   films of the one before go as soon as those of the next are there, so the floor is never empty.
+
+   So large, a film of the strip has too few pixels for a sharp screen. Those it needs here are in `large/` too, with two to the
+   point (tools/large.py), and are read where the screen shows the difference. */
 const SHOWS = { tease: ['rump', 'rump'], lovebug: ['greet', 'snug'], lookout: ['meer', 'meer'], rascal: ['crab', 'crab'], lounger: ['splat', 'nod'], neatnik: ['leg', 'wash'] }; // nature -> what a grown one does and what a kitten does
 const LARGE = { grown: 1.2, kitten: 1.35 }; // 1 is as on the strip
+const FINE = matchMedia('(min-resolution: 1.2dppx)'); // with one pixel to the point the films of the strip have as many as are shown
 const CALM = { greet: 28, crab: 30, wash: 64 }; // the frame in which it is what it is, of a film that does not stay in one
 const BEAT = 1000 / 24; // ms: a frame of a film
 const STAYS = 2000; // ms: in the frame in which it is what it is
@@ -28,15 +32,27 @@ function acts(name) {
 
 /* A stage in `box`. `shows` puts a cat on it: { coat, kit, nature }. */
 function stage(box) {
-  let [is, on, timer] = ['', null, 0]; // what is asked for, what is there, and when it goes on
+  let [is, on, timer, who] = ['', null, 0, null]; // what is asked for, what is there, when it goes on, and who was asked for last
   const lets = (all) => all?.forEach(({ img }) => img.src.startsWith('blob:') && URL.revokeObjectURL(img.src));
 
-  async function reads(film, by) {
-    const { dye, cols, n } = window.MOVES[film];
-    const [w, h] = ['w', 'h'].map((side) => Math.round(window.MOVES[film][side] * by)); // in whole points, or the frames do not end where they should
+  async function pictures(film, folder) {
+    const { dye } = window.MOVES[film];
+    const made = dye && dyed(...dye, folder);
+    if (made) hurries(film); // before those of the coats somebody has only gone past
     const img = Object.assign(new Image(), { alt: '' });
-    img.src = dye ? await dyed(...dye) : `sprites/${film}.webp`;
-    await img.decode();
+    img.src = made ? await made : `${folder}/${film}.webp`;
+    await img.decode().catch((error) => {
+      lets([{ img }]);
+      throw error;
+    });
+    return img;
+  }
+
+  async function reads(film, by) {
+    const { cols, n } = window.MOVES[film];
+    const [w, h] = ['w', 'h'].map((side) => Math.round(window.MOVES[film][side] * by)); // in whole points, or the frames do not end where they should
+    const small = () => pictures(film, 'sprites');
+    const img = await (FINE.matches ? pictures(film, 'large').catch(small) : small());
     Object.assign(img.style, { width: `${cols * w}px`, height: `${Math.ceil(n / cols) * h}px` });
     const el = document.createElement('i');
     el.className = 'pic';
@@ -84,23 +100,27 @@ function stage(box) {
   }
 
   document.addEventListener('visibilitychange', starts);
-  return {
+  FINE.addEventListener('change', () => who && it.shows(who)); // the window is on another screen now
+  const it = {
     starts,
     clears() { // nobody is here any more
       clearTimeout(timer);
       lets(on?.pics);
-      [is, on] = ['', null];
+      [is, on, who] = ['', null, null];
       box.replaceChildren();
     },
-    async shows({ coat, kit, nature }) {
+    async shows(one) {
+      who = one;
+      const { coat, kit, nature } = one;
       const film = (of) => `${of}${kit ? 'kit' : ''}-${SHOWS[nature][Number(kit)]}-flow`;
       const name = film(window.MOVES[film(coat)] ? coat : DYES[coat].from); // an old web view cannot dye
-      if (name === is) return;
-      is = name;
+      const what = `${FINE.matches ? 'large' : 'sprites'}/${name}`;
+      if (what === is) return;
+      is = what;
       const steps = acts(name);
       const by = LARGE[kit ? 'kitten' : 'grown'];
       const pics = await Promise.all([...new Set(steps.map(({ film }) => film))].map((film) => reads(film, by)));
-      if (name !== is) return lets(pics); // somebody was quicker
+      if (what !== is) return lets(pics); // somebody was quicker
       const [actor, shade] = ['actor', 'shade'].map((className) => Object.assign(document.createElement('div'), { className }));
       actor.append(shade, ...pics.map(({ el }) => el));
       const had = on;
@@ -111,4 +131,5 @@ function stage(box) {
       lets(had?.pics);
     },
   };
+  return it;
 }
