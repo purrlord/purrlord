@@ -167,7 +167,7 @@ header .tick {
 }
 
 .scene + .kind {
-  margin-top: 24px;
+  margin-top: 12px; /* and 16 more under the other names: only the last one has a second line */
 }
 
 .looks {

@@ -43,8 +43,9 @@ ONE = {
 }
 MUG = ("shoves", "tabby-cup-flow", 29)  # the frame in which the paw is on it
 
-# In the furniture: how large the settings draw the tower and the wheel, and the bowls.
-BY, GLASS, SMALL = 0.46, 0.8, 1
+# In the furniture: how large the settings draw all of it, `LARGE` there. The small bowl is cut as large as on the strip: they show
+# it like that too, beside a grown cat.
+BY, SMALL = 0.5, 1
 SINK = 4  # points: so far a cat is in what it lies on, as in things.js
 FINE = 2  # they are put together so many times as large
 
@@ -140,7 +141,7 @@ def within(by, wide, film, nth, x, up, front=None):
     im, move = picture(film, nth)
     im.paste((0, 0, 0, 0), (0, 0, im.width, 2))  # the frame over it may show in there
     im = im.resize((round(move["w"] * k), round(move["h"] * k)), Image.LANCZOS)
-    whole = Image.new("RGBA", (2 * FINE * round(wide * by), round((up + move["h"]) * k)))
+    whole = Image.new("RGBA", (FINE * round(2 * wide * by), round((up + move["h"]) * k)))
     whole.alpha_composite(im, (round((x - move["w"] / 2) * k), 0))
     if front:
         name, (left, bottom, w, h) = front
@@ -168,7 +169,7 @@ def furniture():
     save(tower("prop-tower-old", "calico-loaf-flow", 1), "in-tower-old")
     save(within(BY, ring["w"], "tabby-trot-flow", 15, ring["w"] / 2, stand["hub"][1] - ring["hub"][1] + ring["run"] - SINK), "in-wheel")
     # A bowl and who is in it are one picture. How far the bowl is right of the middle of that was measured.
-    save(within(GLASS, PROPS["prop-bowl"]["w"], "cheese-bowl-flow", 0, PROPS["prop-bowl"]["w"] / 2 - 38, 0), "in-bowl")
+    save(within(BY, PROPS["prop-bowl"]["w"], "cheese-bowl-flow", 0, PROPS["prop-bowl"]["w"] / 2 - 38, 0), "in-bowl")
     save(within(SMALL, PROPS["prop-bowl-small"]["w"], "tabbykit-bowl-flow", 0, PROPS["prop-bowl-small"]["w"] / 2 - 23.7, 0), "in-basin")
 
 

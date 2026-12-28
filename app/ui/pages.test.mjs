@@ -210,6 +210,8 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   assert.equal($('[data-version]').textContent, '9.9.9');
   assert.ok($$('[data-sight]').length === 8 && $$('[data-sight]').every((el) => /url\(sprites\/prop-/.test(el.kids[0].style.backgroundImage)), 'there is a picture of each piece');
   assert.deepEqual([...new Set($$('.guest').map(({ src }) => src))], ['tower-new', 'tower-old', 'bowl', 'basin', 'wheel'].map((each) => `stills/in-${each}.webp`), 'and one of a cat in it');
+  const scales = $$('[data-sight]').map((el) => parseFloat(el.kids[0].style.width) / vm.runInContext(`(([kind, look]) => PROPS[titled(DRAWN[kind], look)].w)('${el.dataset.sight}'.split('-'))`, context));
+  assert.ok(scales.every((by) => Math.abs(by - scales[0]) < 0.01), `they are of one scale beside each other, or the cat in one is larger than the cat in the next: ${scales}`);
   assert.deepEqual($$('.sits').map((el) => el.querySelectorAll('i').map((cat) => drawn(cat, context))), Array(4).fill(['sit-cheese', 'sit-tabbykit', 'loaf-calico']), 'the same three wherever they sit');
   const languages = $('[data-one="language"]');
   assert.deepEqual(languages.options.map((each) => [each.value, each.textContent]), [['system', 'Same as system'], ['ko', '한국어'], ['en', 'English'], ['ja', '日本語'], ['zh-Hans', '简体中文']]);

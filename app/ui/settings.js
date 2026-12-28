@@ -20,14 +20,15 @@ tabs.forEach((tab, i) => {
 });
 opens(tabs[0]);
 
-/* The furniture, each piece with the cat that is in it while it is up: tools/stills.py makes that as large as this. */
-const LARGE = { tower: 0.46, wheel: 0.46, bowl: 0.8, basin: 0.8 }; // 1 is as on the strip
+/* The furniture, each piece with the cat that is in it while it is up: tools/stills.py makes that as large as this. Beside each
+   other they are of one scale, or the cat in one would be larger than the cat in the next. */
+const LARGE = 0.5; // 1 is as on the strip
 for (const el of all('[data-sight]')) {
   const [kind, look] = el.dataset.sight.split('-');
   const { w, h } = PROPS[titled(DRAWN[kind], look)];
   const foot = kind === 'wheel' ? PROPS[titled('prop-wheel-stand', look)].hub[1] - PROPS[titled(DRAWN.wheel, look)].hub[1] : 0;
   const guest = Object.assign(new Image(), { className: 'guest', alt: '', src: `stills/in-${kind === 'tower' ? el.dataset.sight : kind}.webp` });
-  el.append(sight(kind, look, [w * LARGE[kind], (h + foot) * LARGE[kind]]), guest);
+  el.append(sight(kind, look, [w * LARGE, (h + foot) * LARGE]), guest);
 }
 
 /* What a piece looks like. The strip takes note of that also while the piece is away, so whoever chooses a look then has the
