@@ -273,8 +273,7 @@ h1:lang(ko),
   right: 8px;
   bottom: 0;
   left: 8px;
-  height: 2px;
-  background: var(--text);
+  border-bottom: 2px solid var(--text); /* a contrast theme leaves out what is only a background */
 }
 
 :is(a, button, select):focus-visible {
