@@ -9358,7 +9358,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
 { // Where the demo page has fewer than 0.8 pixels of the screen for a point of its strip, less of a film is let through, or a bit of the frames around it would show.
   const [css, demo] = ['site.css', 'demo.js'].map((name) => fs.readFileSync(new URL(`../../site/${name}`, here), 'utf8'));
   const [, queries, top, side, foot] = /@media ([^{]+) \{\s*#stage \.reel \{\s*clip-path: inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px\);/.exec(css) ?? assert.fail('nothing makes the window on a film smaller there');
-  assert.ok(top >= 1.2 && side >= 1.2 && foot > 0 && foot < 1, 'the paws stand on the lower edge');
+  assert.ok(top >= 1.2 && side >= 0.4 && side < 1 && foot > 0 && foot < 1, 'the paws stand on the lower edge, and a lying cat ends close to the sides');
   const smaller = (width, height, resolution) => queries.split(/,\s+/).some((each) => [...each.matchAll(/max-(\w+): ([\d.]+)/g)].every(([, what, most]) => ({ width, height, resolution })[what] <= most));
   const [wide, high, smallest] = [...demo.match(/ROOMY = \[(\d+), (\d+)\]/).slice(1), demo.match(/SMALLEST = ([\d.]+)/)[1]].map(Number);
   for (const ratio of [0.5, 0.67, 0.75, 1, 1.1, 1.2, 1.25, 1.5, 2]) for (let w = 320; w < 2000; w += 16) for (let h = 400; h < 1300; h += 9) {
