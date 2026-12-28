@@ -196,10 +196,50 @@ function inside(thing, x) {
   return clamp(x, least, Math.max(least, width() - most));
 }
 
+/* The picture at this address, as soon as it can be had. What shows it by its style asks for it once and hears nothing when that
+   was in vain: in the demo the line may be gone for a moment, and a piece without its picture would be missing until the page is
+   loaded again. So it is asked for here as well, which is one and the same request. If it does not come, or nobody answers, it is
+   asked for again, less and less often, as the films are: see misses() in cats.js. That is under another address each time, as the
+   browser stays with what has become of the last one. `found` is given the picture, and how often it was asked for before. */
+const SILENT = 12; // times as long as after a refusal, until it is asked for again without any answer: on a slow line it may just take its time
+function seeks(at, found) {
+  let [times, next, here] = [0, 0, false];
+  const again = (ms) => {
+    clearTimeout(next);
+    if (!here) next = setTimeout(asks, ms);
+  };
+  function asks() {
+    const [img, nth] = [new Image(), times++];
+    img.onload = () => {
+      if (here) return; // the one that was asked for after it was faster
+      here = true;
+      again();
+      found(img, nth);
+    };
+    img.onerror = () => {
+      say({ pictures: [[at, 'missing']] });
+      again(patience(nth));
+    };
+    again(SILENT * patience(nth));
+    if (nth) img.fetchPriority = 'high'; // WebKit keeps back what is not in the page itself while two pictures of the page have no answer
+    img.src = nth ? `${at}?${nth}` : at;
+  }
+  asks();
+}
+
+/* Puts the picture at this address on an element. */
+function wears(el, at) {
+  el.style.backgroundImage = `url(${at})`;
+  seeks(at, ({ src }, nth) => {
+    if (nth) el.style.backgroundImage = `url(${src})`;
+  });
+}
+
 function part(name, left, bottom) {
   const el = document.createElement('div');
   el.className = 'part';
-  Object.assign(el.style, { width: `${PROPS[name].w}px`, height: `${PROPS[name].h}px`, left: `${left}px`, bottom: `${bottom}px`, backgroundImage: `url(sprites/${name}.webp)` });
+  Object.assign(el.style, { width: `${PROPS[name].w}px`, height: `${PROPS[name].h}px`, left: `${left}px`, bottom: `${bottom}px` });
+  wears(el, `sprites/${name}.webp`);
   return el;
 }
 
@@ -207,16 +247,14 @@ function part(name, left, bottom) {
 function outline(name) {
   const { w, h } = PROPS[name];
   const drawn = { w, h, has: () => true };
-  const img = new Image();
-  img.src = `sprites/${name}.webp`;
-  img.decode().then(() => {
+  seeks(`sprites/${name}.webp`, (img) => img.decode().then(() => {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = [w, h];
     const g = canvas.getContext('2d');
     g.drawImage(img, 0, 0, w, h);
     const { data } = g.getImageData(0, 0, w, h);
     drawn.has = (x, y) => data[(Math.floor(y) * w + Math.floor(x)) * 4 + 3] > 40;
-  }).catch(() => say({ outline: name, read: false }));
+  }).catch(() => say({ outline: name, read: false })));
   return drawn;
 }
 
@@ -301,9 +339,9 @@ function tuck(cat, place) {
   veil.className = 'veil';
   Object.assign(veil.style, {
     left: `${left - place.dx}px`, bottom: `${bottom - place.up}px`, width: `${w}px`, height: `${h}px`,
-    backgroundImage: 'url(sprites/prop-tower-front.webp)', backgroundSize: `${thing.w}px ${thing.h}px`,
-    backgroundPosition: `${-(left + thing.w / 2)}px ${-(thing.h - bottom - h)}px`,
+    backgroundSize: `${thing.w}px ${thing.h}px`, backgroundPosition: `${-(left + thing.w / 2)}px ${-(thing.h - bottom - h)}px`,
   });
+  wears(veil, 'sprites/prop-tower-front.webp');
   cat.body.append(veil);
   cat.body.append(cat.tag); // in front of it
 }

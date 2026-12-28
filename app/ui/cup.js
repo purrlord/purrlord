@@ -81,7 +81,8 @@ function serves(cat, now) {
   el.className = 'mug fresh';
   const pic = document.createElement('i');
   const { w, h, n } = PROPS['prop-cup'];
-  Object.assign(pic.style, { left: `${-w / 2}px`, width: `${w}px`, height: `${h}px`, backgroundImage: 'url(sprites/prop-cup.webp)', backgroundSize: `${w * n}px ${h}px` });
+  Object.assign(pic.style, { left: `${-w / 2}px`, width: `${w}px`, height: `${h}px`, backgroundSize: `${w * n}px ${h}px` });
+  wears(pic, 'sprites/prop-cup.webp');
   el.append(pic);
   if (cat.on) {
     el.classList.add('onto');

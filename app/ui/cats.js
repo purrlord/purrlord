@@ -3257,7 +3257,7 @@ function misses(name, img) {
       }
       warm(name);
     }
-  }, OOPS * 2 ** Math.min(times, 3));
+  }, patience(times));
 }
 
 function loads(name, img, at, fails = () => misses(name, img)) {
@@ -3289,6 +3289,7 @@ function pump() {
   }
 }
 const OOPS = 1000; // ms
+const patience = (times) => OOPS * 2 ** Math.min(times, 3); // until a picture is asked for again that was asked for in vain so many times before
 
 function everybody() {
   const now = performance.now();
@@ -3744,7 +3745,10 @@ function bait(cat, now, kind = 'rod') {
   line.className = kind === 'ball' ? 'spot' : 'line';
   const drawn = kind === 'rod' && MOVES.toy; // until one is drawn it is a plain feather, made in the style sheet
   toy.className = kind === 'rod' ? (drawn ? 'toy' : 'toy plain') : kind;
-  if (drawn) Object.assign(toy.style, { width: `${drawn.w}px`, height: `${drawn.h}px`, marginLeft: `${-drawn.w / 2}px`, backgroundImage: 'url(sprites/toy.webp)', backgroundSize: `${drawn.w * (drawn.n || 8)}px ${drawn.h}px` });
+  if (drawn) {
+    Object.assign(toy.style, { width: `${drawn.w}px`, height: `${drawn.h}px`, marginLeft: `${-drawn.w / 2}px`, backgroundSize: `${drawn.w * (drawn.n || 8)}px ${drawn.h}px` });
+    wears(toy, 'sprites/toy.webp');
+  }
   stage.append(...(kind === 'laser' || kind === 'spray' ? [toy] : [line, toy]));
   const wand = kind === 'rod' ? document.createElement('div') : null; // the string hangs from its end
   if (wand) [wand.className] = ['wand', stage.append(wand)];

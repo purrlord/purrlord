@@ -136,7 +136,15 @@ const page = (window) => ({
     const img = element('img');
     const waits = []; // told once the test lets the picture be read
     img.decode = () => (spoilt?.test(img.src) ? { then: (_, no) => void no(new Error('cannot be read')) } : unread.has(img.src) ? { then: (read) => { waits.push(read); awaited.set(img.src, () => waits.splice(0).forEach((fn) => fn())); } } : done());
-    return img;
+    let at = '';
+    return Object.defineProperty(img, 'src', { get: () => at, set(value) { // what listens to it hears at once what has become of it
+      at = value;
+      if (!img.onload) return;
+      if (spoilt?.test(at)) return img.onerror();
+      if (!unread.has(at)) return img.onload();
+      const others = awaited.get(at);
+      awaited.set(at, () => (others?.(), img.onload()));
+    } });
   },
   devicePixelRatio: 2,
 });
@@ -10477,6 +10485,136 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   tell(mum(0), aide(0, 1));
   advance(1_000);
   assert.ok(Math.abs(all.get('m0').home - all.get('m0:1').home) <= 180, 'beside its parent');
+  timers.clear();
+}
+
+{ // A picture does not come: in the demo the line may be gone for a moment. What the furniture and the page show by their style is asked for
+  // again, less and less often, and is there as soon as it can be had. Where all come, as in the app, each is asked for once, and nothing goes on.
+  const asks = new Map(); // what was asked for: name -> its addresses, and when each was first asked for
+  let back = 0; // until then it is all refused
+  const counts = { test(at) {
+    const [name] = /(prop-|menu|patch|toy)[\w-]*/.exec(at) || [];
+    if (!name) return false;
+    if (!asks.has(name)) asks.set(name, new Map());
+    if (!asks.get(name).has(at)) asks.get(name).set(at, now);
+    return now < back;
+  } };
+  const opened = async () => {
+    timers.clear();
+    asks.clear();
+    spoilt = counts;
+    for (const each of Object.keys(heard)) delete heard[each];
+    for (const each of ['seats', 'coats', 'ages', 'fond', 'family']) delete kept[each];
+    kept.things = JSON.stringify(Object.fromEntries(['wheel', 'tower', 'bowl', 'basin'].map((kind) => [kind, { up: true, asked: true }])));
+    [stage.children, tagWide, system.matches] = [[], 120, false];
+    const world = vm.createContext(page(window));
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    for (const name of ['sprites/moves.js', 'dye.js', 'sight.js', 'things.js', 'ball.js', 'nip.js', 'kits.js', 'romps.js', 'natures.js', 'family.js', 'water.js', 'love.js', 'cup.js', 'home.js', 'photo.js', 'cats.js']) loads(name, world);
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    advance(500); // it has counted how many frames there are in a second
+    return (code, more) => vm.runInContext(code, Object.assign(world, more));
+  };
+  const PIECES = ['prop-bowl', 'prop-bowl-label', 'prop-bowl-small', 'prop-tower', 'prop-tower-pom', 'prop-wheel-floor', 'prop-wheel-ring', 'prop-wheel-stand'];
+  const worn = (run) => [...new Set(run('[...things.values()].flatMap(({ els, floor }) => [...els, ...(floor ? [floor] : [])])').map((el) => /^url\(sprites\/(.*)\)$/.exec(el.style.backgroundImage)[1].replace('.webp', '')))].sort(); // the names, and what is behind them in the address
+  const unknown = (run) => run('[...things.values()].flatMap(({ parts }) => parts)').filter(({ drawn }) => drawn.has(drawn.w - 1, 1)).length; // of which it is not known yet what is drawn: then all of the box can be taken hold of
+  const after = (name, from) => [...asks.get(name).values()].map((at) => (at - from) / 1000);
+
+  // All is well.
+  let from = now;
+  let run = await opened();
+  assert.deepEqual([...asks.keys()].sort(), PIECES);
+  assert.deepEqual(worn(run), PIECES);
+  assert.deepEqual([unknown(run), timers.size], [0, 0]);
+  advance(600_000);
+  for (const name of PIECES) assert.deepEqual(after(name, from), [0], `${name} is asked for when it is put up, and never again`);
+
+  // Nobody has any of them for five seconds.
+  from = now;
+  back = now + 5_000;
+  run = await opened();
+  assert.equal(unknown(run), 3, 'the tower, and the ring and the stand of the wheel');
+  advance(6_400);
+  assert.equal(unknown(run), 3);
+  advance(200);
+  for (const name of PIECES) assert.deepEqual(after(name, from), [0, 1, 3, 7], `${name} is asked for again, less and less often`);
+  assert.deepEqual(worn(run), PIECES.map((name) => `${name}?3`).sort(), 'under another address each time, as a browser stays with what has become of the last one');
+  assert.deepEqual([unknown(run), timers.size], [0, 0], 'and it is known what can be taken hold of');
+
+  // Nobody answers for one of them. It is asked for once more, and what comes first is shown: that, or the first one after all.
+  for (const first of [false, true]) {
+    from = now;
+    unread.add('sprites/prop-tower.webp');
+    if (first) unread.add('sprites/prop-tower.webp?1');
+    run = await opened();
+    assert.equal(unknown(run), 1);
+    advance(11_400);
+    assert.deepEqual(after('prop-tower', from), [0], 'on a slow line it may just take its time');
+    advance(200);
+    assert.deepEqual(after('prop-tower', from), [0, 12]);
+    assert.deepEqual([unknown(run), timers.size > 0], first ? [1, true] : [0, false]);
+    unread.clear();
+    awaited.get('sprites/prop-tower.webp')();
+    assert.deepEqual(worn(run), PIECES.map((name) => `${name}${name === 'prop-tower' && !first ? '?1' : ''}`).sort());
+    assert.deepEqual([unknown(run), timers.size], [0, 0]);
+    awaited.get('sprites/prop-tower.webp?1')?.();
+    advance(600_000);
+    assert.deepEqual(after('prop-tower', from), [0, 12], 'one of them is enough');
+    awaited.clear();
+  }
+
+  // What is put on a cat, or beside it, while it is there: the front of the tower, the tag of the bowl it is in, its mug.
+  run = await opened();
+  heard.cats({ payload: [session('work', 0)] });
+  advance(20_000);
+  heard.cats({ payload: [session('wait', 0, { mins: 6 })] });
+  const [cat] = run('cats').values();
+  run('for (const each of [...mugs.values()]) wipes(each)');
+  Object.assign(cat, { up: 0, begged: now - 6 * 60_000, spilt: false });
+  back = now + 500;
+  run("tuck(cat_, things.get('tower').places.find(({ front }) => front))", { cat_: cat });
+  run('labels(cat_, true)');
+  run('serves(cat_, performance.now())');
+  const put = [cat.veil, cat.sticker, run('mugs.get(cat_)').pic];
+  for (const behind of ['', '?1']) {
+    assert.deepEqual(put.map((el) => el.style.backgroundImage), ['prop-tower-front', 'prop-bowl-label', 'prop-cup'].map((name) => `url(sprites/${name}.webp${behind})`));
+    advance(1_000);
+  }
+
+  // And what is in hand: the feather at the end of the string, and the bottle.
+  for (const [kind, name] of [['rod', 'toy'], ['spray', 'prop-spray']]) {
+    back = now + 500;
+    run('bait(cat_, performance.now(), kind_)', { cat_: cat, kind_: kind });
+    const { toy } = run('rod');
+    for (const behind of ['', '?1']) {
+      assert.equal(toy.style.backgroundImage, `url(sprites/${name}.webp${behind})`);
+      advance(1_000);
+    }
+  }
+  run("quit('done', performance.now())");
+
+  // The demo does the same for what the rules of its style sheets show, and for the o in its name. The rule is given the address once more, with a
+  // # behind it: a browser that had it in vain takes it for another one, and does not ask for it.
+  const demo = fs.readFileSync(new URL('../../site/demo.js', here), 'utf8');
+  assert.match(demo, /setTimeout\(mends, \d+\)/);
+  const rules = (file) => [...fs.readFileSync(new URL(file, here), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g)].map(([, names, text]) => ({ cssText: text.replace(/url\((.*?)\)/g, 'url("$1")'), style: {}, ...(names.trim().startsWith('@') ? {} : { selectorText: names.trim() }) }));
+  for (const came of [true, false]) {
+    run = await opened();
+    asks.clear();
+    from = now;
+    back = came ? 0 : now + 2_500;
+    const sheets = ['cats.css', '../../site/site.css'].map((file) => ({ sheet: { cssRules: rules(file) } }));
+    const o = { src: 'art/patch.webp', naturalWidth: came ? 128 : 0, getAttribute: () => 'art/patch.webp' };
+    run(`{ const all = () => [{ get sheet() { return { get cssRules() { throw new Error('opened from the disk'); } }; } }, ...sheets_]; const the = () => o_; ${/function mends\(\) \{[\s\S]*?\n {2}\}/.exec(demo)[0]} mends(); }`, { sheets_: sheets, o_: o });
+    advance(3_100);
+    const shown = sheets.flatMap(({ sheet }) => sheet.cssRules).filter(({ cssText }) => cssText.includes('.webp"'));
+    assert.ok(shown.length > 11, `${shown.length} rules show a picture`);
+    for (const { selectorText, cssText, style } of shown) assert.equal(style.backgroundImage, `url(${/url\("(.*?)"/.exec(cssText)[1]}${came ? '' : '?2'}#)`, selectorText);
+    assert.equal(o.src, came ? 'art/patch.webp' : 'art/patch.webp?2#');
+    assert.deepEqual([after('menu', from), after('patch', from), timers.size], [came ? [0] : [0, 1, 3], came ? [0] : [0, 1, 3], 0]);
+    assert.ok(![...asks.values()].some((all) => [...all.keys()].some((at) => at.includes('#'))));
+  }
+  [spoilt, back] = [null, 0];
   timers.clear();
 }
 

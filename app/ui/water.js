@@ -85,6 +85,7 @@ function fill(r, now) {
   Object.assign(r.did, { drops: 0, pulls: 0, hit: 0, bask: 0, splash: 0, shy: 0, flee: 0 });
   const { w, h, nozzle } = PROPS['prop-spray'];
   sheet(r.toy, 'prop-spray');
+  wears(r.toy, 'sprites/prop-spray.webp'); // it stays in hand: of the drops and the puddles there are always new ones, and those ask anew
   Object.assign(r.toy.style, { margin: `${-nozzle[1]}px 0 0 ${-nozzle[0]}px`, transformOrigin: `${nozzle[0]}px ${nozzle[1]}px` }); // the pointer is where the water comes out
   Object.assign(r, { plays: [], idle_: new Map(), pull: PULLS, pulled: null, reach: [w, h] });
   stage.classList.add('sprays');

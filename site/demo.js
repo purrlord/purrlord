@@ -3,7 +3,7 @@
    what is kept only until the page is closed. On top of that the page has buttons for the toys and is used with a finger.
 
    Of the scripts of the app this uses, by name (site/build.mjs looks whether they are still there):
-   global cats, rod, nip, menu, pressed, hauled, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, photograph, LINE, GROUND */
+   global cats, rod, nip, menu, pressed, hauled, bait, strew, quit, sweep, shut, retire, row, over, within, things, put, replaceThings, fuss, spraying, stirs, eases, photograph, seeks, LINE, GROUND */
 (() => {
   const root = document.documentElement;
   const stage = document.getElementById('stage');
@@ -174,6 +174,26 @@
     if (next.length || minute) acts();
   }, 1000);
 
+  /* --- Pictures that did not come ------------------------------------------------------------------------------- */
+
+  /* What a rule of a style sheet shows is asked for only once as well: the toys, the faces in the menus and the buttons of
+     this page. So is the o in its name. They are sought as the strip seeks its furniture, and put on anew when they are here.
+     With a # behind it the address is another one to the style sheet, and the same to the server. */
+  function mends() {
+    const o = the('.mark img');
+    seeks(o.getAttribute('src'), ({ src }) => o.naturalWidth || (o.src = `${src}#`));
+    for (const { sheet } of all('link[rel="stylesheet"]')) {
+      try {
+        for (const { selectorText, cssText, style } of sheet.cssRules) {
+          const [, at] = (selectorText && /url\("?([^")]+)/.exec(cssText)) || [];
+          if (at) seeks(at, ({ src }) => (style.backgroundImage = `url(${src}#)`));
+        }
+      } catch {
+        // opened from the disk
+      }
+    }
+  }
+
   /* --- The other side ----------------------------------------------------------------------------------------- */
 
   const heard = {};
@@ -183,6 +203,7 @@
     hello: () => ({ log: true, tags: 'brief', spread: 'left', calm: false, photo: true, ...spoken() }), // they run and jump whatever the system says; with `log` it says what it does, see `note`
     cats() {
       up = true;
+      setTimeout(mends, 1000); // the cats come first
       return sessions();
     },
     go({ id }) { // a cat or its bubble was clicked
