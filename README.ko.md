@@ -69,7 +69,7 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 처음 켜면 짧은 안내가 나와서 어떤 도구를 지켜볼지 고르고 고양이를 만져 볼 수 있습니다. 맥에서는 독 아이콘이 없고 설정과 도움말은 메뉴 막대의 고양이에 있습니다. 우클릭 메뉴의 톱니를 눌러도 설정이 열립니다. 컴퓨터를 켤 때마다 고양이가 나오게 하려면 첫 안내나 설정에서 "컴퓨터 켜면 같이 켜기"를 켜세요. 처음에는 꺼져 있습니다. 지울 때는 이것을 도로 끄고 메뉴에서 종료한 다음 앱을 휴지통에 넣으면 됩니다. 앱의 설정은 `~/Library/Application Support`, `~/Library/WebKit`, `~/Library/Caches` 안의 `io.github.purrlord.purrlord` 폴더에 있습니다. 윈도우에서는 설치된 앱 목록에서 제거하고 같은 이름의 폴더는 `%APPDATA%`와 `%LOCALAPPDATA%`에 있습니다. 찍은 사진은 그림 폴더에 그대로 남습니다.
 
-직접 빌드하려면 [Rust](https://rustup.rs) 1.92 이상, Node.js 20 이상, [pnpm](https://pnpm.io) 10 이상, 애플 명령줄 도구(`xcode-select --install`)가 필요합니다. 내려받는 양은 75MB쯤이고 대부분 그림입니다.
+직접 빌드하려면 [Rust](https://rustup.rs) 1.92 이상, Node.js 20 이상, [pnpm](https://pnpm.io) 10 이상, 애플 명령줄 도구(`xcode-select --install`)가 필요합니다. 내려받는 양은 86MB쯤이고 대부분 그림입니다.
 
 ```bash
 git clone --depth 1 https://github.com/purrlord/purrlord.git
@@ -104,7 +104,7 @@ PURRLORD_DEMO=1 "target/release/bundle/macos/Purrlord.app/Contents/MacOS/purrlor
 
 ## 컴퓨터를 얼마나 쓰나
 
-고양이 여섯 마리와 캣휠, 캣타워가 떠 있을 때 앱과 웹뷰를 합쳐 코어 하나의 5%쯤, 메모리 214~222MB를 썼습니다. 2026년 12월 애플 실리콘 맥에서 잰 값입니다. 전체 화면 앱에 가려지면 멈춰서 거의 아무것도 쓰지 않고 배터리로 도는 동안에는 프레임을 절반만 보여 줍니다. 앱 크기는 75MB쯤이고 거의 다 그림입니다.
+고양이 여섯 마리와 캣휠, 캣타워가 떠 있을 때 앱과 웹뷰를 합쳐 코어 하나의 5%쯤, 메모리 214~222MB를 썼습니다. 2026년 12월 애플 실리콘 맥에서 잰 값입니다. 전체 화면 앱에 가려지면 멈춰서 거의 아무것도 쓰지 않고 배터리로 도는 동안에는 프레임을 절반만 보여 줍니다. 앱 크기는 83MB쯤이고 거의 다 그림입니다.
 
 ## 아직 안 되는 것
 

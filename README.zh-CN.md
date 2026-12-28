@@ -69,7 +69,7 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 第一次启动时会有一段简短的新手引导，让你选择要显示哪些工具的会话，并试着和猫咪互动。在 Mac 上，程序坞里没有图标，设置和帮助都在菜单栏的猫咪图标里。右键菜单里的齿轮也能打开设置。想让猫咪每次开机都在，就在新手引导或设置里打开“开机时自动打开”，它一开始是关着的。不想用了，就先把它关掉，从菜单里退出，再把应用移到废纸篓；它自己的设置保存在 `~/Library/Application Support`、`~/Library/WebKit` 和 `~/Library/Caches` 里的 `io.github.purrlord.purrlord` 文件夹。在 Windows 上，从“已安装的应用”里卸载，同名文件夹在 `%APPDATA%` 和 `%LOCALAPPDATA%` 里。拍过的照片会留在“图片”文件夹里。
 
-自行构建需要 [Rust](https://rustup.rs) 1.92 或更高版本、Node.js 20 或更高版本、[pnpm](https://pnpm.io) 10 或更高版本，以及 Apple 的命令行工具（`xcode-select --install`）。克隆下来约 75 MB，大部分是图片。
+自行构建需要 [Rust](https://rustup.rs) 1.92 或更高版本、Node.js 20 或更高版本、[pnpm](https://pnpm.io) 10 或更高版本，以及 Apple 的命令行工具（`xcode-select --install`）。克隆下来约 86 MB，大部分是图片。
 
 ```bash
 git clone --depth 1 https://github.com/purrlord/purrlord.git
@@ -104,7 +104,7 @@ Windows 安装程序只有在缺少 Microsoft WebView2 时才会下载它，而 
 
 ## 占用多少资源
 
-屏幕上有六只猫、猫跑轮和猫爬架时，应用和它的网页视图合计占用单个核心的约 5%，内存 214 至 222 MB，这是 2026 年 12 月在一台 Apple 芯片的 Mac 上测得的。被全屏应用挡住时，它会停下来，几乎不占资源。使用电池时，猫咪的动画帧数减半。应用大小约 75 MB，几乎全是图片。
+屏幕上有六只猫、猫跑轮和猫爬架时，应用和它的网页视图合计占用单个核心的约 5%，内存 214 至 222 MB，这是 2026 年 12 月在一台 Apple 芯片的 Mac 上测得的。被全屏应用挡住时，它会停下来，几乎不占资源。使用电池时，猫咪的动画帧数减半。应用大小约 83 MB，几乎全是图片。
 
 ## 还没做到的
 

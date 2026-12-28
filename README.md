@@ -69,7 +69,7 @@ Read https://raw.githubusercontent.com/purrlord/purrlord/main/AGENTS.md and inst
 
 The first time, a short introduction asks which tools to watch and lets you try a cat. On a Mac there is no Dock icon; settings and help are under the cat in the menu bar, and the gear in every right-click menu opens the settings too. To have the cats there whenever you log in, turn on "Open at login" in the introduction or in the settings; it is off at first. To be rid of the app, turn that off again, quit it from its menu and put it into the bin; its own settings are in the folder `io.github.purrlord.purrlord` in each of `~/Library/Application Support`, `~/Library/WebKit` and `~/Library/Caches`. On Windows, remove it under Installed apps; that folder is in `%APPDATA%` and `%LOCALAPPDATA%`. The photos you took stay in your Pictures folder.
 
-To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 75 MB, most of it pictures.
+To build it you need [Rust](https://rustup.rs) 1.92 or later, Node.js 20 or later, [pnpm](https://pnpm.io) 10 or later and Apple's command line tools (`xcode-select --install`). The clone is about 86 MB, most of it pictures.
 
 ```bash
 git clone --depth 1 https://github.com/purrlord/purrlord.git
@@ -104,7 +104,7 @@ What it writes stays in its own settings: your choices, who your cats are (name,
 
 ## What it costs
 
-With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 75 MB, nearly all of it pictures.
+With six cats, the wheel and the tree on screen, the app and its web view together took about 5 % of one core and 214 to 222 MB of memory, measured on an Apple silicon Mac in December 2026. Behind a full-screen app it stops and takes next to nothing. On battery the cats move at half the frames. The app is about 83 MB, nearly all of it pictures.
 
 ## Not there yet
 
