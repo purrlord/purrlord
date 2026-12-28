@@ -5302,8 +5302,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   let heaped = 0;
   const heaps = new Map();
   let [longest, paced, stuck] = [0, 0, 0];
+  const stood = new Map();
+  let [slid, aside, hasty] = [0, 0, 0]; // points somebody was moved as it sat, those it went out of the way on its own paws, and how often it did that as it was still running
   const played = () => {
     check();
+    for (const cat of cats.values()) {
+      const [b, last] = [cat.sport, stood.get(cat)];
+      const stands = b && !b.air && !b.home && /^(look|sit|run)$/.test(b.mode) && Math.abs(b.vx) < 1;
+      stood.set(cat, stands ? [b, b.x, b.steps] : false);
+      if (b?.steps && last === false) hasty++;
+      if (!stands || last?.[0] !== b) continue;
+      const by = Math.abs(b.x - last[1]);
+      if (!b.steps && !last[2]) slid += by;
+      else if (b.steps && last[2]) [aside, slid] = [aside + by, slid + (/-(walk|trot)-/.test(cat.move) ? 0 : by)];
+    }
     for (const cat of kits()) {
       assert.ok(!/-(chase|zoom|trot|skid)/.test(cat.move), cat.move);
       const b = cat.sport;
@@ -5397,6 +5409,22 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     vm.runInContext("quit('done', performance.now())", context);
     advance(60_000, played);
   }
+  // Two that sit too near each other by a toy that nobody moves go apart first, and are not left in the middle of a step.
+  heard.point({ payload: { x: player.where(now), y: floor - 10 } });
+  bait(player, now, 'laser');
+  const next = kits().find((cat) => cat !== player);
+  if (!next.sport) next.join(now, 0.1);
+  advance(20_000, played);
+  const pair = [player, next];
+  assert.deepEqual(pair.map((cat) => cat.sport?.mode), ['sit', 'sit']);
+  const middle = (player.sport.x + next.sport.x) / 2;
+  pair.forEach(({ sport: b }, i) => Object.assign(b, { x: middle + (i ? 12 : -12), still: 0 })); // they have only just sat down
+  stood.clear();
+  vm.runInContext('fly()', context);
+  advance(5_000, played);
+  assert.ok(pair.every((cat) => cat.sport.mode === 'sit' && !cat.sport.steps && part(cat) !== 'walk') && Math.abs(player.sport.x - next.sport.x) > 50, pair.map((cat) => `${cat.move} ${cat.sport.x.toFixed()}`).join());
+  vm.runInContext("quit('done', performance.now())", context);
+  advance(60_000, played);
   // How thrilled it is depends on its nature: every one of them bounces, and a rascal far more than a lounger. Another
   // nature that is chosen in the middle of it counts at once.
   const [NATURES, GLEE] = vm.runInContext('[NATURES, GLEE]', context);
@@ -5444,7 +5472,8 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.equal(afoot(cats.get('a'), { move: 'tabby-chase-flow', speed: 200, to: 5 }).move, 'tabby-chase-flow');
   const dot = swing('laser', 60, (t) => [here + 120 * Math.sin(t / 8), 10]);
   assert.ok(dot.dab > 0 && dot.catch === 0, `it slaps the dot and looks under its paws: ${JSON.stringify(dot)}`);
-  // Nobody stands on a kitten: the grown one runs past it, and that is all.
+  // Nobody stands on a kitten: the grown one runs past it, and that is all. One that sits in the way gets up for that.
+  assert.ok(aside > 500 && slid < 20 && !hasty, `they go ${aside.toFixed()} points out of the way, slide ${slid.toFixed(1)}, and ${hasty} times it was still running`);
   assert.ok(longest < 400, `feet that do not go with how fast it is: ${longest} ms`);
   assert.ok(heaped < 2_000, `one kitten sits on another: ${heaped} ms`);
   let [near, all] = [0, 0];
@@ -6489,7 +6518,9 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   for (let t = 0; t < 120_000; t += 100) { advance(100, check); for (const c of little) if (c.step?.to != null) paces.add(c.move.split('-')[1]); }
   assert.ok(paces.has('walk') && ![...paces].some((each) => /^(chase|zoom|trot|leap)$/.test(each)), `a kitten only walks, whatever it is up to on the way: ${[...paces]}`);
   const [mum] = [...cats.values()].filter((c) => !c.child);
-  assert.ok(mum.home < 1_300 && little.every((c) => Math.abs(c.home - mum.home) < 330 && c.x === c.home), `beside it: ${homes()}`);
+  const back = () => little.every((c) => c.x === c.home);
+  for (let t = 0; t < 60_000 && !back(); t += 250) advance(250, check); // one may just be on its way back from a little walk
+  assert.ok(mum.home < 1_300 && little.every((c) => Math.abs(c.home - mum.home) < 330) && back(), `beside it: ${homes()}, and they are at ${little.map((c) => `${c.x.toFixed()} ${c.move}`)}`);
   // With less movement they are there at once.
   heard.calm({ payload: true });
   flank('right');
@@ -10074,8 +10105,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       }
       return shown;
     };
+    for (let t = 0; t < 60_000 && (runner.up || runner.arc || runner.busy); t += 250) advance(250);
+    const from = runner.where(now);
     run('bait')(runner, now, 'rod');
-    plays(12_000);
+    const went = plays(12_000);
+    assert.ok(runner.up || (went.size === 1 && Math.abs(runner.sport.x - from) < 1), `it looks at the toy for as long as it cannot be shown running: ${[...went]} ${runner.sport?.mode}`);
     run("quit('escape', now_)", { now_: now });
     heard.point({ payload: null });
     send(['a', 'rest'], ['b', 'work'], ['c', 'work']);

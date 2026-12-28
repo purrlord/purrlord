@@ -1601,7 +1601,7 @@ function body(cat, wait) {
   const skid = best(`${coat}-skid`);
   const crouched = leap && !best(`${coat}-stalk`); // no stalking drawn yet, but its jump is: that begins crouched
   return {
-    x: cat.x, vx: 0, face: cat.flip ? -1 : 1, mode: 'look', t: 0, wait, rest: 0, far: 0, ran: 0, from: 0, round: null, quick: false, low: false, air: null,
+    x: cat.x, vx: 0, face: cat.flip ? -1 : 1, mode: 'look', t: 0, wait, rest: 0, far: 0, ran: 0, from: 0, round: null, quick: false, low: false, air: null, push: 0, still: 0, steps: 0, way: 1,
     lane: 0, fooled: false, amble: amble(coat), hurry: HURRY, going: null, strode: 0, slow: false, home: false, again: false, done: false, ways: playful(cat),
     fall, falls: `${coat}-fall`, leap, skid,
     fore: young(coat) ? TINY : leap ? REACH : FORE, least: young(coat) ? HOPS : LEAST, flops: young(coat) ? flops(coat) : null,
@@ -1790,7 +1790,7 @@ function act(cat, r) {
     case 'look':
       halt(b);
       if (!b.ways.aloof || b.wait - b.t < 0.35) b.face = side; // it looks the other way until it comes
-      if (b.t >= b.wait) turn(b, r.idle ? 'sit' : 'run');
+      if (b.t >= b.wait && [b.amble, b.gait].every((g) => !g || ready(g.move))) turn(b, r.idle ? 'sit' : 'run'); // or it would slide there as it sits
       break;
     case 'sit':
       halt(b);
@@ -1880,14 +1880,43 @@ function act(cat, r) {
   if (b.mode === 'run' && young(cat.coat)) bides(cat, r, far);
 }
 
+/* Whether it only sits or stands there after the toy. */
+const idles = ({ sport: b }) => !b.air && !b.home && /^(look|sit|run)$/.test(b.mode) && Math.abs(b.vx) < 1;
+
+/* Such a one does not slide when somebody comes too near: it gets up, goes a few steps out of the way, no faster than its
+   paws go, and sits down again. If that is a little too near only, it stays, and so does one that turns round or has only
+   just come to a stop. */
+const ASIDE = { up: 60, down: 12, least: 0.25, still: 0.1 }; // points a second: pushed harder than that it gets up, and less than that it sits down again; s: so long it goes at least, and so long it was still before
+function makesWay(cat) {
+  const { coat, sport: b } = cat;
+  const [hard, way] = [Math.abs(b.push) / STEP, Math.sign(b.push)];
+  b.still = idles(cat) ? b.still + STEP : 0;
+  if (b.still < ASIDE.still) return void (b.steps = 0);
+  if (!b.amble) return void (b.x = within(b.x + way * hard * STEP));
+  if (b.steps > ASIDE.least && hard <= ASIDE.down) b.steps = 0;
+  if (b.steps > ASIDE.least ? way !== b.way : !b.steps && hard > ASIDE.up) [b.steps, b.way] = [STEP, way];
+  if (!b.steps) return;
+  const most = young(coat) ? PATTER : (b.amble.by / REEL) * 1000;
+  const x = within(b.x + b.way * clamp(hard, most / 2, most) * STEP);
+  if (x === b.x) return void ([b.steps, b.push] = [0, 0]); // it is at the end of the strip
+  b.ran += Math.abs(x - b.x);
+  [b.x, b.face, b.steps] = [x, b.way, b.steps + STEP];
+}
+
+/* Whether it is where it wants to be as long as the toy does not move: nobody makes it get up either. */
+const atEase = ({ sport: b }) => b.mode === 'sit' && !b.home && !b.air && b.vx === 0 && !b.steps && Math.abs(b.push) <= ASIDE.up * STEP;
+
 /* Cats on the ground after the same toy do not stand in one heap: two that are too near each other are moved apart,
    a little at a time. One in the air is in nobody's way, and one that lies on the toy or under it stays. */
 function shove() {
   const down = [...pack].filter(({ sport: b }) => !b.home && (!b.air || b.air.down != null));
   const at = (b) => (b.air ? b.air.cx : b.x);
-  const by = (b, d) => {
+  for (const cat of pack) cat.sport.push = 0;
+  const by = (cat, d) => {
+    const b = cat.sport;
     if (b.mode === 'grab' || b.mode === 'bat') return;
     if (b.air) b.air.cx = within(b.air.cx + d);
+    else if (idles(cat)) b.push += d;
     else b.x = within(b.x + d);
   };
   for (let i = 0; i < down.length; i++) {
@@ -1897,10 +1926,11 @@ function shove() {
       const less = elbowroom(down[i], down[j]) - Math.abs(gap);
       if (less <= 0) continue;
       const d = (gap < 0 ? -1 : 1) * less * 6 * STEP;
-      by(p, -d);
-      by(q, d);
+      by(down[i], -d);
+      by(down[j], d);
     }
   }
+  for (const cat of pack) makesWay(cat);
 }
 
 /* Where a cat's paws are: before it and up or down the way it flies; on the ground, before it; batting, over
@@ -2089,7 +2119,7 @@ function limn(cat, r) {
     }
   } else if (b.mode === 'grab' || b.mode === 'bat') [move, frame] = [b[b.mode].move, at(b[b.mode])];
   else if (b.mode === 'flop') [move, frame] = [b.flop.move, b.flop.seq[Math.min(b.flop.seq.length - 1, Math.floor((b.t * 1000) / b.flop.per))]];
-  else if (Math.abs(b.vx) > (young(cat.coat) ? 8 : b.mode === 'home' && b.slow ? 20 : 60)) {
+  else if (b.steps || Math.abs(b.vx) > (young(cat.coat) ? 8 : b.mode === 'home' && b.slow ? 20 : 60)) {
     const [g, i] = running(cat, b);
     [move, frame] = [g.move, g.seq[i]];
     if (g.made) [up, lean] = [g.hop * Math.sin(Math.PI * Math.max(0, ((b.ran % g.stride) - g.marks[0]) / (g.stride - g.marks[0]))), -b.face * TILTS[i]];
@@ -2160,7 +2190,7 @@ function romp(now) {
       continue;
     }
     limn(cat, r);
-    if (!(r && r.dull && r.gone == null && b.mode === 'sit' && !b.home && !b.air && b.vx === 0)) more = true;
+    if (!(r && r.dull && r.gone == null && atEase(cat))) more = true;
   }
   if (done) {
     poke();
