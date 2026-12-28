@@ -1,4 +1,40 @@
 /* The strip of the introduction: two cats that stand apart on a short strip, so their tags may be as wide as they like. */
+:root {
+  --float: 0 1px 2px hsl(220 30% 8% / 0.35), 0 1px 4px hsl(220 30% 8% / 0.3); /* the strip ends 6 points under a menu */
+}
+
 .tag {
   max-width: 224px;
+}
+
+/* It is lower than the one on the desktop, and the whole menu of a cat has to fit on it. */
+.as-pet {
+  height: 84px;
+}
+
+.as-pet .icon {
+  --size: 64px;
+}
+
+.being {
+  row-gap: 0;
+}
+
+.does {
+  padding-bottom: 4px;
+}
+
+/* In a low window there is only room for what the last step tells of: petting and playing. */
+@media (max-height: 240px) {
+  .opens,
+  .being,
+  .natures,
+  .does {
+    display: none;
+  }
+
+  .pets,
+  .games {
+    border-bottom: 0;
+  }
 }

@@ -10,7 +10,7 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - A window you open from the menu of a cat stays in front. The app you were in before could come back over it
 - A name you give a cat is kept also when you close the window right after the last letter
 - A clingy cat that rests comes up to you again. Since 1.2.0 it walked without getting anywhere
-- In the introduction the third step shows a yellow bubble again, the cats follow the pointer, and in the dark there is no white sheet behind them any more
+- In the introduction the third step shows a yellow bubble again, the cats follow the pointer, their menu is no longer cut off at the bottom, and in the dark there is no white sheet behind them any more
 - A cat that joins a game no longer faces the wrong way for a moment
 - A kitten that sits in the way of another cat in a game gets up and steps aside. It used to slide along as it sat
 - A tuxedo, black, gray or white cat that thinks at its laptop sits on the floor, and no longer a little above it. The eyes of a white one that washes with a hind leg in the air are no longer blue spots

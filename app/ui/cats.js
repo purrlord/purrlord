@@ -3673,7 +3673,8 @@ function ask(x, y, now) {
   }
   const line = cat && teller(el);
   const mute = line && [line.offsetTop, line.offsetTop + line.offsetHeight];
-  menu = { cat: cat || thing, el, rows, left, top, w, h, mute, at: [x, y], on: -1, off: null }; // a piece of furniture has one too
+  // A piece of furniture has one too. In a low introduction not all of the choices are shown, see try.css.
+  menu = { cat: cat || thing, el, rows: rows.filter(({ box }) => box[2]), left, top, w, h, mute, at: [x, y], on: -1, off: null };
   eye(menu.cat);
   stage.classList.remove('reach');
   stage.classList.remove('sprays');
