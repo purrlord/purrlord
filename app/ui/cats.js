@@ -3116,26 +3116,37 @@ class Cat {
    more: the paws stand on the bottom edge of theirs, and a line of them would show over the head of the cat in the row
    below. Both are laid out in whole pixels of the screen, of which a point may be 1.3. What is not whole a web view
    rounds, and draws a film out for it: its last rows and columns were up to a pixel off their places, that line was seen
-   after all, and the cat hopped from one row to the next. So a pixel of the film is laid out as one of the screen, and
+   after all, and the cat hopped from one row to the next. So a film is laid out with as many pixels as it has itself, and
    the transform makes it as large as the cat is. The window is rounded down, and on both sides alike: turned around, a
    cat stays where it is. */
 const RIM = 1;
 let grain = devicePixelRatio; // pixels a point, as the films are laid out for: see rescales()
 const dots = (points) => Math.floor(points * grain + 0.01) / grain; // as much of it as is whole pixels
 const pane = ({ w, h }) => [2 * dots(w / 2 - RIM), dots(h - RIM)];
-const swells = ({ px = 2 }) => grain / px; // so much larger than it is laid out is a film drawn
+/* How many pixels of the screen a frame is laid out with: as many as it has. But a layer that is wider than 2048 points
+   WebKit draws in pieces, again and again as the film runs, and on an ordinary screen, with fewer than 1.5 pixels a point at
+   every size of the cats, nearly every second film would be as wide as that. So there it is as many as the frame takes up,
+   one for each point at least, and no more than go into one such layer. */
+function cell({ w, h, px = 2 }, across) {
+  if (grain >= 1.5 || !/^Apple/.test(navigator.vendor)) return [w * px, h * px];
+  const wide = Math.min(Math.round(w * Math.max(1, grain)), Math.floor(2048 / across));
+  return [wide, Math.round((h * wide) / w)];
+}
 function sizes(el, m, across) {
   const [wide, high] = pane(m);
+  const [w, h] = cell(m, across);
   Object.assign(el.style, { width: `${wide}px`, height: `${high}px`, left: `${-wide / 2}px` });
-  Object.assign(el.film.style, { width: `${(m.w * across) / swells(m)}px`, height: `${(m.h * Math.ceil(m.n / across)) / swells(m)}px` });
+  Object.assign(el.film.style, { width: `${(w * across) / grain}px`, height: `${(h * Math.ceil(m.n / across)) / grain}px` });
 }
 /* Puts the frame that is due behind the window. Drawn larger than it is, a film would be blended with the row below along
    the lower edge: so it lies lower by half of what a pixel of it is more than one of the screen, some tenths of a point. */
 function winds(el, m, frame, across) {
   const [wide, high] = pane(m);
+  const [w, h] = cell(m, across);
+  const by = [m.w / w, m.h / h]; // points of the cat for a pixel of the film
   const x = (frame % across) * m.w + (m.w - wide) / 2;
-  const y = Math.floor(frame / across) * m.h + m.h - high - Math.max(0, swells(m) - 1) / 2 / grain;
-  el.film.style.transform = `translate(${-x}px,${-y}px) scale(${swells(m)})`;
+  const y = Math.floor(frame / across) * m.h + m.h - high - Math.max(0, by[1] - 1 / grain) / 2;
+  el.film.style.transform = `translate(${-x}px,${-y}px) scale(${by.map((each) => each * grain)})`;
 }
 /* The strip came to a screen of another scale, or the cats have another size now: every film is laid out for that. */
 function rescales() {

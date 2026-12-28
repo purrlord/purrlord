@@ -130,7 +130,7 @@ const page = (window) => ({
   document: { documentElement: root, getElementById: () => stage, createElement: element, hidden: false, addEventListener: (name, fn) => void (heard[name] = fn) },
   performance: { now: () => now },
   matchMedia: () => system,
-  navigator: { language: 'ko-KR' },
+  navigator: { language: 'ko-KR', vendor: 'Google Inc.' },
   localStorage: { getItem: (key) => kept[key] ?? null, setItem: (key, value) => void (kept[key] = value) },
   Image: function () { // a picture is an element too
     const img = element('img');
@@ -1436,33 +1436,45 @@ assert.ok(Math.abs(weighs('tabby-code-flow') - 16.128) < 0.001 && Math.abs(weigh
 send('work');
 const filmed = cats.get('s0');
 assert.equal(filmed.coat, 'tabby');
-const SCALES = [2, 1.25, 1.3, 0.8, 1, 1.2, 1.4, 1.5, 1.6, 1.625, 1.75, 1.95, 2.275, 2.6].map(Math.fround); // pixels a point, as a web view says it: the screen's own times how large the cats are
+const SCALES = [2, 1.25, 1.3, 0.8, 1, 1.2, 1.4, 1.5, 1.6, 1.625, 1.75, 1.95, 2.275, 2.6].map(Math.fround); // pixels a point: the screen's own times how large the cats are
+/* What the strip may be shown by: whose web view it is, and how many pixels a point is there. */
+const [GOOGLE, APPLE] = ['Google Inc.', 'Apple Computer, Inc.'];
+const TOLD = [GOOGLE, APPLE].flatMap((vendor) => SCALES.map((scale) => [vendor, scale]));
+let shownBy = TOLD[0];
+const goesTo = (on) => {
+  shownBy = on;
+  [context.navigator.vendor, context.devicePixelRatio] = on;
+};
 /* Looks whether a frame is behind its window so that nothing of the others around it shows. A web view makes whole pixels
    of what is laid out, and draws a film out for that: so it has to be whole by itself, a pixel of the film for one of the
-   screen, and the window too. And that is the same for every frame, or the cat would hop. `film` and `screen` are a pixel
-   of either, in points. */
+   screen, and the window too. And that is the same for every frame, or the cat would hop. On an ordinary screen WebKit has
+   whole frames of another size, so that all of the film goes into one layer. */
 const windows = new Map();
 const behind = (pic, { w, h, px = 2, n, cols }, frame) => {
-  const [scale, film, screen] = [context.devicePixelRatio, 1 / px, 1 / context.devicePixelRatio];
-  const here = `frame ${frame} of ${w} by ${h} at ${scale}`;
-  const whole = (points) => Math.abs(points * scale - Math.round(points * scale)) < 0.02;
+  const [vendor, scale] = shownBy;
+  const [here, near] = [`frame ${frame} of ${w} by ${h} at ${scale}, ${vendor}`, (one, other) => Math.abs(one - other) < 0.02];
   const { width, height, transform } = pic.film.style;
-  const [x, y, by] = /^translate\((.+?)px,(.+?)px\)(?: scale\((.+)\))?$/.exec(transform).slice(1).map((each = 1) => Number(each));
-  for (const [laid, all] of [[parseFloat(width), w * cols], [parseFloat(height), h * Math.ceil(n / cols)]]) {
-    assert.ok(Math.abs(laid * scale - all * px) < 0.02, `${here}: ${all * px} pixels of the film are laid out as ${laid * scale} of the screen`);
-    assert.ok(Math.abs(laid * by - all) < 0.02, `${here}: it is drawn ${laid * by} points large, and not ${all}`);
-  }
-  const [wide, high, left] = ['width', 'height', 'left'].map((side) => parseFloat(pic.style[side]));
-  assert.ok([wide, high, left].every(whole), `${here}: its window is ${[wide, high, left].map((each) => each * scale)} pixels`);
-  const [size, was] = [`${wide} ${high} ${left}`, windows.get(`${w} ${h} ${scale}`)];
+  const [, x, y, by = 1, high = by] = /^translate\((.+?)px,(.+?)px\)(?: scale\((.+?)(?:,(.+))?\))?$/.exec(transform).map((each) => (each === undefined ? each : Number(each)));
+  const rows = Math.ceil(n / cols);
+  const film = [parseFloat(width) * scale, parseFloat(height) * scale]; // so many pixels of the screen it is laid out with
+  const laid = [film[0] / cols, film[1] / rows]; // and a frame of it
+  if (scale < 1.5 && vendor === APPLE) {
+    assert.ok(near(film[0], Math.round(laid[0]) * cols) && near(film[1], Math.round(laid[1]) * rows), `${here}: it is laid out with ${laid} pixels`);
+    assert.ok(film[0] < 2048.1 && laid[0] > Math.min(w, Math.floor(2048 / cols)) - 0.1, `${here}: ${laid[0]} pixels of one are too many or too few`);
+  } else assert.ok(near(film[0], w * px * cols) && near(film[1], h * px * rows), `${here}: it has ${w * px} by ${h * px} pixels and is laid out with ${laid}`);
+  assert.ok(near(film[0] * by, w * cols * scale) && near(film[1] * high, h * rows * scale), `${here}: it is drawn ${laid[0] * by} by ${laid[1] * high} pixels large`);
+  const [wide, tall, left] = ['width', 'height', 'left'].map((side) => parseFloat(pic.style[side]));
+  assert.ok([wide, tall, left].every((each) => near(each * scale, Math.round(each * scale))), `${here}: its window is ${[wide, tall, left].map((each) => each * scale)} pixels`);
+  const [size, was] = [`${wide} ${tall} ${left}`, windows.get(`${w} ${h} ${scale}`)];
   assert.equal(size, was ?? size, `${here}: its window is another one`);
   windows.set(`${w} ${h} ${scale}`, size);
   const [aside, over] = [-x - (frame % cols) * w, -y - Math.floor(frame / cols) * h]; // points of the frame that are left out
-  const under = h - over - high;
+  const under = h - over - tall;
   assert.ok(left === -wide / 2 && Math.abs(2 * aside + wide - w) < 0.001, `${here}: turned around it would be somewhere else`);
-  for (const rim of [aside, over + under]) assert.ok(rim > 0.999 && rim < 1.001 + screen, `${here}: ${rim} points are left out at the side or at the top`);
+  for (const rim of [aside, over + under]) assert.ok(rim > 0.999 && rim < 1.001 + 1 / scale, `${here}: ${rim} points are left out at the side or at the top`);
   // The middle of the last row of the screen's pixels is not below that of the film's last one, or the row after it would be blended in. The paws are there: they lose less than half a pixel of the film.
-  assert.ok(under + screen / 2 > film / 2 - 0.001 && under > -0.001 && under < film / 2, `${here}: ${under} points are left out at the bottom`);
+  const half = h / laid[1] / 2;
+  assert.ok(under + 0.5 / scale > half - 0.001 && under > -0.001 && under < half, `${here}: ${under} points are left out at the bottom`);
 };
 for (const name of reels['tabby-code']) {
   for (let i = 0; i < 20_000 && filmed.move !== name; i++) advance(100, check);
@@ -1478,7 +1490,7 @@ for (const name of reels['tabby-code']) {
     if (showed.at(-1)?.frame !== frame) {
       showed.push({ frame, at: now });
       behind(filmed.pic, MOVES[name], frame);
-      context.devicePixelRatio = SCALES[showed.length % SCALES.length]; // the strip comes to another screen, and from the next frame on it is as if it had always been there
+      goesTo(TOLD[showed.length % TOLD.length]); // the strip comes to another screen, and from the next frame on it is as if it had always been there
       if (showed.length % 3) { // of one with another size the page is told, and does not wait for that
         windowHeard.resize();
         advance(0, check);
@@ -1487,7 +1499,7 @@ for (const name of reels['tabby-code']) {
     }
     advance(5, check);
   }
-  context.devicePixelRatio = 2;
+  goesTo(TOLD[0]);
   assert.ok(showed.every(({ frame }, i) => !i || frame === (showed[i - 1].frame + 1) % 50), 'every frame in its turn, and round again without a gap');
   assert.equal(showed.at(-1).frame, 49, 'it stops where it began');
   const pace = (showed.length - 1) / ((showed.at(-1).at - showed[0].at) / 1000);
@@ -2180,8 +2192,8 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
 { // On every screen and in every size of the cats nothing of the frames around shows beside one: in every size of film there is.
   const sizes = new Map(Object.entries(films).map(([name, m]) => [[m.w, m.h, m.px, Math.ceil(m.n / m.cols)].join(), name]));
   const cat = Object.assign(Object.create(cats.values().next().value), { pic: element(), shade: element(), step: null, on: null });
-  for (const scale of [...SCALES, 2]) {
-    context.devicePixelRatio = scale;
+  for (const on of TOLD.toReversed()) {
+    goesTo(on);
     windowHeard.resize();
     advance(20, check);
     for (const name of sizes.values()) {
