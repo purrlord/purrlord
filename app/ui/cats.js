@@ -2354,10 +2354,11 @@ class Cat {
     this.queued = null;
   }
 
-  /* Stands the cat at x, or sends it there over ms. */
+  /* Stands the cat at x, or sends it there over ms. On the furniture it stands on a whole pixel, as on the ground: with a
+     part of one under its paws, the row below in its film would show there. */
   put(x, ms = 0, ease = 'linear') {
     this.el.style.transition = ms ? `transform ${ms}ms ${ease}` : 'none';
-    this.el.style.transform = `translate3d(${Math.round(x)}px,${-this.up}px,0)`;
+    this.el.style.transform = `translate3d(${Math.round(x)}px,${-dots(this.up)}px,0)`;
     crowded = true;
   }
 
@@ -3140,6 +3141,7 @@ function winds(el, m, frame, across) {
 function rescales() {
   grain = devicePixelRatio;
   for (const cat of cats.values()) {
+    if (cat.up && !cat.arc) cat.put(cat.x);
     const { pic, move, frame, across } = cat;
     if (!pic.film) continue;
     sizes(pic, MOVES[move], across);

@@ -3080,6 +3080,18 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   advance(40_000, watchTower);
   assert.equal(up().length, 5, 'and a fifth finds a place too');
   apart();
+  for (const scale of SCALES) { // on whole pixels of any screen: with a part of one under its paws, the row below in its film would show there
+    context.devicePixelRatio = scale;
+    windowHeard.resize();
+    advance(20, watchTower);
+    for (const cat of up()) {
+      const high = -scale * /,(.+)px,0\)$/.exec(cat.el.style.transform)[1];
+      assert.ok(Math.abs(high - Math.round(high)) < 0.02 && high < cat.up * scale + 0.02 && high > cat.up * scale - 1, `${cat.up} points up it stands on ${high} pixels at ${scale}`);
+    }
+  }
+  context.devicePixelRatio = 2;
+  windowHeard.resize();
+  advance(20, watchTower);
   for (const [cat, [on, x, high]] of four) assert.deepEqual([cat.on === on, cat.x, cat.up], [true, x, high], 'the others lie where they lay');
   heard.cats({ payload: six() });
   advance(40_000, watchTower);
