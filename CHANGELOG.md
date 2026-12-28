@@ -4,7 +4,14 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 
 ## Unreleased
 
+- On Windows with the display set to 125 or 150 %, and anywhere with small or large cats, a faint short line no longer shows over or beside a cat. The cats also no longer shift by part of a pixel from one picture to the next
+- On a Mac, the cats go on moving while the settings, the help or the profile of a cat opens. They used to stop for a moment each time. The first window after the app has started can still hold them up for an instant
+- The cat in front in Cat profiles is as sharp as those above it. It used to be soft, with steps along its edges. The app is about 83 MB now, as it brings larger pictures for this. It was 75 MB
+- The calico in Cat profiles is as large as the others
+- The furniture in the settings is shown at one scale. The cat in the fishbowl used to be much larger than the one in the wheel
+- When you make the window of the introduction larger, the cats, the words and the buttons stay together in the middle
 - A cat you pet on the tower or in the wheel is on the ground at once when you put that away. It used to hang in the air until you were done with it
+- In the demo on the web, furniture, toys and faces come after all when their pictures did not arrive on a bad connection. They used to be missing until you loaded the page again
 
 ## 1.2.2 (2026-12-28)
 
