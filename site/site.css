@@ -376,6 +376,16 @@ dialog.photo {
   pointer-events: auto;
 }
 
+/* Where a point of the strip is fewer than 0.8 pixels of the screen, a bit of the frames around shows again at the edge of
+   the window that cats.js cuts for a film (RIM there): in a small window, see ROOMY in demo.js, and in a browser that is
+   zoomed out. So the window on a film is a little smaller there. The widths are those with a scroll bar. */
+@media (max-resolution: 0.79dppx), (max-resolution: 1.24dppx) and (max-width: 1040px),
+  (max-resolution: 1.24dppx) and (max-height: 511px) {
+  #stage .reel {
+    clip-path: inset(1.2px 1.2px 0.8px);
+  }
+}
+
 /* The app makes the tags narrower where six cats have little room. Here there are fewer, and what they say is to be read. */
 #stage .tag {
   max-width: 216px;

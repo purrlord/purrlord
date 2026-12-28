@@ -9355,6 +9355,19 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   forgets();
 }
 
+{ // Where the demo page has fewer than 0.8 pixels of the screen for a point of its strip, less of a film is let through, or a bit of the frames around it would show.
+  const [css, demo] = ['site.css', 'demo.js'].map((name) => fs.readFileSync(new URL(`../../site/${name}`, here), 'utf8'));
+  const [, queries, top, side, foot] = /@media ([^{]+) \{\s*#stage \.reel \{\s*clip-path: inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px\);/.exec(css) ?? assert.fail('nothing makes the window on a film smaller there');
+  assert.ok(top >= 1.2 && side >= 1.2 && foot > 0 && foot < 1, 'the paws stand on the lower edge');
+  const smaller = (width, height, resolution) => queries.split(/,\s+/).some((each) => [...each.matchAll(/max-(\w+): ([\d.]+)/g)].every(([, what, most]) => ({ width, height, resolution })[what] <= most));
+  const [wide, high, smallest] = [...demo.match(/ROOMY = \[(\d+), (\d+)\]/).slice(1), demo.match(/SMALLEST = ([\d.]+)/)[1]].map(Number);
+  for (const ratio of [0.5, 0.67, 0.75, 1, 1.1, 1.2, 1.25, 1.5, 2]) for (let w = 320; w < 2000; w += 16) for (let h = 400; h < 1300; h += 9) {
+    const pixels = ratio * Math.min(1, Math.max(smallest, Math.min(w / wide, h / high))); // as demo.js has it
+    if (pixels < 0.799) for (const bar of [0, 15, 17]) assert.ok(smaller(w + bar, h, ratio), `a window of ${w} by ${h} at ${ratio}: ${pixels} pixels a point`);
+    if (pixels >= 1) assert.ok(!smaller(w + 17, h, ratio), `a window of ${w} by ${h} at ${ratio} has enough of them`);
+  }
+}
+
 { // The icons are in rows, and each stylesheet says how many there are in one: as many as its picture is wide.
   const size = (name) => {
     const data = fs.readFileSync(new URL(name, here));
