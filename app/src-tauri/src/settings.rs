@@ -410,7 +410,10 @@ fn make(app: &AppHandle, name: &str, title: &str, [wide, tall]: [f64; 2]) -> tau
     let larger = crate::win::larger();
     #[cfg(not(windows))]
     let larger = 1.0;
-    let window = WebviewWindowBuilder::new(app, name, page).title(title).inner_size(wide * larger, tall * larger).min_inner_size(wide, LOWEST).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
+    let window = WebviewWindowBuilder::new(app, name, page);
+    #[cfg(target_os = "macos")]
+    let window = shares(app, window);
+    let window = window.title(title).inner_size(wide * larger, tall * larger).min_inner_size(wide, LOWEST).prevent_overflow().center().background_color(paper(theme)).visible(false).build()?;
     #[cfg(windows)]
     crate::win::heed(&window);
     let (its, own) = (app.clone(), window.clone());
@@ -423,6 +426,41 @@ fn make(app: &AppHandle, name: &str, title: &str, [wide, tall]: [f64; 2]) -> tau
         _ => {}
     });
     Ok(window)
+}
+
+/// The page of a window goes into the process pool of the strip's page, and still gets a process of its own there. Otherwise WebKit
+/// makes a new pool for it, and each of those first asks the system which fonts were added to this Mac. It does that on the main
+/// thread, and for every window but the first that took longer than all the rest. What the strip draws comes to the screen through
+/// that thread as well: whenever a window opened, the cats stood still. What `thrift` asked of that pool holds for the windows too.
+#[cfg(target_os = "macos")]
+fn shares<'a>(app: &AppHandle, window: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+    struct Config(Retained<AnyObject>);
+    unsafe impl Send for Config {} // it only passes through here: it is made on the main thread, and Tauri uses it on that
+    let Some(strip) = app.get_webview_window(crate::STRIP_NAME) else { return window };
+    let (tell, told) = std::sync::mpsc::channel();
+    let _ = strip.with_webview(move |view| unsafe {
+        let config: Retained<AnyObject> = msg_send![class!(WKWebViewConfiguration), new];
+        let strips: Retained<AnyObject> = msg_send![view.inner() as *mut AnyObject, configuration];
+        joins(&config, &strips);
+        let _ = tell.send(Config(config));
+    });
+    match told.recv() {
+        Ok(Config(config)) => window.with_webview_configuration(unsafe { Retained::cast_unchecked(config) }),
+        Err(_) => window, // the strip is gone. The window opens all the same
+    }
+}
+
+/// Whatever is made with `config` goes into the pool of what was made with `other`. Nothing else is taken over: the scripts of the
+/// strip hang on its configuration too, and so does what its page says to the app.
+#[cfg(target_os = "macos")]
+fn joins(config: &objc2::runtime::AnyObject, other: &objc2::runtime::AnyObject) {
+    use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+    let pool = objc2_foundation::ns_string!("processPool");
+    unsafe {
+        let shared: Option<Retained<AnyObject>> = msg_send![other, valueForKey: pool];
+        let _: () = msg_send![config, setValue: shared.as_deref(), forKey: pool];
+    }
 }
 
 /// Shows a window whose page has something to show now, or that has waited for that long enough. One that was shown before
@@ -674,6 +712,20 @@ mod tests {
             Color(part(0.0), part(8.0), part(4.0), 255)
         });
         assert_eq!([said.next(), said.next(), said.next()], [Some(paper(Theme::Light)), Some(paper(Theme::Dark)), None]);
+    }
+
+    /// WebKit can only be asked on the main thread, and no test runs there. A dictionary is read and written in the same words.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_window_is_in_the_pool_of_the_strip_and_has_nothing_else_of_it() {
+        use objc2_foundation::{ns_string, NSMutableDictionary, NSString};
+        let [window, strip] = [(); 2].map(|_| NSMutableDictionary::<NSString, NSString>::new());
+        for each in [ns_string!("processPool"), ns_string!("userContentController")] {
+            strip.insert(each, ns_string!("the strip's"));
+        }
+        joins(&window, &strip);
+        assert_eq!(window.objectForKey(ns_string!("processPool")).as_deref(), Some(ns_string!("the strip's")));
+        assert_eq!(window.count(), 1, "{window:?}");
     }
 
     #[test]
