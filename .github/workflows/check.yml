@@ -34,7 +34,7 @@ jobs:
   rust:
     name: Rust tests
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-26
+    runs-on: macos-26-intel # as in release.yml
     timeout-minutes: 45
     defaults:
       run:

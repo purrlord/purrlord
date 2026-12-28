@@ -16,7 +16,7 @@ jobs:
   macos:
     name: macOS app
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
-    runs-on: macos-26
+    runs-on: macos-26-intel # it builds for both kinds of Mac. Those with Apple silicon are short at times, and a job that gets none in a quarter of an hour is cancelled
     timeout-minutes: 60
     permissions:
       contents: read
