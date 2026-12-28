@@ -60,6 +60,7 @@ const placed = (el) => {
   if (low) return i < 7 ? [from + 8 + 52 * (i % 4), 137 + 52 * Math.floor(i / 4), 48, 48] : [from + 236, 163, 88, 48];
   return i < 4 ? [from + 8 + 52 * i, 141, 48, 48] : [from + 236, 141, 88, 48];
 };
+let larger = 1; // so many of them are a point: how large the cats are
 function element(tag = 'div') {
   const classes = new Set();
   return {
@@ -96,7 +97,9 @@ function element(tag = 'div') {
     setPointerCapture() {},
     // a picture read back from a canvas: everything is drawn but its upper right quarter
     getContext() { return { drawImage() {}, getImageData: (x, y, w, h) => ({ data: new Proxy({}, { get: (_, i) => { const at = (i - 3) / 4; return at % w > w / 2 && at / w < h / 2 ? 0 : 255; } }) }) }; },
-    getBoundingClientRect: () => ({ x: 0, y: 0, width: 0, height: 0, bottom: 0 }),
+    getBoundingClientRect() { // a web view lays out in whole 64ths of its own pixels
+      return { x: 0, y: 0, width: Math.floor((parseFloat(this.style.width) || 0) * larger * 64) / 64 / larger, height: 0, bottom: 0 };
+    },
   };
 }
 const said = (lang) => ({ lang, words: JSON.parse(read(`words/${lang}.json`)) }); // as the other side says it
@@ -1437,13 +1440,15 @@ send('work');
 const filmed = cats.get('s0');
 assert.equal(filmed.coat, 'tabby');
 const SCALES = [2, 1.25, 1.3, 0.8, 1, 1.2, 1.4, 1.5, 1.6, 1.625, 1.75, 1.95, 2.275, 2.6].map(Math.fround); // pixels a point: the screen's own times how large the cats are
-/* What the strip may be shown by: whose web view it is, and how many pixels a point is there. */
+/* What the strip may be shown by: whose web view it is, the ratio that one tells, how large the cats are and how many
+   pixels a point is. A WebKit from before Safari 26.5 does not say how large they are. */
 const [GOOGLE, APPLE] = ['Google Inc.', 'Apple Computer, Inc.'];
-const TOLD = [GOOGLE, APPLE].flatMap((vendor) => SCALES.map((scale) => [vendor, scale]));
+const TOLD = [...SCALES.map((scale) => [GOOGLE, scale, 1, scale]), ...SCALES.map((scale) => [APPLE, scale, scale < 1.5 ? scale : scale / 2, scale])];
+const UNTOLD = [1, 2].flatMap((ratio) => [0.8, 1, 1.3].map((size) => [APPLE, ratio, size, ratio * size]));
 let shownBy = TOLD[0];
 const goesTo = (on) => {
   shownBy = on;
-  [context.navigator.vendor, context.devicePixelRatio] = on;
+  [context.navigator.vendor, context.devicePixelRatio, larger] = on;
 };
 /* Looks whether a frame is behind its window so that nothing of the others around it shows. A web view makes whole pixels
    of what is laid out, and draws a film out for that: so it has to be whole by itself, a pixel of the film for one of the
@@ -1451,7 +1456,7 @@ const goesTo = (on) => {
    whole frames of another size, so that all of the film goes into one layer. */
 const windows = new Map();
 const behind = (pic, { w, h, px = 2, n, cols }, frame) => {
-  const [vendor, scale] = shownBy;
+  const [vendor, , , scale] = shownBy;
   const [here, near] = [`frame ${frame} of ${w} by ${h} at ${scale}, ${vendor}`, (one, other) => Math.abs(one - other) < 0.02];
   const { width, height, transform } = pic.film.style;
   const [, x, y, by = 1, high = by] = /^translate\((.+?)px,(.+?)px\)(?: scale\((.+?)(?:,(.+))?\))?$/.exec(transform).map((each) => (each === undefined ? each : Number(each)));
@@ -2192,10 +2197,9 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
 { // On every screen and in every size of the cats nothing of the frames around shows beside one: in every size of film there is.
   const sizes = new Map(Object.entries(films).map(([name, m]) => [[m.w, m.h, m.px, Math.ceil(m.n / m.cols)].join(), name]));
   const cat = Object.assign(Object.create(cats.values().next().value), { pic: element(), shade: element(), step: null, on: null });
-  for (const on of TOLD.toReversed()) {
+  for (const on of [...UNTOLD, ...TOLD.toReversed()]) {
     goesTo(on);
     windowHeard.resize();
-    advance(20, check);
     for (const name of sizes.values()) {
       const m = (MOVES[name] = films[name]);
       vm.runInContext('dress', context)(cat.pic, name);
@@ -3092,10 +3096,10 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   advance(40_000, watchTower);
   assert.equal(up().length, 5, 'and a fifth finds a place too');
   apart();
-  for (const scale of SCALES) { // on whole pixels of any screen: with a part of one under its paws, the row below in its film would show there
+  for (const [i, scale] of SCALES.entries()) { // on whole pixels of any screen: with a part of one under its paws, the row below in its film would show there
     context.devicePixelRatio = scale;
-    windowHeard.resize();
-    advance(20, watchTower);
+    if (i % 2) windowHeard.resize();
+    else advance(2000, watchTower); // the page is not told of a screen that is as wide as the last one, and finds out as soon as somebody moves
     for (const cat of up()) {
       const high = -scale * /,(.+)px,0\)$/.exec(cat.el.style.transform)[1];
       assert.ok(Math.abs(high - Math.round(high)) < 0.02 && high < cat.up * scale + 0.02 && high > cat.up * scale - 1, `${cat.up} points up it stands on ${high} pixels at ${scale}`);

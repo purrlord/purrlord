@@ -3120,9 +3120,22 @@ class Cat {
    the transform makes it as large as the cat is. The window is rounded down, and on both sides alike: turned around, a
    cat stays where it is. */
 const RIM = 1;
-let grain = devicePixelRatio; // pixels a point, as the films are laid out for: see rescales()
+let ratio = devicePixelRatio; // what the web view said when the films were laid out,
+let grain = grains(); // and how many pixels a point was: see rescales()
 const dots = (points) => Math.floor(points * grain + 0.01) / grain; // as much of it as is whole pixels
 const pane = ({ w, h }) => [2 * dots(w / 2 - RIM), dots(h - RIM)];
+/* How many pixels of the screen make a point: its own scale times how large the cats are. WebKit leaves the second out
+   before Safari 26.5. But it lays out in 64ths of a pixel, and the length here comes down to a single one of them for every
+   size from 0.8 to 1.5: how many points that is tells the size. */
+function grains() {
+  if (devicePixelRatio % 1 || !window.__TAURI__ || !/^Apple/.test(navigator.vendor)) return devicePixelRatio;
+  const el = document.createElement('i');
+  Object.assign(el.style, { position: 'absolute', width: '0.02px' });
+  stage.append(el);
+  const { width } = el.getBoundingClientRect();
+  el.remove();
+  return devicePixelRatio / (64 * width || 1);
+}
 /* How many pixels of the screen a frame is laid out with: as many as it has. But a layer that is wider than 2048 points
    WebKit draws in pieces, again and again as the film runs, and on an ordinary screen, with fewer than 1.5 pixels a point at
    every size of the cats, nearly every second film would be as wide as that. So there it is as many as the frame takes up,
@@ -3150,7 +3163,9 @@ function winds(el, m, frame, across) {
 }
 /* The strip came to a screen of another scale, or the cats have another size now: every film is laid out for that. */
 function rescales() {
-  grain = devicePixelRatio;
+  const was = grain;
+  [ratio, grain] = [devicePixelRatio, grains()];
+  if (grain === was) return;
   for (const cat of cats.values()) {
     if (cat.up && !cat.arc) cat.put(cat.x);
     const { pic, move, frame, across } = cat;
@@ -3333,7 +3348,7 @@ const patience = (times) => OOPS * 2 ** Math.min(times, 3); // until a picture i
 
 function everybody() {
   const now = performance.now();
-  if (grain !== devicePixelRatio) rescales();
+  if (ratio !== devicePixelRatio) rescales();
   let soon = Math.min(frolic(now), gambol(now));
   filming = [...cats.values()].some((cat) => cat.pic.film);
   for (const cat of [...cats.values()]) {
@@ -3496,8 +3511,8 @@ function reseat() {
   }
 }
 window.addEventListener('resize', () => {
+  rescales(); // those that hold still too
   reseat();
-  poke(); // those that hold still are to be laid out anew too, if the screen is another one: see rescales()
 });
 
 /* Another place for all of them was chosen: seats and furniture that were moved by hand are forgotten, and everybody goes to its new
