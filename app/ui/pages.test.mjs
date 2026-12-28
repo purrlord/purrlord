@@ -293,6 +293,11 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   const coats = (kit) => ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'].map((coat) => `loaf-${coat}${kit}`);
   assert.deepEqual($$('#coats i').map((el) => drawn(el, context)), coats(''));
   assert.deepEqual($$('#coats label').map((el) => el.textContent), ['tabby', 'calico', 'cheese', 'tuxedo', 'black', 'gray', 'white'].map((coat) => words.menu[coat]));
+  // Each coat was drawn on its own, but among those that lie the same way none is smaller than the rest: the calico was, by a tenth.
+  for (const alike of [coats(''), coats('kit'), ['sleep-calico', 'sleep-cheese']]) {
+    const wide = alike.map((name) => context.STILLS[name][2]);
+    assert.ok(Math.max(...wide) < 1.08 * Math.min(...wide), `${alike}: ${wide}`);
+  }
 
   // Another one.
   pick('cat', 'c4').takes();

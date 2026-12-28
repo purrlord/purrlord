@@ -28,6 +28,9 @@ POSES = {
     "sleep": ("sleep-flow", "sleep-flow", 0.8),
     "loaf": ("bread-flow", "loaf-flow", 0.7),
 }
+# The calico was drawn a tenth smaller in these than the others in theirs, head and body, and where they lie side by side one sees
+# it. It is made up for here and not in the films: on the strip her loaf is as large as what she does before and after it.
+LARGER = {"calico-sleep-flow": 1.1, "calico-bread-flow": 1.1}
 ONE = {
     "sits": ("cheese-rump-flow", 0),
     "codes": ("tabby-code-flow", 0),
@@ -95,7 +98,8 @@ def cats():
         for kit in (False, True):
             for coat in COATS:
                 who = f"{coat}{'kit' if kit else ''}"
-                im, off = still(f"{who}-{kitten if kit else grown}", 0, by)
+                film = f"{who}-{kitten if kit else grown}"
+                im, off = still(film, 0, by * LARGER.get(film, 1))
                 row.append((im, left))
                 at[f"{pose}-{who}"] = [left // 2, top // 2, im.width // 2, im.height // 2, off]
                 left += im.width + GAP
@@ -110,7 +114,7 @@ def cats():
     lines = "".join(f"  '{name}': {json.dumps(place)},\n" for name, place in at.items())
     (OUT / "cats.js").write_text(
         "/* Written by tools/stills.py: where each cat is on cats.webp, in points as it was cut: [left, top, wide, high], and how far its\n"
-        "   middle is right of the middle of its film. `cut` is how large that was, 1 being as on the strip. */\n"
+        "   middle is right of the middle of its film. `cut` is how large that was, 1 being as on the strip, but for those that are LARGER. */\n"
         f"window.STILLS = {{\n  sheet: [{sheet.width // 2}, {sheet.height // 2}],\n  cut: {json.dumps({pose: by for pose, (_, _, by) in POSES.items()})},\n{lines}}};\n",
         encoding="utf-8",
     )
