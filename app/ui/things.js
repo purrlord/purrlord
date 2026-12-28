@@ -200,9 +200,14 @@ function inside(thing, x) {
    was in vain: in the demo the line may be gone for a moment, and a piece without its picture would be missing until the page is
    loaded again. So it is asked for here as well, which is one and the same request. If it does not come, or nobody answers, it is
    asked for again, less and less often, as the films are: see misses() in cats.js. That is under another address each time, as the
-   browser stays with what has become of the last one. `found` is given the picture, and how often it was asked for before. */
-const SILENT = 12; // times as long as after a refusal, until it is asked for again without any answer: on a slow line it may just take its time
+   browser stays with what has become of the last one, and once for all who want it. `found` is given the picture, and how often it
+   was asked for before. */
+const SILENT = 60; // times as long as after a refusal, until it is asked for again without any answer: on a slow line it may just take its time, and a second one would only make that longer
+const sought = new Map(); // address -> what to do with the picture, of all who wait for it
 function seeks(at, found) {
+  if (sought.has(at)) return void sought.get(at).push(found);
+  const waiting = [found];
+  sought.set(at, waiting);
   let [times, next, here] = [0, 0, false];
   const again = (ms) => {
     clearTimeout(next);
@@ -214,7 +219,8 @@ function seeks(at, found) {
       if (here) return; // the one that was asked for after it was faster
       here = true;
       again();
-      found(img, nth);
+      sought.delete(at);
+      for (const each of waiting) each(img, nth);
     };
     img.onerror = () => {
       say({ pictures: [[at, 'missing']] });

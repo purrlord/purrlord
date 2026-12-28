@@ -10590,9 +10590,11 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   // again, less and less often, and is there as soon as it can be had. Where all come, as in the app, each is asked for once, and nothing goes on.
   const asks = new Map(); // what was asked for: name -> its addresses, and when each was first asked for
   let back = 0; // until then it is all refused
+  let refused = 0; // so often
   const counts = { test(at) {
     const [name] = /(prop-|menu|patch|toy)[\w-]*/.exec(at) || [];
     if (!name) return false;
+    if (now < back) refused++;
     if (!asks.has(name)) asks.set(name, new Map());
     if (!asks.get(name).has(at)) asks.get(name).set(at, now);
     return now < back;
@@ -10639,6 +10641,23 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   assert.deepEqual(worn(run), PIECES.map((name) => `${name}?3`).sort(), 'under another address each time, as a browser stays with what has become of the last one');
   assert.deepEqual([unknown(run), timers.size], [0, 0], 'and it is known what can be taken hold of');
 
+  // It is put up and away again and again meanwhile, and is still asked for once at a time for all of them.
+  back = now + 600_000;
+  run = await opened();
+  advance(60_000);
+  const often = () => {
+    refused = 0;
+    advance(80_000);
+    return refused;
+  };
+  const once = often();
+  assert.ok(once >= PIECES.length * 9 && once <= PIECES.length * 11, `each of ${PIECES.length} every eight seconds: ${once}`);
+  run('for (let i = 0; i < 20; i++) for (const kind of [...things.keys()]) { clear(kind); raise(kind); }');
+  assert.equal(often(), once);
+  advance(400_000);
+  assert.ok(worn(run).every((name) => /\?\d+$/.test(name)), 'and those that are there now have it when it comes');
+  assert.deepEqual([worn(run).length, unknown(run), timers.size], [PIECES.length, 0, 0]);
+
   // Nobody answers for one of them. It is asked for once more, and what comes first is shown: that, or the first one after all.
   for (const first of [false, true]) {
     from = now;
@@ -10646,10 +10665,10 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     if (first) unread.add('sprites/prop-tower.webp?1');
     run = await opened();
     assert.equal(unknown(run), 1);
-    advance(11_400);
+    advance(59_400);
     assert.deepEqual(after('prop-tower', from), [0], 'on a slow line it may just take its time');
     advance(200);
-    assert.deepEqual(after('prop-tower', from), [0, 12]);
+    assert.deepEqual(after('prop-tower', from), [0, 60]);
     assert.deepEqual([unknown(run), timers.size > 0], first ? [1, true] : [0, false]);
     unread.clear();
     awaited.get('sprites/prop-tower.webp')();
@@ -10657,7 +10676,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.deepEqual([unknown(run), timers.size], [0, 0]);
     awaited.get('sprites/prop-tower.webp?1')?.();
     advance(600_000);
-    assert.deepEqual(after('prop-tower', from), [0, 12], 'one of them is enough');
+    assert.deepEqual(after('prop-tower', from), [0, 60], 'one of them is enough');
     awaited.clear();
   }
 
