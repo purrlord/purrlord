@@ -3080,7 +3080,7 @@ class Cat {
       if (on > laps / 2) on -= laps; // or it is a step back
       this.frame = frame;
       if (this.on && this.on.thing.ring && turn) roll(this.on.thing, (this.flip ? -turn : turn) * on);
-      if (across) this.pic.film.style.transform = `translate(${-(frame % across) * m.w - RIM}px,${-Math.floor(frame / across) * m.h - RIM}px)${m.px ? ` scale(${2 / m.px})` : ''}`;
+      if (across) winds(this.pic, m, frame, across);
       else this.pic.style.backgroundPositionX = `${-frame * m.w}px`;
     }
   }
@@ -3116,6 +3116,14 @@ class Cat {
    smaller at the top and at the sides than a frame is: the paws stand on the bottom edge of theirs, and a line of them
    would show over the head of the cat in the row below. */
 const RIM = 1;
+/* Puts the frame that is due behind that window. Where a point is not a whole number of pixels, as on a screen at 125 %, that
+   line comes two points far: then the window is another point smaller as long as there is nothing of the cat up there. */
+function winds(el, m, frame, across) {
+  const brow = devicePixelRatio % 1 && m.h - m.tall[frame] >= 2 * RIM ? 2 * RIM : RIM;
+  const high = `${m.h - brow}px`;
+  if (el.style.height !== high) el.style.height = high;
+  el.film.style.transform = `translate(${-(frame % across) * m.w - RIM}px,${-Math.floor(frame / across) * m.h - brow}px)${m.px ? ` scale(${2 / m.px})` : ''}`;
+}
 /* A picture that is no layer: the same for a film, which is in rows. */
 function turnTo(el, move, frame) {
   const { w, h, cols = Infinity } = MOVES[move];

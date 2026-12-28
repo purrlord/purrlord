@@ -1449,6 +1449,18 @@ for (const name of reels['tabby-code']) {
   assert.ok(Math.abs(pace - 24) < 0.2, `twenty-four a second: ${pace.toFixed(2)}`);
   assert.ok(filmed.pic.film !== sheet && sheet.src === '' && !filmed.pic.children.includes(sheet), 'let go of when the cat does something else');
 }
+{ // Where a point is no whole number of pixels, the window leaves out another point at the top, but never a bit of the cat.
+  const winds = vm.runInContext('winds', context);
+  const seen = (dots, frame) => {
+    context.devicePixelRatio = dots;
+    const pic = { style: {}, film: { style: {} } };
+    winds(pic, { w: 160, h: 126, tall: [120, 125, 124, 126] }, frame, 2);
+    return `${pic.style.height} ${pic.film.style.transform}`;
+  };
+  assert.deepEqual([seen(1, 0), seen(2, 0), seen(1.25, 0), seen(1.5, 2)], ['125px translate(-1px,-1px)', '125px translate(-1px,-1px)', '124px translate(-1px,-2px)', '124px translate(-1px,-128px)'], 'two points where there is room for them');
+  assert.deepEqual([seen(1.25, 1), seen(1.75, 3)], ['125px translate(-161px,-1px)', '125px translate(-161px,-127px)'], 'and one where an ear is in the second');
+  context.devicePixelRatio = 2;
+}
 until(filmed, 'tabby-code-2'); // there is no film of that one
 assert.ok(!filmed.pic.film && !filmed.pic.classList.contains('reel') && filmed.pic.style.backgroundImage.startsWith('url('), 'and a drawn one is a background again');
 
