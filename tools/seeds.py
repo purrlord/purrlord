@@ -22,7 +22,7 @@ work.mkdir(parents=True)
 for f in ui.iterdir():
     if f.is_file():
         shutil.copy2(f, work / f.name)
-for folder in ('sprites', 'keeps', 'words'):
+for folder in ('sprites', 'large', 'keeps', 'stills', 'words'):
     (work / folder).symlink_to(ui / folder)
 text = (work / 'test.mjs').read_text()
 assert text.count('let seed = 7;') == 1
