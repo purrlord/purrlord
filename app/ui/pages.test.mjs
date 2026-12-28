@@ -559,6 +559,41 @@ for (const lang of LANGUAGES) for (const name of ['settings', 'help', 'first', '
   assert.ok(context.acts('cheese-greet-flow').at(-1).far > 0, 'one that is fond of you comes nearer');
 }
 
+{ // A strip with more pixels is dyed as the one of the strip is: what is counted in pixels there is counted in more of them. A whisker in dark fur is
+  // no patch of pale fur in the one or the other, and the line round a white cat is a pixel wide, with a softer one inside of it.
+  const { context } = await opens('profiles', 'en', {}, HOME());
+  const [w, h] = [64, 48];
+  const inDye = (coat, by) => {
+    const data = new Uint8ClampedArray(4 * w * h * by ** 2);
+    const spots = data.length / 4;
+    for (let n = 0; n < spots; n++) {
+      const [x, y] = [n % (w * by), Math.floor(n / (w * by))].map((each) => Math.floor(each / by));
+      if (x < 8 || x >= 56 || y < 8 || y >= 40) continue; // nothing is drawn there
+      data.set([...(x >= 40 ? [236, 229, 220] : y === 16 && x >= 12 ? [214, 208, 200] : [40, 38, 36]), 255], 4 * n);
+    }
+    context.dyes(data, w * by, h * by, vm.runInContext(`DYES.${coat}`, context), new Uint8Array(spots), by);
+    return (x, y) => data[4 * (Math.floor(y * by) * w * by + Math.floor(x * by))]; // how red it is, which here goes by how light
+  };
+  for (const coat of ['black', 'gray', 'white']) {
+    const [small, large] = [inDye(coat, 1), inDye(coat, 2)];
+    for (const [what, x, y] of [['the whisker', 20, 16], ['dark fur', 20, 30], ['pale fur', 50, 24]]) {
+      assert.ok(Math.abs(small(x, y) - large(x, y)) <= 4, `${what} of a ${coat} one: ${small(x, y)} and ${large(x, y)}`);
+    }
+  }
+  const line = inDye('white', 2);
+  assert.ok(line(8, 30) < line(8.5, 30) - 40 && line(8.5, 30) < line(12, 30), `${[8, 8.5, 9, 9.5, 10, 12].map((x) => line(x, 30))}`);
+
+  // It is another picture than the small one, and kept under a name of its own.
+  const asked = [];
+  const strips = { window: { MOVES: {} }, OffscreenCanvas: class {}, URL: { createObjectURL: ({ of }) => `blob:${of}` }, setTimeout: () => 0, clearTimeout() {} };
+  const later = vm.createContext({ ...strips, tells: (...one) => (asked.push(one), { of: `${one[2]}/${one[1]}`, size: 1 }) });
+  vm.runInContext(`${read('dye.js')}\ntints = async (...one) => vatted(filed(...one), tells(...one));`, later);
+  for (const how of ["'black', 'tuxedo-a'", "'black', 'tuxedo-a', 'large'", "'black', 'tuxedo-a'", "'black', 'tuxedo-a', 'large'"]) {
+    assert.equal(await vm.runInContext(`dyed(${how})`, later), how.includes('large') ? 'blob:large/tuxedo-a' : 'blob:sprites/tuxedo-a');
+  }
+  assert.deepEqual(asked, [['black', 'tuxedo-a', 'sprites'], ['black', 'tuxedo-a', 'large']], 'each is dyed once');
+}
+
 { // An old web view cannot dye: the one that the coat is dyed from stands there, as on the strip.
   const { $, heard } = await opens('profiles', 'en', {}, HOME(), { dyes: false });
   for (const [coat, kit, src] of [['black', false, 'tuxedo-rump-flow'], ['white', true, 'tuxedokit-rump-flow'], ['calico', false, 'calico-rump-flow']]) {

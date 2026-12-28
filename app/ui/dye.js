@@ -62,7 +62,7 @@ const DEEP = [0.6, 0.9]; // so much of the fur round about is pale, and it is th
 const PINK = [21, 33]; // more red than green by so much is the beginning of pink. A bare belly and the shine of a bowl stay below it
 const ROSE = [48, 88]; // and so light it is for that: what is darker is brown fur
 const [EYE, THING] = [40, 128]; // what the numbers of a keep mean: from the first on it is an eye, from the second on a thing, or glass
-const LINED = [0.8, 0.3]; // so much of its colour the line has in the outermost pixel, and in the one beside it
+const LINED = [0.8, 0.3]; // so much of its colour the line has in the outermost pixel, and in the one beside it, or the two in a large strip
 const SHEEN = [0.6, 0.35]; // and the light on black fur
 const BLOCK = 4; // what is round about is counted in blocks of so many pixels each way
 
@@ -81,19 +81,19 @@ function scale(steps) {
 
 /* How much of what is round about is pale fur, and how much is anything at all, from 0 to 1, in blocks, `across` of them in
    a row. */
-function patches(data, w, h) {
-  const across = Math.ceil(w / BLOCK) + 1;
-  const down = Math.ceil(h / BLOCK) + 1;
-  const share = Float32Array.from({ length: 256 }, (_, v) => ramp(v, PALE) / BLOCK ** 2);
+function patches(data, w, h, block) {
+  const across = Math.ceil(w / block) + 1;
+  const down = Math.ceil(h / block) + 1;
+  const share = Float32Array.from({ length: 256 }, (_, v) => ramp(v, PALE) / block ** 2);
   let pale = new Float32Array(across * down);
   let any = new Float32Array(across * down);
   for (let y = 0, i = 0; y < h; y++) {
-    const row = across * Math.floor(y / BLOCK);
+    const row = across * Math.floor(y / block);
     for (let x = 0; x < w; x++, i += 4) {
       if (data[i + 3] < 128) continue;
-      const at = row + Math.floor(x / BLOCK);
+      const at = row + Math.floor(x / block);
       pale[at] += share[(77 * data[i] + 150 * data[i + 1] + 29 * data[i + 2]) >> 8];
-      any[at] += 1 / BLOCK ** 2;
+      any[at] += 1 / block ** 2;
     }
   }
   const softly = (some, step) => some.map((v, i) => (v * 2 + (some[i - step] || 0) + (some[i + step] || 0)) / 4); // a block and its two neighbours
@@ -103,12 +103,12 @@ function patches(data, w, h) {
 
 /* The line round a white cat, or the light on the edge of a black one. It is no part of dyes, which gets slow when there is
    more in it: a web view makes only what is short enough fast. */
-function edges(data, w, keep, eye, colour, much, lighter) {
+function edges(data, w, keep, eye, colour, much, lighter, deep) {
   const there = (n) => (n < 0 || n >= keep.length ? 255 : data[4 * n + 3]);
   const round = (n, step) => Math.min(there(n - step), there(n + step), there(n - step * w), there(n + step * w));
   for (let n = 0; n < keep.length; n++) {
     if (!data[4 * n + 3] || eye[n] || keep[n] > THING) continue;
-    const far = round(n, 2);
+    const far = round(n, deep);
     const near = round(n, 1);
     if (far + near === 510) continue; // there is fur on all sides
     const edge = Math.max(much[0] * (255 - near), much[1] * (255 - far)) / 255;
@@ -120,10 +120,12 @@ function edges(data, w, keep, eye, colour, much, lighter) {
 }
 
 /* Dyes the pixels of a strip, four numbers each, `w` in a row. `keep` has a number for each pixel, see tools/keeps.py: an
-   EYE, or from THING on how much is left as it is, and 0 is fur. */
-function dyes(data, w, h, scales, keep) {
+   EYE, or from THING on how much is left as it is, and 0 is fur. `by`: with so many times the pixels each way of the strip
+   in `sprites/`, all that is counted in pixels here is counted in more of them. */
+function dyes(data, w, h, scales, keep, by = 1) {
+  const block = Math.round(BLOCK * by);
   const [dark, rim, pale, pink, eyes] = [scales.dark, scales.rim, scales.pale, scales.pink, scales.eyes].map(scale);
-  const round = patches(data, w, h);
+  const round = patches(data, w, h, block);
   const { across } = round;
   const eye = new Uint8Array(w * h); // how many of a pixel and the eight round it are in an eye: its edge is soft
   for (let n = 0; n < keep.length; n++) {
@@ -131,9 +133,9 @@ function dyes(data, w, h, scales, keep) {
     for (let row = n - w; row <= n + w; row += w) for (let at = row - 1; at <= row + 1; at++) eye[at]++;
   }
   const [palely, anything] = [new Float32Array(across), new Float32Array(across)]; // of the blocks above and below, as much as there is of each in a row
-  const offs = Float32Array.from({ length: w }, (_, x) => Math.max(0, (x + 0.5) / BLOCK - 0.5));
+  const offs = Float32Array.from({ length: w }, (_, x) => Math.max(0, (x + 0.5) / block - 0.5));
   for (let y = 0, i = 0, n = 0; y < h; y++) {
-    const off = Math.max(0, (y + 0.5) / BLOCK - 0.5);
+    const off = Math.max(0, (y + 0.5) / block - 0.5);
     const above = Math.floor(off) * across;
     const lower = off - Math.floor(off);
     for (let k = 0; k < across; k++) {
@@ -167,8 +169,9 @@ function dyes(data, w, h, scales, keep) {
     }
   }
   const { line, sheen } = scales;
-  if (line) edges(data, w, keep, eye, line, LINED, false);
-  if (sheen) edges(data, w, keep, eye, sheen, SHEEN, true);
+  const deep = Math.round(2 * by); // the outermost pixel is one in a large strip too: two of them are a hard line
+  if (line) edges(data, w, keep, eye, line, LINED, false, deep);
+  if (sheen) edges(data, w, keep, eye, sheen, SHEEN, true, deep);
   return data;
 }
 
@@ -206,6 +209,7 @@ const VAT = 8e6; // bytes
 const VAT_RESTS = 600_000; // ms
 const vat = new Map(); // name -> the strip, as a file. The one that was asked for longest ago is the first
 let vatRests = 0;
+const filed = (coat, name, folder) => (folder === 'sprites' ? '' : `${folder}/`) + its(coat, name); // the name it has there
 
 /* Keeps one, and gives it an address. */
 function vatted(name, blob) {
@@ -225,25 +229,26 @@ function vatted(name, blob) {
 /* A strip of the cat a coat is dyed from, in that coat, as a picture with an address of its own. The dyeing is
    done beside the page, by a worker that runs this same file, so that no cat stops for it, and the worker is let go of when
    it has had nothing to do for a while. A strip is large while it is dyed: so they are dyed one after the other. Whoever
-   asked for one lets go of its address with URL.revokeObjectURL. */
+   asked for one lets go of its address with URL.revokeObjectURL. `folder`: where its picture is, see stage.js. */
 const DYER_REST = 1000; // ms
 let dyer = null;
 let dyerRests = 0;
 let dyeing = null; // what to do when the strip the worker has is done, and when it cannot be
 const dyeings = []; // those that were asked for, the one that is being dyed at the head
 
-function dyed(coat, name) {
-  const had = vat.get(its(coat, name));
-  if (had) return Promise.resolve(vatted(its(coat, name), had));
-  const made = new Promise((...ways) => dyeings.push({ coat, name, ways }));
+function dyed(coat, name, folder = 'sprites') {
+  const as = filed(coat, name, folder);
+  const had = vat.get(as);
+  if (had) return Promise.resolve(vatted(as, had));
+  const made = new Promise((...ways) => dyeings.push({ coat, name, folder, ways }));
   if (dyeings.length === 1) dyesOn();
   return made;
 }
 
 async function dyesOn() {
   while (dyeings.length) {
-    const [{ coat, name, ways }] = dyeings;
-    await tints(coat, name).then(...ways);
+    const [{ coat, name, folder, ways }] = dyeings;
+    await tints(coat, name, folder).then(...ways);
     dyeings.shift();
   }
 }
@@ -254,7 +259,7 @@ function hurries(move) {
   if (i > 1) dyeings.splice(1, 0, ...dyeings.splice(i, 1));
 }
 
-async function tints(coat, name) {
+async function tints(coat, name, folder) {
   const read = async (src) => {
     const img = new Image();
     img.src = src;
@@ -265,7 +270,7 @@ async function tints(coat, name) {
   };
   clearTimeout(dyerRests);
   try {
-    const both = await Promise.all([read(`sprites/${name}.webp`), read(`keeps/${name}.webp`)]);
+    const both = await Promise.all([read(`${folder}/${name}.webp`), read(`keeps/${name}.webp`)]);
     if (!dyer) {
       dyer = new Worker('dye.js');
       dyer.onmessage = ({ data }) => dyeing?.[data.blob ? 0 : 1](data);
@@ -277,7 +282,7 @@ async function tints(coat, name) {
     const { from, ...scales } = DYES[coat];
     const here = new Promise((...ways) => (dyeing = ways));
     dyer.postMessage({ scales: { ...scales, ...(name.startsWith(`${from}kit-`) && KITS[coat]) }, both }, both);
-    return vatted(its(coat, name), (await here).blob);
+    return vatted(filed(coat, name, folder), (await here).blob);
   } finally {
     dyeing = null;
     clearTimeout(dyerRests);
@@ -294,18 +299,20 @@ const wrung = (pixels) => void pixels.data.buffer.transfer?.(0);
 async function soaked({ data: { scales, both } }) {
   try {
     const { width, height } = both[0];
+    const by = width / both[1].width; // there is one keep for a strip, as large as that in sprites/ is
     const canvas = new OffscreenCanvas(width, height);
     const pen = canvas.getContext('2d', { willReadFrequently: true });
+    pen.imageSmoothingEnabled = false; // halfway from a thing to the fur beside it is the number of an eye
     const [keep, strip] = both.reverse().map((picture) => {
       pen.clearRect(0, 0, width, height);
-      pen.drawImage(picture, 0, 0);
+      pen.drawImage(picture, 0, 0, width, height);
       picture.close();
       return pen.getImageData(0, 0, width, height);
     });
     const first = new Uint8Array(width * height); // a keep is gray: one of its three colours is enough
     for (let n = 0; n < first.length; n++) first[n] = keep.data[4 * n];
     wrung(keep);
-    dyes(strip.data, width, height, scales, first);
+    dyes(strip.data, width, height, scales, first, by);
     pen.putImageData(strip, 0, 0);
     wrung(strip);
     const blob = await canvas.convertToBlob();
