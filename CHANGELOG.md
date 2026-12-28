@@ -15,7 +15,6 @@ What changed for people who use Purrlord, newest first. Versions follow [Semanti
 - A kitten that sits in the way of another cat in a game gets up and steps aside. It used to slide along as it sat
 - A tuxedo, black, gray or white cat that thinks at its laptop sits on the floor, and no longer a little above it. The eyes of a white one that washes with a hind leg in the air are no longer blue spots
 - On a computer set to reduce motion, the cats in the help held still even when you had them move in Purrlord. All the windows go by what you chose in the app now
-- On Windows, a faint short line no longer stands over the head of a cat. It did on screens set to 125, 150 or 175 %, and with smaller or larger cats
 - With larger text set in Windows, the windows are larger too. In a contrast theme the bubble of a cat that waits for you is still yellow, the others have an edge, and the menu of a cat shows its hearts and what is chosen
 
 ## 1.2.1 (2026-12-26)
