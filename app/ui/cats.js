@@ -3080,7 +3080,7 @@ class Cat {
       if (on > laps / 2) on -= laps; // or it is a step back
       this.frame = frame;
       if (this.on && this.on.thing.ring && turn) roll(this.on.thing, (this.flip ? -turn : turn) * on);
-      if (across) this.pic.film.style.transform = `translate(${-(frame % across) * m.w - RIM}px,${-Math.floor(frame / across) * m.h - RIM}px)${m.px ? ` scale(${2 / m.px})` : ''}`;
+      if (across) winds(this.pic, m, frame, across);
       else this.pic.style.backgroundPositionX = `${-frame * m.w}px`;
     }
   }
@@ -3111,24 +3111,52 @@ class Cat {
   }
 }
 
-/* Gives an element the picture of a move, its bottom at the ground and its middle at the cat's. A film is a layer
-   of its own inside the element, and is let go of when the element shows something else. The window on it is a point
-   smaller at the top and at the sides than a frame is: the paws stand on the bottom edge of theirs, and a line of them
-   would show over the head of the cat in the row below. */
+/* A film is a layer behind a window that is a point smaller at the top and at the sides than a frame is, or a little
+   more: the paws stand on the bottom edge of theirs, and a line of them would show over the head of the cat in the row
+   below. Both are laid out in whole pixels of the screen, of which a point may be 1.3. What is not whole a web view
+   rounds, and draws a film out for it: its last rows and columns were up to a pixel off their places, that line was seen
+   after all, and the cat hopped from one row to the next. So a pixel of the film is laid out as one of the screen, and
+   the transform makes it as large as the cat is. The window is rounded down, and on both sides alike: turned around, a
+   cat stays where it is. */
 const RIM = 1;
+let grain = devicePixelRatio; // pixels a point, as the films are laid out for: see rescales()
+const dots = (points) => Math.floor(points * grain + 0.01) / grain; // as much of it as is whole pixels
+const pane = ({ w, h }) => [2 * dots(w / 2 - RIM), dots(h - RIM)];
+const swells = ({ px = 2 }) => grain / px; // so much larger than it is laid out is a film drawn
+function sizes(el, m, across) {
+  const [wide, high] = pane(m);
+  Object.assign(el.style, { width: `${wide}px`, height: `${high}px`, left: `${-wide / 2}px` });
+  Object.assign(el.film.style, { width: `${(m.w * across) / swells(m)}px`, height: `${(m.h * Math.ceil(m.n / across)) / swells(m)}px` });
+}
+/* Puts the frame that is due behind the window. Drawn larger than it is, a film would be blended with the row below along
+   the lower edge: so it lies lower by half of what a pixel of it is more than one of the screen, some tenths of a point. */
+function winds(el, m, frame, across) {
+  const [wide, high] = pane(m);
+  const x = (frame % across) * m.w + (m.w - wide) / 2;
+  const y = Math.floor(frame / across) * m.h + m.h - high - Math.max(0, swells(m) - 1) / 2 / grain;
+  el.film.style.transform = `translate(${-x}px,${-y}px) scale(${swells(m)})`;
+}
+/* The strip came to a screen of another scale, or the cats have another size now: every film is laid out for that. */
+function rescales() {
+  grain = devicePixelRatio;
+  for (const cat of cats.values()) {
+    const { pic, move, frame, across } = cat;
+    if (!pic.film) continue;
+    sizes(pic, MOVES[move], across);
+    winds(pic, MOVES[move], frame, across);
+  }
+}
 /* A picture that is no layer: the same for a film, which is in rows. */
 function turnTo(el, move, frame) {
   const { w, h, cols = Infinity } = MOVES[move];
   el.style.backgroundPositionX = `${-(frame % cols) * w}px`;
   if (cols < Infinity) el.style.backgroundPositionY = `${-Math.floor(frame / cols) * h}px`;
 }
+/* Gives an element the picture of a move, its bottom at the ground and its middle at the cat's. A film is a layer
+   of its own inside the element, and is let go of when the element shows something else. */
 function dress(el, move, across = MOVES[move].cols) {
   const m = MOVES[move];
   const { style } = el;
-  const rim = across ? RIM : 0;
-  style.width = `${m.w - 2 * rim}px`;
-  style.height = `${m.h - rim}px`;
-  style.left = `${rim - m.w / 2}px`;
   if (el.film) {
     el.film.remove();
     el.film.src = ''; // or the web view would keep it
@@ -3146,13 +3174,12 @@ function dress(el, move, across = MOVES[move].cols) {
     el.film = new Image();
     el.film.decoding = 'sync'; // it has been read: it is there at once
     if (at) el.film.src = at;
-    const size = sharp(move) / 2; // a strip with fewer pixels is laid out that much smaller and scaled up as it is moved: so its layer is smaller too
-    el.film.style.width = `${m.w * across * size}px`;
-    el.film.style.height = `${m.h * Math.ceil(m.n / across) * size}px`;
+    sizes(el, m, across);
     el.append(el.film);
     style.backgroundImage = 'none';
     return;
   }
+  Object.assign(style, { width: `${m.w}px`, height: `${m.h}px`, left: `${-m.w / 2}px` });
   style.backgroundImage = at ? `url(${at})` : 'none';
   style.backgroundSize = `${m.w * (m.cols || m.n || 8)}px ${m.h * (m.cols ? Math.ceil((m.n || 8) / m.cols) : 1)}px`;
   style.backgroundPositionY = '';
@@ -3293,6 +3320,7 @@ const patience = (times) => OOPS * 2 ** Math.min(times, 3); // until a picture i
 
 function everybody() {
   const now = performance.now();
+  if (grain !== devicePixelRatio) rescales();
   let soon = Math.min(frolic(now), gambol(now));
   filming = [...cats.values()].some((cat) => cat.pic.film);
   for (const cat of [...cats.values()]) {
@@ -3454,7 +3482,10 @@ function reseat() {
     if (cat.prop) cat.prop.style.transform = cat.el.style.transform; // what it sits at comes along
   }
 }
-window.addEventListener('resize', reseat);
+window.addEventListener('resize', () => {
+  reseat();
+  poke(); // those that hold still are to be laid out anew too, if the screen is another one: see rescales()
+});
 
 /* Another place for all of them was chosen: seats and furniture that were moved by hand are forgotten, and everybody goes to its new
    one, a kitten after its parent. Who is on the furniture or in a game goes there when it is done with that. */

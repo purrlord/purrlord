@@ -1436,6 +1436,34 @@ assert.ok(Math.abs(weighs('tabby-code-flow') - 16.128) < 0.001 && Math.abs(weigh
 send('work');
 const filmed = cats.get('s0');
 assert.equal(filmed.coat, 'tabby');
+const SCALES = [2, 1.25, 1.3, 0.8, 1, 1.2, 1.4, 1.5, 1.6, 1.625, 1.75, 1.95, 2.275, 2.6].map(Math.fround); // pixels a point, as a web view says it: the screen's own times how large the cats are
+/* Looks whether a frame is behind its window so that nothing of the others around it shows. A web view makes whole pixels
+   of what is laid out, and draws a film out for that: so it has to be whole by itself, a pixel of the film for one of the
+   screen, and the window too. And that is the same for every frame, or the cat would hop. `film` and `screen` are a pixel
+   of either, in points. */
+const windows = new Map();
+const behind = (pic, { w, h, px = 2, n, cols }, frame) => {
+  const [scale, film, screen] = [context.devicePixelRatio, 1 / px, 1 / context.devicePixelRatio];
+  const here = `frame ${frame} of ${w} by ${h} at ${scale}`;
+  const whole = (points) => Math.abs(points * scale - Math.round(points * scale)) < 0.02;
+  const { width, height, transform } = pic.film.style;
+  const [x, y, by] = /^translate\((.+?)px,(.+?)px\)(?: scale\((.+)\))?$/.exec(transform).slice(1).map((each = 1) => Number(each));
+  for (const [laid, all] of [[parseFloat(width), w * cols], [parseFloat(height), h * Math.ceil(n / cols)]]) {
+    assert.ok(Math.abs(laid * scale - all * px) < 0.02, `${here}: ${all * px} pixels of the film are laid out as ${laid * scale} of the screen`);
+    assert.ok(Math.abs(laid * by - all) < 0.02, `${here}: it is drawn ${laid * by} points large, and not ${all}`);
+  }
+  const [wide, high, left] = ['width', 'height', 'left'].map((side) => parseFloat(pic.style[side]));
+  assert.ok([wide, high, left].every(whole), `${here}: its window is ${[wide, high, left].map((each) => each * scale)} pixels`);
+  const [size, was] = [`${wide} ${high} ${left}`, windows.get(`${w} ${h} ${scale}`)];
+  assert.equal(size, was ?? size, `${here}: its window is another one`);
+  windows.set(`${w} ${h} ${scale}`, size);
+  const [aside, over] = [-x - (frame % cols) * w, -y - Math.floor(frame / cols) * h]; // points of the frame that are left out
+  const under = h - over - high;
+  assert.ok(left === -wide / 2 && Math.abs(2 * aside + wide - w) < 0.001, `${here}: turned around it would be somewhere else`);
+  for (const rim of [aside, over + under]) assert.ok(rim > 0.999 && rim < 1.001 + screen, `${here}: ${rim} points are left out at the side or at the top`);
+  // The middle of the last row of the screen's pixels is not below that of the film's last one, or the row after it would be blended in. The paws are there: they lose less than half a pixel of the film.
+  assert.ok(under + screen / 2 > film / 2 - 0.001 && under > -0.001 && under < film / 2, `${here}: ${under} points are left out at the bottom`);
+};
 for (const name of reels['tabby-code']) {
   for (let i = 0; i < 20_000 && filmed.move !== name; i++) advance(100, check);
   assert.equal(filmed.move, name, 'the film is shown');
@@ -1447,10 +1475,19 @@ for (const name of reels['tabby-code']) {
   const [began, showed] = [now, []];
   while (filmed.move === name && now - began < 200_000) { // it may be shown the same one again
     const { frame } = filmed;
-    if (showed.at(-1)?.frame !== frame) showed.push({ frame, at: now });
-    assert.equal(sheet.style.transform, `translate(${-(frame % 12) * 160 - 1}px,${-Math.floor(frame / 12) * 126 - 1}px)${size < 1 ? ` scale(${2 / 1.5})` : ''}`, 'the frame that is due is behind the window, as big as any');
+    if (showed.at(-1)?.frame !== frame) {
+      showed.push({ frame, at: now });
+      behind(filmed.pic, MOVES[name], frame);
+      context.devicePixelRatio = SCALES[showed.length % SCALES.length]; // the strip comes to another screen, and from the next frame on it is as if it had always been there
+      if (showed.length % 3) { // of one with another size the page is told, and does not wait for that
+        windowHeard.resize();
+        advance(0, check);
+        behind(filmed.pic, MOVES[name], filmed.frame);
+      }
+    }
     advance(5, check);
   }
+  context.devicePixelRatio = 2;
   assert.ok(showed.every(({ frame }, i) => !i || frame === (showed[i - 1].frame + 1) % 50), 'every frame in its turn, and round again without a gap');
   assert.equal(showed.at(-1).frame, 49, 'it stops where it began');
   const pace = (showed.length - 1) / ((showed.at(-1).at - showed[0].at) / 1000);
@@ -2139,6 +2176,26 @@ for (const [name, m] of Object.entries(films)) if (m.lies) {
   delete MOVES[name];
 }
 for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['roll', 'daze']) assert.ok(films[`${coat}-${way}-flow`].lies, `${coat}-${way}: how it lies is known`);
+
+{ // On every screen and in every size of the cats nothing of the frames around shows beside one: in every size of film there is.
+  const sizes = new Map(Object.entries(films).map(([name, m]) => [[m.w, m.h, m.px, Math.ceil(m.n / m.cols)].join(), name]));
+  const cat = Object.assign(Object.create(cats.values().next().value), { pic: element(), shade: element(), step: null, on: null });
+  for (const scale of [...SCALES, 2]) {
+    context.devicePixelRatio = scale;
+    windowHeard.resize();
+    advance(20, check);
+    for (const name of sizes.values()) {
+      const m = (MOVES[name] = films[name]);
+      vm.runInContext('dress', context)(cat.pic, name);
+      Object.assign(cat, { move: name, across: m.cols, frame: -1, off: 0, lies: null, down: 0 });
+      for (const frame of new Set([0, 1, m.cols - 1, m.cols, m.n - 1])) {
+        cat.show(name, frame);
+        behind(cat.pic, m, frame);
+      }
+      delete MOVES[name];
+    }
+  }
+}
 
 { // Catnip: powder falls from the pointer, the cats near it come running, and every one goes through it in its own way.
   // When it is gone one of them races about, the others lie dazed, and then they go back to what they do.
