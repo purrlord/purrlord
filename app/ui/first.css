@@ -1,9 +1,13 @@
-/* The introduction: the real strip on top, on its floor a few words about it, and the way on at the bottom. */
+/* The introduction: the real strip on top, on its floor a few words about it, and the way on at the bottom. In a larger window
+   all of that keeps together in the middle, and only the wall and the floor go on. What the words scroll in is as wide as the
+   window too, or its bar would be somewhere on the floor. */
 body {
   --high: 270px;
+  --side: max(24px, 50% - 236px); /* beside the words and the buttons */
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
+  max-height: 640px; /* or the buttons would be far under the words */
 }
 
 /* The real strip, on a page of its own: see try.html. Its cats stand 10 points in front of the wall. */
@@ -28,7 +32,7 @@ body {
 
 main {
   overflow-y: auto;
-  padding: 24px 24px 0;
+  padding: 24px var(--side) 0;
 }
 
 section {
@@ -109,7 +113,7 @@ footer {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  padding: 16px 24px 24px;
+  padding: 16px var(--side) 24px;
 }
 
 /* A button that is not for this step keeps its place, so that the paw prints stay where they are. */

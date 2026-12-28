@@ -713,6 +713,16 @@ for (const [calm, moves] of [[false, true], [true, false], [null, false]]) {
   }
 }
 
+{ // However large a window is made, what belongs together in it keeps together in the middle, as wide as the window opens.
+  const main = (name) => read(`${name}.css`).match(/^main \{([^}]*)\}/m)[1];
+  for (const [name, wide] of [['settings', 680], ['help', 680], ['profiles', 720]]) assert.match(main(name), new RegExp(`max-width: ${wide}px;\\s*margin: 0 auto;`), name);
+  // In the introduction that is what is beside the words and the buttons, for the words scroll and the strip over them is as wide as the window.
+  const css = read('first.css');
+  const [least, off] = (css.match(/--side: max\((\d+)px, 50% - (\d+)px\);/) ?? []).slice(1).map(Number);
+  assert.deepEqual([400, 520, 3008].map((wide) => Math.max(least, wide / 2 - off)), [24, 24, 24 + (3008 - 520) / 2]);
+  for (const part of ['main', 'footer']) assert.match(css, new RegExp(`^${part} \\{[^}]*padding: \\d+px var\\(--side\\) `, 'm'), part);
+}
+
 { // Its strip runs all that the strip of the app runs, keeps nothing where that keeps its own, and never asks the app.
   const scripts = [...read('index.html').matchAll(/src="([\w/]+)\.js"/g)].map(([, name]) => name);
   const added = [];

@@ -10615,6 +10615,61 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
     assert.ok(![...asks.values()].some((all) => [...all.keys()].some((at) => at.includes('#'))));
   }
   [spoilt, back] = [null, 0];
+}
+
+{ // The introduction: the real strip in a window of its own, see try.js. The words under it keep to the middle of that window,
+  // however large it is made, and so do its two cats.
+  const open = async (wide) => {
+    timers.clear();
+    [stage.children, tagWide, system.matches] = [[], 120, false];
+    const [scripts, resized] = [[], []];
+    const both = ['a', 'b'].map((id, i) => session('work', i, { id }));
+    const world = vm.createContext({
+      ...page(window), innerWidth: wide, innerHeight: 288,
+      document: { ...page(window).document, documentElement: { addEventListener() {} }, body: { append: ({ src }) => scripts.push(src) } },
+      parent: { introduces: { hello: () => ({ log: true, tags: 'full', ...said('en') }), sessions: () => both, tried() {}, shut() {} } },
+      addEventListener: (name, fn) => name === 'resize' && resized.push(fn),
+    });
+    world.window = world;
+    world.chance = vm.runInContext('Math.random', context);
+    vm.runInContext('Math.random = chance', world);
+    vm.runInContext(read('try.js'), world);
+    for (const name of scripts) loads(name, world);
+    for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done));
+    const run = (code) => vm.runInContext(code, world);
+    return {
+      run,
+      grows: (to) => { world.innerWidth = to; for (const does of resized) does(); },
+      where: () => [...run('cats').values()].map((cat) => cat.where(now) - world.innerWidth / 2),
+    };
+  };
+  const SITS = [-100, 132]; // points from the middle, as in the window as it opens
+  const coming = (where) => where().every((x, i) => x > SITS[i] + 20);
+
+  let { run, grows, where } = await open(520);
+  advance(1_000);
+  assert.ok(coming(where), `they come in from the edge of the window: ${where()}`);
+  for (const wide of [3008, 1441, 1920, 520]) {
+    grows(wide);
+    assert.deepEqual(where(), SITS, `at ${wide} they are there at once, and do not run across the screen`);
+    advance(5_000);
+    assert.deepEqual(where(), SITS, 'and that is where they stay');
+  }
+
+  // Who was put somewhere else is as far from the middle as before, and who goes about while it works is back at its seat.
+  run("{ const cat = cats.get('b'); [moved[cat.slot], cat.home, cat.x] = [width() - 330, 330, 330]; cat.put(330); lairs.b = [moved[cat.slot], Date.now()]; }");
+  run("swap(cats.get('a'), 'calico', performance.now())");
+  for (let i = 0; i < 200 && Math.abs(where()[0] - SITS[0]) < 40; i++) advance(500);
+  assert.ok(Math.abs(where()[0] - SITS[0]) >= 40, 'the calico goes about');
+  grows(1920);
+  assert.deepEqual(where(), [-100, 70]);
+
+  ({ where } = await open(1920));
+  advance(1);
+  assert.deepEqual(where(), SITS, 'nor do they come from the edge of a window that is that large from the first');
+  ({ where } = await open(521));
+  advance(1_000);
+  assert.ok(coming(where), 'a point more is not that: sizes are rounded on Windows');
   timers.clear();
 }
 
