@@ -4054,6 +4054,7 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   const placed = fly(one, 80);
   assert.ok(!placed.air.flip && placed.air.long < HIGH, `${placed.air.long.toFixed(2)} s`);
   { // Thrown, a cat can be caught out of the air, as often as one likes, and thrown on from there.
+    const luck = vm.runInContext('[seed, bag, fellLast]', context); // this round leaves the others' luck alone
     const lets = () => calls.grab.at(-1);
     const middle = (a) => ({ x: a.cx, y: floor - 8 - a.ch });
     const swings = [];
@@ -4117,6 +4118,8 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
     assert.ok(swings.some(([, wide]) => wide > 0.15), `it swings with the speed it had: ${swings.map(([, w]) => w.toFixed(2))}`);
     // One that is let straight down may be caught as well; one that is put on the furniture is as good as there.
     assert.ok(!vm.runInContext('flown', context)(700, 400), 'nobody is in the air now');
+    context.luck = luck;
+    vm.runInContext('[seed, bag, fellLast] = luck', context);
   }
   // Its picture did not come in time: it falls without.
   advance(15_000, check);
