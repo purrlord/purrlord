@@ -91,6 +91,8 @@ const HIGH = 0.42; // s in the air: longer than this it falls on its back first
 const HURLED = [650, 0.34]; // thrown sideways faster than this, points a second, so long is enough
 const TIPS = [0.09, 1.2]; // so soon, s, and so far, rad, it has tipped over: from there on the film has it
 const DOWNS = ['plain', 'flip', 'spins', 'spins', 'whirl']; // each as often as it is in here
+const SNATCH = 75; // points: a pointer this near the middle of a cat in the air catches it
+const NEARLY = [0.08, 0.04, 0.2]; // s: it may be where the cat was so long ago, or will be so soon; and so long before the strip takes clicks there
 const LEAPT = 260; // points a second: it springs from the hand this fast to go head over heels
 const OVERS = [0.17, 4, 0.3]; // s: head over heels once takes no less than this, or it only flickers; it goes over no more often than so many times; and for so much of the time, the last of it, it slows down
 const HOVER = 0.18; // s: it hangs in the air before it whirls
@@ -2494,9 +2496,18 @@ class Cat {
   /* The pointer takes the cat by the scruff: it stops what it was doing and hangs from the hand. `up` is how
      high over the ground the pointer is. */
   pick(now, px, up) {
-    this.x = this.where(now);
+    const air = this.hung?.air; // caught as it flew: it hangs where its middle is
+    const flung = air && this.grasp.stir >= STIR; // and not only let down where it had been taken up
+    if (air) {
+      const [hangs] = grips(this.coat);
+      const m = MOVES[hangs];
+      this.x = air.cx - m.mid[hands(m).long][0] * (this.flip ? -1 : 1);
+      this.up = Math.max(0, air.ch - m.mid[hands(m).long][1] + m.h - hanging(m.h, SHORT) - 2);
+      this.hung = null;
+      this.shade.style.transform = '';
+    } else this.x = this.where(now);
     this.put(this.x);
-    this.taken = this.x;
+    if (!air) this.taken = this.x; // caught, it is still the seat it was first taken from
     this.step = null;
     this.queued = null; // what it was waiting for a picture for: that would come while it is in hand
     if (this.arc) { // it was about to jump when it was pressed
@@ -2509,7 +2520,7 @@ class Cat {
     this.busy = null;
     const high = this.up; // it is taken from a piece of furniture
     const beside = this.sitsAt();
-    const g = (this.grasp = { x0: px, up0: up, px, up, stir: 0, left: this.on, perched: this.perched, whirls: this.whirls, rise: () => Math.max(0, high + g.up - g.up0) });
+    const g = (this.grasp = { x0: px, up0: up, px, up, stir: flung ? STIR : 0, left: this.on, perched: this.perched, whirls: this.whirls, rise: () => Math.max(0, high + g.up - g.up0) });
     this.perched = null;
     vacate(this);
     this.level();
@@ -2542,12 +2553,14 @@ class Cat {
       // The scruff hangs this far over the pointer and this far beside it: wherever the cat was taken, it is the
       // scruff that is in the hand, and the pointer itself is not shown meanwhile. Where the cat can go no
       // further the hand goes on without it, and the cat comes along again the moment the hand turns back.
-      over: low + high - up, by: nx - px, from: px, far: 0, up, px, gx: px, gh: up,
+      // One that is caught comes to the hand, and hangs from there by its middle.
+      over: flung ? len : low + high - up, by: flung ? clamp(nx - px, -HEAD[0] / 2, HEAD[0] / 2) : nx - px, from: px, far: 0, up, px, gx: px, gh: up,
       floor: hanging(tall, SHORT) + 2, // let down this low it stands on its back paws, gathered
       lean: 0, rate: 0, t: now, owed: 0, still: false, age: 0, wide: 0, top: 0, frames: 0, quiet: 0, pose: ways.long,
       s: SHORT, sv: 0, rest: LONG, b: 0, bv: 0, sh: 0, vx: 0, vh: 0, // how much longer the body is, how far its lower end lags, how fast the scruff and the hand go
       air: null, // let go: its flight
     };
+    if (air) [this.hung.obx, this.hung.obh] = [bx - air.vx * GIVE * STEP, bh - air.vh * GIVE * STEP]; // some of its speed goes into the swing
     this.grip.style.transformOrigin = `${neck[0]}px ${-tall}px`;
     this.cut(this.hung);
     warm(falls);
@@ -2792,6 +2805,7 @@ class Cat {
     say({ cat: this.id, seat: this.slot, put: Math.round(this.x), from: Math.round(h.nh - h.tall), top: Math.round(h.top), swung: Math.round(h.wide * 57.3), frames: h.frames, ms: Math.round(h.age * 1000), thrown: [Math.round(a.vx), Math.round(a.vh)], air: Math.round(a.long * 1000), flips: Boolean(a.flip), way: a.flip ? a.flip.way : a.way, turns: a.flip ? a.flip.turns : a.over ? a.to / (2 * Math.PI) : 0, ...(place ? { onto: place.thing.kind, high: place.up } : null) });
     h.t = now;
     h.still = false;
+    if (!place) invoke('air', { ms: Math.round(1000 * a.long) + 200 }); // the pointer is followed all the way up meanwhile: it may catch it
     this.wake = now + Math.max(2500, 1000 * (a.long + (a.flip?.sits || 0) + 0.5)); // by then it is down, whether or not the fall was drawn
     this.sway(now); // the first of its frames in the air, at once
     fly();
@@ -3406,6 +3420,7 @@ function airborne() {
   const now = performance.now();
   let more = false;
   let down = false;
+  if (!carried && last && [...cats.values()].some((cat) => cat.hung?.air)) point(last); // a cat flies past a pointer that holds still
   for (const cat of [...cats.values()]) {
     if (cat.arc) {
       if (glide(cat, now)) more = true;
@@ -3555,11 +3570,31 @@ function shifts(to, now) {
    on its way somewhere. When it was the cat that came to the pointer, a press while it walks past is meant for what is
    behind it. */
 function under(x, y, now, stays) {
+  return (!stays && flown(x, y)) || beneath(x, y, now, stays);
+}
+
+/* The cat in the air that the pointer can catch: it is fast, so near it counts, and near where it was a moment ago or will be
+   in one, `ahead` seconds from now at most. One that is being put down on the furniture is as good as there. */
+function flown(x, y, ahead = NEARLY[2]) {
+  let [found, best] = [null, SNATCH];
+  for (const cat of cats.values()) {
+    const a = cat.hung?.air;
+    if (!a || a.place || a.down != null || cat.state === 'gone') continue;
+    for (let t = -NEARLY[0]; t <= ahead + 0.001; t += 0.02) {
+      const [cx, ch] = [clamp(a.cx + a.vx * t, a.left, a.right), Math.max(a.floor, a.ch + a.vh * t - (FALL * t * t) / 2)];
+      const off = Math.hypot(x - cx, over(y) - ch);
+      if (off < best) [found, best] = [cat, off];
+    }
+  }
+  return found;
+}
+
+function beneath(x, y, now, stays) {
   const paws = window.innerHeight - GROUND;
   const front = ({ sport, coat }) => (sport ? 1 + young(coat) : 0); // as in cats.css
   let [found, held] = [null, null];
   for (const cat of cats.values()) {
-    if (cat.state === 'gone' || !cat.move || cat.hung || cat.arc || cat.busy === 'home' || (cat.sport && cat.sport.air)) continue; // nobody is caught in the air, or running back from a game
+    if (cat.state === 'gone' || !cat.move || cat.hung || cat.arc || cat.busy === 'home' || (cat.sport && cat.sport.air)) continue; // nobody is caught in a jump, or running back from a game; for one that was thrown see `flown`
     if (stays && (cat.sport || (cat.queued ?? cat.step)?.to != null)) continue;
     const m = MOVES[cat.move];
     const at = cat.where(now);
@@ -3617,9 +3652,9 @@ function point(at) {
   if (rod && rod.kind !== 'ball' && !menu) return (rod.kind === 'spray' ? wield : wave)(at, performance.now());
   if (menu) return browse(at, performance.now());
   const cat = at && !paused ? (atBall(at.x, at.y) && rod) || (atNip(at.x, at.y) && nip) || under(at.x, at.y, performance.now()) || (things.size ? thingAt(at.x, at.y) : null) : null;
-  if (cat === near) return void (cat?.coat && rub(cat, at.x, performance.now()));
+  if (cat === near) return void (cat?.coat && !cat.hung && rub(cat, at.x, performance.now()));
   eye(cat);
-  if (cat?.coat) greet(cat, performance.now());
+  if (cat?.coat && !cat.hung) greet(cat, performance.now());
   stage.classList.toggle('reach', Boolean(cat));
   if (cat?.coat) dwells = setTimeout(() => gripped(cat), DWELL);
   invoke('grab', { on: Boolean(cat), carrying: false });
@@ -3706,7 +3741,7 @@ const around = (x, y) => x >= menu.left - ROOM && x < menu.left + menu.w + ROOM 
 function ask(x, y, now) {
   if (rod && rod.kind !== 'ball' && !(spraying() && (menu || under(x, y, now)))) quit('press', now); // any press puts the toy away, but one that asks a cat with the bottle out
   if (menu && row(x, y) >= 0) return; // the right button on the menu itself
-  const cat = carried || paused ? null : under(x, y, now);
+  const cat = carried || paused ? null : beneath(x, y, now);
   const thing = cat || carried || paused || !things.size ? null : thingAt(x, y);
   if (menu && menu.cat === (cat || thing) && Math.hypot(menu.at[0] - x, menu.at[1] - y) < 4) return; // one press asks twice, as a button and as a menu event, and not quite at the same spot
   if (menu) shut('asked');
@@ -4023,13 +4058,20 @@ function pick(event) {
     stage.setPointerCapture?.(event.pointerId);
     return takeBall(x, y);
   }
-  const cat = carried || event.button ? null : under(x, y, now);
+  const cat = carried || event.button ? null : flown(x, y, NEARLY[1]) || beneath(x, y, now);
   say({ press: [Math.round(x), Math.round(y)], on: cat ? cat.id : null });
   const thing = !cat && !carried && !event.button && things.size ? thingAt(x, y) : null;
   if (thing) {
     event.preventDefault();
     stage.setPointerCapture?.(event.pointerId);
     return hold(thing, x);
+  }
+  if (cat?.hung) { // out of the air: there is no time to see whether it was a click
+    event.preventDefault();
+    eye(cat);
+    clearTimeout(dwells);
+    stage.setPointerCapture?.(event.pointerId);
+    return takes(cat, x, y, now);
   }
   if (atNip(x, y) || (cat && cat.busy === 'nip')) {
     event.preventDefault();
@@ -4062,8 +4104,12 @@ function lift() {
   const thing = cat.on?.thing;
   if (thing?.glass && !cat.pours && over(y) < thing.h / 2) return hold(thing, x); // it is the bowl that is taken hold of down there, and the cat comes along in it
   if (cat.sport) retire(cat, performance.now(), true); // a game got hold of it meanwhile
+  takes(cat, x, y, performance.now());
+}
+
+function takes(cat, x, y, now) {
   carried = cat;
-  cat.pick(performance.now(), x, over(y));
+  cat.pick(now, x, over(y));
   stage.classList.add('carry');
   invoke('grab', { on: true, carrying: true });
 }

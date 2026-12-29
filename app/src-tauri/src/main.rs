@@ -116,6 +116,8 @@ struct Shared {
     fresh: AtomicBool,
     /// A cat is being carried.
     carrying: AtomicBool,
+    /// Until when a cat is in the air. The pointer may catch it, so it is followed all over the strip, as often as in a game.
+    air: Mutex<Option<Instant>>,
     /// A cat is being played with or its menu is up: that goes with the pointer, and the page hears where it is all over
     /// the strip.
     playing: AtomicBool,
@@ -270,6 +272,12 @@ fn grab(window: WebviewWindow, shared: State<Arc<Shared>>, on: bool, carrying: b
         keyboard(window.app_handle(), Keyboard::GiveBack); // now, not when the pointer leaves the cat
     }
     hold(&window, &shared, on);
+}
+
+/// The page says that a cat was thrown and is in the air for so long.
+#[tauri::command]
+fn air(shared: State<Arc<Shared>>, ms: u64) {
+    *shared.air.lock().unwrap() = Some(Instant::now() + Duration::from_millis(ms.min(5_000)));
 }
 
 /// The page says a cat's menu was put away: the click that asked for it is done with. The keyboard goes back now,
@@ -674,8 +682,9 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
             let held = shared.held.load(Ordering::Relaxed);
             let carrying = shared.carrying.load(Ordering::Relaxed);
             let playing = shared.playing.load(Ordering::Relaxed);
+            let flies = shared.air.lock().unwrap().is_some_and(|until| Instant::now() < until);
             let over = if shared.up.load(Ordering::Relaxed) { fixed.or_else(|| pointer(&window, &shared)) } else { None };
-            let at = over.filter(|spot| held || playing || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
+            let at = over.filter(|spot| held || playing || flies || f64::from(spot.y) >= STRIP - REACH.max(f64::from(shared.reach.load(Ordering::Relaxed))));
             // Since when it is carried, or since the button came up.
             let down = if fixed.is_some() { None } else { button() };
             carried = if carrying && down != Some(true) { carried.or_else(|| Some(Instant::now())) } else { None };
@@ -702,7 +711,7 @@ fn follow(app: AppHandle, shared: Arc<Shared>) {
                 told = at;
                 said = Instant::now();
             }
-            thread::sleep(POINTER[if playing { 0 } else if held { 1 } else if over.is_some() { 2 } else { 3 }]);
+            thread::sleep(POINTER[if playing || flies { 0 } else if held { 1 } else if over.is_some() { 2 } else { 3 }]);
         }
     });
 }
@@ -811,7 +820,7 @@ fn main() {
     let builder = builder.activate_ignoring_other_apps(false).on_web_content_process_terminate(|page| mend::fell(page.app_handle(), page.label(), false));
     builder
         .manage(shared.clone())
-        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, back, toy, things, go, note, photo::photo, profiles::family, profiles::household, profiles::amend, profiles::profile, settings::settings, settings::words, settings::choose, settings::ready, settings::shut])
+        .invoke_handler(tauri::generate_handler![hello, moving, cats, curtain, grab, air, back, toy, things, go, note, photo::photo, profiles::family, profiles::household, profiles::amend, profiles::profile, settings::settings, settings::words, settings::choose, settings::ready, settings::shut])
         .setup(move |app| {
             // No Dock icon and no menu of its own: it lives in the menu bar.
             #[cfg(target_os = "macos")]

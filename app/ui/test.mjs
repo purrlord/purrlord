@@ -105,7 +105,7 @@ function element(tag = 'div') {
 const said = (lang) => ({ lang, words: JSON.parse(read(`words/${lang}.json`)) }); // as the other side says it
 const stage = element();
 const root = {}; // the page's own element: it says which language the page is in
-const calls = { curtain: [], note: [], family: [], profile: [], grab: [], moving: [], back: [], toy: [], go: [], things: [] };
+const calls = { curtain: [], note: [], family: [], profile: [], grab: [], moving: [], back: [], toy: [], go: [], things: [], air: [] };
 let opens = ''; // the word for why the window of a clicked cat does not open: none if it does
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const kept = { seats: JSON.stringify({ s3: [1300, Date.now() - WEEK / 2], old: [500, Date.now() - WEEK - 1], 2: 700 }), things: JSON.stringify({ wheel: { up: false }, tower: { up: false }, bowl: { up: false } }) }; // what the page keeps between runs: the cat of s3 was moved before, that of another session as well, but more than a week ago, there is a seat as they were kept once, by its number, and the furniture was taken away
@@ -357,6 +357,7 @@ heard.point({ payload: { x: carriedCat.home + 6, y: floor - 30 } });
 assert.equal(grabbed(), 'takes clicks empty-handed', 'the pointer is on a cat: the strip takes clicks');
 const [hanging, SHORT, LONG] = ['hanging', 'SHORT', 'LONG'].map((name) => vm.runInContext(name, context));
 const hand = (x, up) => ({ clientX: x, clientY: floor - 8 - up }); // the pointer, this high over the ground
+const over_ = (y) => floor - 8 - y; // and the other way round
 // How the page has drawn a cat in hand: how far it is raised and how far it has swung.
 const drawn = (cat) => {
   const m = /^translate\(([-\d.]+)px,([-\d.]+)px\) rotate\(([-\d.]+)rad\)/.exec(cat.grip.style.transform);
@@ -4052,6 +4053,71 @@ for (const coat of ['tabby', 'calico', 'cheese', 'tuxedo']) for (const way of ['
   advance(15_000, check);
   const placed = fly(one, 80);
   assert.ok(!placed.air.flip && placed.air.long < HIGH, `${placed.air.long.toFixed(2)} s`);
+  { // Thrown, a cat can be caught out of the air, as often as one likes, and thrown on from there.
+    const lets = () => calls.grab.at(-1);
+    const middle = (a) => ({ x: a.cx, y: floor - 8 - a.ch });
+    const swings = [];
+    for (const cat of cats.values()) for (const [high, by, wait] of [[120, [18, 6], 150], [120, [-18, 6], 250], [200, [0, 18], 350], [60, [12, 14], 90]]) {
+      heard.seats();
+      advance(15_000, check);
+      const x = cat.where(now);
+      const what = `${cat.coat} ${high} ${by}`;
+      const toss = (from, up) => {
+        for (let i = 1; i <= 10; i++) { stage.heard.pointermove(hand(from + by[0] * i, up + by[1] * i)); advance(16, check); }
+        stage.heard.pointerup({});
+        assert.ok(cat.hung.air && !cat.held, `${what}: it flies`);
+        assert.ok(calls.air.at(-1).ms > cat.hung.air.long * 1000, `${what}: the other side follows the pointer meanwhile`);
+      };
+      heard.point({ payload: { x, y: floor - 30 } });
+      stage.heard.pointerdown(press(x, floor - 30));
+      for (let i = 1; i <= 20; i++) { stage.heard.pointermove(hand(x, 22 + (high * i) / 20)); advance(16, check); }
+      advance(300, check);
+      toss(x, 22 + high);
+      for (let again = 0; again < 3; again++) {
+        heard.point({ payload: { x: cat.hung.air.cx + (cat.hung.air.cx > 1200 ? -700 : 700), y: 20 } });
+        assert.ok(!lets().on, `${what}: far from it clicks go through`);
+        advance(wait, check);
+        const a = cat.hung.air;
+        assert.ok(a.down == null, `${what}: it is still in the air`);
+        const { x: mx, y: my } = middle(a);
+        heard.point({ payload: { x: mx + 30, y: my + 30 } });
+        assert.ok(lets().on && !lets().carrying, `${what}: near it the strip takes them`);
+        const [was, vx] = [[a.cx, a.ch], a.vx];
+        // The other button does nothing to it, and nor does a press that is far off.
+        stage.heard.contextmenu({ clientX: mx, clientY: my, preventDefault() {} });
+        assert.ok(cat.hung.air === a && !vm.runInContext('menu', context), `${what}: no menu up there`);
+        down(press(mx + 200 * (mx > 1200 ? -1 : 1), my));
+        assert.ok(cat.hung.air === a, `${what}: a press beside it does not catch it`);
+        stage.heard.pointerup({});
+        down(press(mx + 30, my + 30));
+        assert.ok(cat.held && cat.hung && !cat.hung.air && lets().carrying, `${what}: caught, at once`);
+        const h = cat.hung;
+        assert.equal(cat.move, h.hangs, what);
+        assert.ok(Math.abs(h.nx + h.r[0] - was[0]) < 1 + Math.abs(vx) * 0.02 && Math.abs(h.nh - h.r[1] - was[1]) < 45, `${what}: it hangs where it flew: ${[h.nx + h.r[0] - was[0], h.nh - h.r[1] - was[1]].map(Math.round)}`);
+        assert.ok(!cat.shade.style.transform && cat.hung.bands.length, what);
+        let wide = 0;
+        advance(120, () => { check(); wide = Math.max(wide, Math.abs(h.lean)); });
+        swings.push([Math.abs(vx), wide]);
+        advance(600, check);
+        const within = vm.runInContext('within', context);
+        assert.ok(Math.abs(h.nx - h.neck[0] - within(mx + 30 - h.neck[0])) <= 16, `${what}: it came to the hand: ${Math.round(h.nx - mx - 30)}`);
+        if (again < 2) toss(mx + 30, over_(my + 30));
+      }
+      // Put down where it was caught, that is its seat.
+      stage.heard.pointermove(hand(700, 20));
+      advance(900, check);
+      stage.heard.pointerup({});
+      heard.point({ payload: null });
+      const { place, hung: { air } } = cat;
+      advance(3_000, check);
+      assert.ok(!cat.hung && !cat.held, what);
+      assert.ok(place || vm.runInContext('aside', context)(air.cx - air.off) === cat.home, `${what}: it stays where it was put: ${cat.home}`);
+      assert.ok(!cat.grip.style.transform && !cat.spine, `${what}: and nothing of all that is left`);
+    }
+    assert.ok(swings.some(([, wide]) => wide > 0.15), `it swings with the speed it had: ${swings.map(([, w]) => w.toFixed(2))}`);
+    // One that is let straight down may be caught as well; one that is put on the furniture is as good as there.
+    assert.ok(!vm.runInContext('flown', context)(700, 400), 'nobody is in the air now');
+  }
   // Its picture did not come in time: it falls without.
   advance(15_000, check);
   {

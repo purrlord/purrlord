@@ -2,6 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- A cat you have thrown can be caught out of the air, and thrown again from there, as often as you like. Press on it or close to it while it flies
+
 ## 1.2.4 (2026-12-29)
 
 - Kittens waddle. When one goes for a little way and back, it mostly does so on legs set wide apart, and its body and big head roll to the side with every step
