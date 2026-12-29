@@ -21,7 +21,7 @@ body:
     attributes:
       label: Version of Purrlord
       description: The release, or the commit you built.
-      placeholder: 1.2.3
+      placeholder: 1.2.4
     validations:
       required: true
   - type: input

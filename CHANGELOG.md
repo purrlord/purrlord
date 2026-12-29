@@ -2,9 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.2.4 (2026-12-29)
 
 - Kittens waddle. When one goes for a little way and back, it mostly does so on legs set wide apart, and its body and big head roll to the side with every step
+- Kittens at rest go for such a stroll more often than before
 
 ## 1.2.3 (2026-12-28)
 
