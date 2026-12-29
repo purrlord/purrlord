@@ -5044,9 +5044,20 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
         continue;
       }
       if (cat.step?.to != null && cat.dur > 0 && !cat.busy) assert.ok(Math.abs(cat.step.to - cat.from) / cat.dur < 0.04, `${cat.coat} goes at its own pace: ${Math.abs(cat.step.to - cat.from) / cat.dur} in ${cat.move}`);
-      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|carry|report|crab)$/, 'and on its own legs');
+      if (cat.step?.to != null && !calm() && !cat.busy) assert.match(part(cat), /^(walk|waddle|carry|report|crab)$/, 'and on its own legs');
+      if (part(cat) === 'waddle') assert.match(cat.state, /^rest$/, `${cat.coat} waddles when it has time, not in ${cat.state}`);
     }
   };
+  { // For a little way at rest it mostly waddles, whatever its coat, and it walks the rest of the time. A grown cat never does.
+    const saunters = vm.runInContext('saunters', context);
+    for (const coat of vm.runInContext('Object.keys(RESTS)', context)) {
+      const gaits = Array.from({ length: 200 }, () => saunters(coat));
+      const share = gaits.filter((gait) => gait === `${coat}-waddle`).length / 200;
+      assert.ok(coat.endsWith('kit') ? share > 0.5 && share < 0.9 : share === 0, `${coat} waddles ${share} of the time`);
+      assert.ok(gaits.every((gait) => gait.endsWith('-waddle') || gait === `${coat}-walk`));
+      if (share) assert.ok(MOVES[`${coat}-waddle-flow`].by < MOVES[`${coat}-walk-flow`].by, `${coat} waddles slower than it walks`);
+    }
+  }
   const calm = () => vm.runInContext('calm', context);
   const SLIPS = /^(code-doze|watch-doze|type-catch|spill)$/;
   const PLAYS = new RegExp(`^(flub|topple|tail|blank|peek|poke|${vm.runInContext('Object.keys(ROMPS)', context).join('|')})$`);
@@ -5065,7 +5076,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   const DOES = {
     work: { tabbykit: /^(code|knead)$/, tuxedokit: /^(watch-2|plan)$/, cheesekit: /^(type|carry)$/, calicokit: /^(file|report)$/ },
     wait: /^(call|bell)$/,
-    rest: /^(loaf|sleep|groom|walk|tilt|teddy|box|rump|meer)$/, // the last of these are what it does now and then, see natures.js
+    rest: /^(loaf|sleep|groom|walk|waddle|tilt|teddy|box|rump|meer)$/, // the last of these are what it does now and then, see natures.js
   };
   const coats = new Set();
   come(of('a', 'a', 'work'), of('b', 'b', 'work'), of('c', 'c', 'work'), of('d', 'd', 'work'));
@@ -6016,12 +6027,16 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
       come(of('a', 'a', 'rest'), of('r', 'a', 'rest'));
       advance(12_000, look);
       const could = () => !romping(cats.get('r')) && vm.runInContext("rompable(cats.get('r')).length > 0 && nestled(cats.get('r')) && !groomed(cats.get('r')) && performance.now() - began > 130_000 && cats.get('a').step?.to == null", context);
-      for (let t = 0; t < 7_200_000 && !could(); t += 100) { quiet(); advance(100, look); }
-      assert.ok(could(), 'it lies beside its parent and has done nothing for a while');
-      vm.runInContext("{ romped = performance.now() + 200_000; const a = cats.get('a'); a.step = null; a.script = (function* () { yield rounds('tabby-groom', 14); yield* does(a); })(); a.next(performance.now()); }", context);
-      let [after, itself] = [0, 0]; // ms, and for so long of that it was washing by itself
-      for (; after < 40_000 && !romping(cats.get('r')); after += 100) { itself += cats.get('r').move.includes('-groom') ? 100 : 0; quiet(); advance(100, look); }
-      assert.ok(after >= 1_000 && after - itself < 6_000 && romping(cats.get('r')), `a little later: ${after}, and ${itself} of that it washed by itself`);
+      for (let tries = 1; ; tries++) {
+        for (let t = 0; t < 7_200_000 && !could(); t += 100) { quiet(); advance(100, look); }
+        assert.ok(could(), 'it lies beside its parent and has done nothing for a while');
+        vm.runInContext("{ romped = performance.now() + 200_000; const a = cats.get('a'); a.step = null; a.script = (function* () { yield rounds('tabby-groom', 14); yield* does(a); })(); a.next(performance.now()); }", context);
+        let [after, itself, off] = [0, 0, false]; // ms, for so long of that it was washing by itself, and whether it had just gone to sleep or for a stroll
+        for (; after < 40_000 && !romping(cats.get('r')); after += 100) { const { move } = cats.get('r'); itself += move.includes('-groom') ? 100 : 0; off ||= /-(sleep|walk|waddle)/.test(move); quiet(); advance(100, look); }
+        if (off && tries < 8) continue; // it is up to something else: another time
+        assert.ok(after >= 1_000 && after - itself < 6_000 && romping(cats.get('r')), `a little later: ${after}, and ${itself} of that it washed by itself`);
+        break;
+      }
       vm.runInContext('delete family.who.a', context);
     }
 
@@ -7167,7 +7182,7 @@ assert.deepEqual(['s0', 's1'].map((id) => cats.get(id).what.textContent), ['í—ˆë
   heard.seats();
   heard.cats({ payload: [0, 1, 2, 3, 4, 5].map((i) => session('work', i)) });
   let [covers, higher] = [0, 0];
-  for (let t = 0; t < 240_000; t += 3_000) {
+  for (let t = 0; t < 360_000; t += 3_000) {
     advance(3_000, check);
     const still_ = () => [...cats.values()].filter((c) => c.lifted != null && !c.arc && !(c.step?.to != null));
     for (const cat of still_()) {

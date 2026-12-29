@@ -859,14 +859,19 @@ function* outing(cat) {
   const { on } = cat;
   const to = nook(cat);
   if (on) yield ground(cat);
-  yield* goes(cat, to);
+  const gait = saunters(cat.coat);
+  yield* goes(cat, to, false, gait);
   const { seq, ...wash } = cycle(`${cat.coat}-groom`);
   yield { ...wash, seq: [seq[0]], ms: rand(2.5, 6) * 1000 };
   if (Math.random() < 0.4) yield { ...wash, seq, ms: seq.length * wash.per };
   if (on) return yield* climb(cat, on);
-  yield* goes(cat, cat.home);
+  yield* goes(cat, cat.home, false, gait);
   cat.flip = false;
 }
+
+/* What it goes for a little way in, with time on its hands: a kitten mostly waddles, which is slower than its walk. */
+const WADDLES = 0.7; // how often
+const saunters = (coat) => `${coat}-${TAKES[`${coat}-waddle`] && Math.random() < WADDLES ? 'waddle' : 'walk'}`;
 
 /* Such a place: not in front of furniture, not so near to anybody's seat that they would touch, and not past either.
    For one on the tower it is the nearest floor that is free on either side, and there is none while another is down or
@@ -1421,14 +1426,14 @@ const ROAMS = new Set(['calico', 'cheese']); // these go about while they work, 
 const WALKED = 150; // points
 const STROLL = 240; // a way up to this long it walks all of
 const walks = (coat) => Boolean(TAKES[`${coat}-walk`]);
-function* goes(cat, to, leaves) {
+function* goes(cat, to, leaves, gait = `${cat.coat}-walk`) {
   const far = Math.abs(to - cat.x);
   if (far <= 3) {
     if (far) cat.put((cat.x = to));
     return;
   }
   if (!walks(cat.coat)) return yield dash(cat, to);
-  const walk = (x) => stroll(`${cat.coat}-walk`, x);
+  const walk = (x) => stroll(gait, x);
   if (far <= STROLL || young(cat.coat)) return yield walk(to);
   const turn = leaves ? cat.x + Math.sign(to - cat.x) * WALKED : to - Math.sign(to - cat.x) * WALKED;
   const [first, then] = leaves ? [walk(turn), dash({ coat: cat.coat, x: turn }, to)] : [dash(cat, turn), walk(to)];

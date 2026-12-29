@@ -282,6 +282,7 @@ function rears() {
       [named('sleep'), dozes],
       [named('groom'), () => [rounds(named('groom'), rand(8, 16))]],
       [named('walk'), ambles],
+      ...(TAKES[named('waddle')] ? [[named('waddle'), ambles]] : []), // it goes for a stroll more often than a grown cat, see saunters()
     ];
     SCRIPTS[kit] = {
       *work(cat) {

@@ -2,6 +2,10 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Kittens waddle. When one goes for a little way and back, it mostly does so on legs set wide apart, and its body and big head roll to the side with every step
+
 ## 1.2.3 (2026-12-28)
 
 - On Windows with the display set to 125 or 150 %, and anywhere with small or large cats, a faint short line no longer shows over or beside a cat. The cats also no longer shift by part of a pixel from one picture to the next
