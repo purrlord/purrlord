@@ -2,7 +2,7 @@
 
 What changed for people who use Purrlord, newest first. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.2.5 (2026-12-29)
 
 - A cat you have thrown can be caught out of the air, and thrown again from there, as often as you like. Press on it or close to it while it flies
 
